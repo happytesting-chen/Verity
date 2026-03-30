@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>PenTest Report — 172.20.10.1</title>
+<title>PenTest Report — 192.168.0.25</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Courier New',monospace;background:#0a0e1a;color:#c9d1d9;line-height:1.6}
@@ -38,10 +38,10 @@
 <div class="header">
   <h1>⚡ IoT/ROUTER PENETRATION TEST REPORT</h1>
   <div class="meta">
-    Target: <strong>172.20.10.1</strong> &nbsp;|&nbsp;
-    Job: <code>769c1cb0</code> &nbsp;|&nbsp;
-    Generated: 2026-03-11 10:19:04 &nbsp;|&nbsp;
-    AI Model: llama3
+    Target: <strong>192.168.0.25</strong> &nbsp;|&nbsp;
+    Job: <code>3b510eb8</code> &nbsp;|&nbsp;
+    Generated: 2026-03-28 14:37:06 &nbsp;|&nbsp;
+    AI Model: built-in
   </div>
 </div>
 
@@ -49,11 +49,11 @@
   <!-- Score cards -->
   <div class="score-card">
     <div class="score-box">
-      <div class="num" style="color:#34c759">10</div>
+      <div class="num" style="color:#34c759">30</div>
       <div class="lbl">RISK SCORE /100</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#ff2d55">0</div>
+      <div class="num" style="color:#ff2d55">1</div>
       <div class="lbl">CRITICAL</div>
     </div>
     <div class="score-box">
@@ -78,80 +78,46 @@
   <div class="section">
     <div class="section-header"><h2>🤖 AI SECURITY ASSESSMENT</h2></div>
     <div class="section-body">
-      <p style="margin-bottom:15px;color:#e6edf3">Overall risk level: HIGH. Detected 1 vulnerabilities across 1 host(s). 0 critical and 1 high-severity issues require immediate attention.</p>
+      <p style="margin-bottom:15px;color:#e6edf3">Overall risk level: CRITICAL. Detected 2 vulnerabilities across 1 host(s). 1 critical and 1 high-severity issues require immediate attention.</p>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Attack Paths</h3>
-      <ul><li>Cleartext Telnet → credential sniffing via ARP poisoning → lateral movement</li></ul>
+      <ul><li>No clear attack chain identified; individual vulnerabilities may still be exploitable</li></ul>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Recommendations</h3>
-      <ul><li>[HIGH] Upgrade ProFTPD; disable anonymous FTP</li></ul>
+      <ul><li>[CRITICAL] Change default credentials immediately; enforce unique per-device passwords or force change on first boot per CLS §5.1-1</li><li>[HIGH] Enable HTTPS; redirect HTTP to HTTPS; use minimum TLS 1.2 with NIST SP 800-52 cipher suites per CLS §5.1-3</li></ul>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Compliance Notes</h3>
-      <ul><li>OWASP IoT #7: Insecure Data Transfer — Replace cleartext protocols</li></ul>
-      <pre class='ai-raw'>**PENTEST AUDIT RESULTS ANALYSIS**
-
-**Executive Summary:** The target device, running Apple iOS 15.0-16.1, has a critical vulnerability in the ProFTPD service (CVE-2010-4221) that allows remote code execution via a Telnet IAC buffer overflow. This vulnerability is HIGH-risk and requires immediate attention to prevent potential exploitation.
-
-**Top 3 Most Dangerous Findings:**
-
-1. **[HIGH] CVE-2010-4221:** ProFTPD 1.3.3c — remote code execution via Telnet IAC buffer overflow (CVSS 7.5)
-
-Exploitation scenario: An attacker can exploit this vulnerability by sending a specially crafted Telnet IAC (Inter-Character) sequence to the ProFTPD service, which can lead to a buffer overflow and remote code execution. This allows the attacker to take control of the device and potentially spread to other devices on the network.
-
-2. **[MEDIUM]** No additional findings were discovered.
-
-**Attack Chain Analysis:** An attacker could pivot through these vulnerabilities as follows:
-
-1. Initial access: Exploit the ProFTPD vulnerability to gain remote code execution.
-2. Lateral movement: Use the compromised device as a pivot point to access other devices on the network.
-3. Data exfiltration: Steal sensitive data or disrupt network operations.
-
-**Prioritized Remediation Roadmap:**
-
-1. **Immediate:** Patch the ProFTPD service to the latest version (1.3.4 or later) to mitigate the remote code execution vulnerability.
-2. **Short-term:** Disable the ProFTPD service until a patch is applied to prevent potential exploitation.
-3. **Long-term:** Implement network segmentation and access controls to limit the spread of an attacker in case of a successful exploitation.
-
-**OWASP IoT Top 10 Mapping:** This finding maps to OWASP IoT Top 10 category **A3:2017** - "2017:2017 Use of Outdated or Vulnerable Components".
-
-**Overall Risk Score:** 80/100
-
-Justification: The ProFTPD vulnerability is HIGH-risk and requires immediate attention. The potential for remote code execution and lateral movement makes this finding a significant concern.</pre>
+      <ul></ul>
+      <p>AI analysis used built-in engine.</p>
     </div>
   </div>
 
   <!-- Vulnerabilities -->
   <div class="section">
-    <div class="section-header"><h2>🔴 VULNERABILITY FINDINGS (1)</h2></div>
+    <div class="section-header"><h2>🔴 VULNERABILITY FINDINGS (2)</h2></div>
     <div class="section-body">
       <table>
         <tr><th>Severity</th><th>CVE / ID</th><th>Host</th><th>Description</th><th>CVSS</th><th>Remediation</th></tr>
         
             <tr>
+                <td><span class="badge" style="background:#ff2d55">CRITICAL</span></td>
+                <td><code>DEFAULT-CRED</code></td>
+                <td>192.168.0.25</td>
+                <td>Default credentials accepted on port 80: admin:admin — violates CLS §5.1-1 (no universal default passwords)</td>
+                <td>9.5</td>
+                <td class="patch-cell">Change default credentials immediately; enforce unique per-device passwords or force change on first boot per CLS §5.1-1</td>
+            </tr>
+            <tr>
                 <td><span class="badge" style="background:#ff9500">HIGH</span></td>
-                <td><code>CVE-2010-4221</code></td>
-                <td>172.20.10.1</td>
-                <td>ProFTPD 1.3.3c — remote code execution via Telnet IAC buffer overflow</td>
-                <td>7.5</td>
-                <td class="patch-cell">Upgrade ProFTPD; disable anonymous FTP</td>
+                <td><code>MISC-006</code></td>
+                <td>192.168.0.25</td>
+                <td>HTTP admin interface accessible without HTTPS — CLS §5.1-3 requires credentials transmitted over TLS 1.2+; HTTP transmits in cleartext</td>
+                <td>7.0</td>
+                <td class="patch-cell">Enable HTTPS; redirect HTTP to HTTPS; use minimum TLS 1.2 with NIST SP 800-52 cipher suites per CLS §5.1-3</td>
             </tr>
       </table>
     </div>
   </div>
 
   <!-- Exploit Tests -->
-  <div class="section">
-    <div class="section-header"><h2>🧪 EXPLOIT VALIDATION TESTS (0/1 confirmed)</h2></div>
-    <div class="section-body">
-      <table>
-        <tr><th>Test</th><th>Target</th><th>Severity</th><th>Result</th></tr>
-        
-            <tr>
-                <td>❌ ftp_anonymous</td>
-                <td>172.20.10.1:21</td>
-                <td><span class="badge" style="background:#ff9500">HIGH</span></td>
-                <td>FTP test failed</td>
-            </tr>
-      </table>
-    </div>
-  </div>
+  
 
   <!-- Hosts -->
   <div class="section">
@@ -161,11 +127,11 @@ Justification: The ProFTPD vulnerability is HIGH-risk and requires immediate att
         <tr><th>IP Address</th><th>Hostname</th><th>Vendor</th><th>OS</th><th>Open Ports</th></tr>
         
             <tr>
-                <td>172.20.10.1</td>
+                <td>192.168.0.25</td>
                 <td></td>
-                <td></td>
-                <td>Apple iOS 15.0 - 16.1 (Darwin 21.1.0 - 22.1.0)</td>
-                <td><code>21, 53</code></td>
+                <td>Frontier Silicon</td>
+                <td>Google Home device</td>
+                <td><code>80, 8080, 8443</code></td>
             </tr>
       </table>
     </div>
@@ -174,7 +140,7 @@ Justification: The ProFTPD vulnerability is HIGH-risk and requires immediate att
 
 <div class="footer">
   IoT PenTest Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
-  Report ID: 769c1cb0-db47-4612-8060-7d9eb04ad596 &nbsp;|&nbsp; 2026-03-11 10:19:04
+  Report ID: 3b510eb8-e0e7-42e1-862c-8c8ce0ad1032 &nbsp;|&nbsp; 2026-03-28 14:37:06
 </div>
 </body>
 </html>

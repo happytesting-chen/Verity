@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>PenTest Report — 172.20.10.1</title>
+<title>PenTest Report — 192.168.0.69</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Courier New',monospace;background:#0a0e1a;color:#c9d1d9;line-height:1.6}
@@ -38,10 +38,10 @@
 <div class="header">
   <h1>⚡ IoT/ROUTER PENETRATION TEST REPORT</h1>
   <div class="meta">
-    Target: <strong>172.20.10.1</strong> &nbsp;|&nbsp;
-    Job: <code>cfc22d78</code> &nbsp;|&nbsp;
-    Generated: 2026-03-11 09:46:40 &nbsp;|&nbsp;
-    AI Model: llama3
+    Target: <strong>192.168.0.69</strong> &nbsp;|&nbsp;
+    Job: <code>845b95de</code> &nbsp;|&nbsp;
+    Generated: 2026-03-27 17:36:27 &nbsp;|&nbsp;
+    AI Model: built-in
   </div>
 </div>
 
@@ -49,7 +49,7 @@
   <!-- Score cards -->
   <div class="score-card">
     <div class="score-box">
-      <div class="num" style="color:#34c759">10</div>
+      <div class="num" style="color:#34c759">0</div>
       <div class="lbl">RISK SCORE /100</div>
     </div>
     <div class="score-box">
@@ -57,7 +57,7 @@
       <div class="lbl">CRITICAL</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#ff9500">1</div>
+      <div class="num" style="color:#ff9500">0</div>
       <div class="lbl">HIGH</div>
     </div>
     <div class="score-box">
@@ -78,87 +78,30 @@
   <div class="section">
     <div class="section-header"><h2>🤖 AI SECURITY ASSESSMENT</h2></div>
     <div class="section-body">
-      <p style="margin-bottom:15px;color:#e6edf3">Overall risk level: HIGH. Detected 1 vulnerabilities across 1 host(s). 0 critical and 1 high-severity issues require immediate attention.</p>
+      <p style="margin-bottom:15px;color:#e6edf3">Overall risk level: LOW. Detected 0 vulnerabilities across 1 host(s). 0 critical and 0 high-severity issues require immediate attention.</p>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Attack Paths</h3>
-      <ul><li>Cleartext Telnet → credential sniffing via ARP poisoning → lateral movement</li></ul>
+      <ul><li>No clear attack chain identified; individual vulnerabilities may still be exploitable</li></ul>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Recommendations</h3>
-      <ul><li>[HIGH] Upgrade ProFTPD; disable anonymous FTP</li></ul>
+      <ul></ul>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Compliance Notes</h3>
-      <ul><li>OWASP IoT #7: Insecure Data Transfer — Replace cleartext protocols</li></ul>
-      <pre class='ai-raw'>**PENTEST AUDIT ANALYSIS**
-
-**Executive Summary:**
-The target device, running Apple iOS 13.7 (Darwin 19.6.0), has a single critical vulnerability, CVE-2010-4221, affecting ProFTPD 1.3.3c. This remote code execution vulnerability poses a HIGH risk, allowing an attacker to inject malicious code via a Telnet IAC buffer overflow. Immediate remediation is required to prevent potential exploitation.
-
-**Top 3 Most Dangerous Findings:**
-
-1. **CVE-2010-4221: ProFTPD 1.3.3c — remote code execution via Telnet IAC buffer overflow (CVSS 7.5)**
-	* Why: This vulnerability allows an attacker to inject malicious code via a Telnet IAC buffer overflow, enabling remote code execution.
-	* How: An attacker can exploit this vulnerability by sending a specially crafted Telnet IAC command, leading to a buffer overflow and potential code injection.
-	* Fix: Upgrade ProFTPD to a patched version (1.3.4 or later) or disable Telnet access.
-
-2. (No additional findings)
-
-3. (No additional findings)
-
-**Attack Chain Analysis:**
-An attacker could pivot through this vulnerability as follows:
-
-1. Identify the vulnerable ProFTPD service (Telnet IAC buffer overflow).
-2. Exploit the vulnerability to inject malicious code.
-3. Use the injected code to pivot to other services, such as the FTP service (21/tcp).
-4. Use the FTP service to upload a malicious payload or pivot to other services.
-
-**Prioritized Remediation Roadmap:**
-
-1. **Immediate:** Upgrade ProFTPD to a patched version (1.3.4 or later) or disable Telnet access.
-2. **Short-term:** Conduct a thorough network scan to identify other potential vulnerabilities.
-3. **Long-term:** Implement a robust security monitoring and incident response plan.
-
-**OWASP IoT Top 10 Mapping:**
-This finding maps to OWASP IoT Top 10-2017 A3:2017- Unprotected Accounts and A5:2017- Inadequate Logging and Monitoring.
-
-**Overall Risk Score:**
-80/100 (HIGH)
-Justification: The presence of a single critical vulnerability, CVE-2010-4221, poses a significant risk to the target device. Immediate remediation is required to prevent potential exploitation.</pre>
+      <ul></ul>
+      <p>AI analysis used built-in engine.</p>
     </div>
   </div>
 
   <!-- Vulnerabilities -->
   <div class="section">
-    <div class="section-header"><h2>🔴 VULNERABILITY FINDINGS (1)</h2></div>
+    <div class="section-header"><h2>🔴 VULNERABILITY FINDINGS (0)</h2></div>
     <div class="section-body">
       <table>
         <tr><th>Severity</th><th>CVE / ID</th><th>Host</th><th>Description</th><th>CVSS</th><th>Remediation</th></tr>
-        
-            <tr>
-                <td><span class="badge" style="background:#ff9500">HIGH</span></td>
-                <td><code>CVE-2010-4221</code></td>
-                <td>172.20.10.1</td>
-                <td>ProFTPD 1.3.3c — remote code execution via Telnet IAC buffer overflow</td>
-                <td>7.5</td>
-                <td class="patch-cell">Upgrade ProFTPD; disable anonymous FTP</td>
-            </tr>
+        <tr><td colspan="6" style="text-align:center;color:#3fb950">✅ No vulnerabilities detected</td></tr>
       </table>
     </div>
   </div>
 
   <!-- Exploit Tests -->
-  <div class="section">
-    <div class="section-header"><h2>🧪 EXPLOIT VALIDATION TESTS (0/1 confirmed)</h2></div>
-    <div class="section-body">
-      <table>
-        <tr><th>Test</th><th>Target</th><th>Severity</th><th>Result</th></tr>
-        
-            <tr>
-                <td>❌ ftp_anonymous</td>
-                <td>172.20.10.1:21</td>
-                <td><span class="badge" style="background:#ff9500">HIGH</span></td>
-                <td>FTP test failed</td>
-            </tr>
-      </table>
-    </div>
-  </div>
+  
 
   <!-- Hosts -->
   <div class="section">
@@ -168,11 +111,11 @@ Justification: The presence of a single critical vulnerability, CVE-2010-4221, p
         <tr><th>IP Address</th><th>Hostname</th><th>Vendor</th><th>OS</th><th>Open Ports</th></tr>
         
             <tr>
-                <td>172.20.10.1</td>
+                <td>192.168.0.69</td>
                 <td></td>
-                <td></td>
-                <td>Apple iOS 13.7 (Darwin 19.6.0)</td>
-                <td><code>21, 53</code></td>
+                <td>LG Innotek</td>
+                <td>Unknown</td>
+                <td><code></code></td>
             </tr>
       </table>
     </div>
@@ -181,7 +124,7 @@ Justification: The presence of a single critical vulnerability, CVE-2010-4221, p
 
 <div class="footer">
   IoT PenTest Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
-  Report ID: cfc22d78-4167-4b98-b64e-e4763d3acd31 &nbsp;|&nbsp; 2026-03-11 09:46:40
+  Report ID: 845b95de-487d-4f6f-a003-2ef1185773f8 &nbsp;|&nbsp; 2026-03-27 17:36:27
 </div>
 </body>
 </html>

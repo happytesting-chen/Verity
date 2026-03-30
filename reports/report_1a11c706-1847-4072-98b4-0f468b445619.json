@@ -1,38 +1,29 @@
 {
-  "target": "172.20.10.1",
-  "job_id": "b94ab931-78bf-449e-a65a-cd8a0d78844d",
-  "started_at": "2026-03-11T09:33:09.119630",
+  "target": "192.168.0.69",
+  "job_id": "1a11c706-1847-4072-98b4-0f468b445619",
+  "started_at": "2026-03-27T17:19:15.251446",
   "scan": {
-    "target": "172.20.10.1",
-    "scan_type": "quick",
+    "target": "192.168.0.69",
+    "scan_type": "full",
     "hosts": [
       {
-        "ip": "172.20.10.1",
+        "ip": "192.168.0.69",
         "hostname": "",
         "state": "up",
-        "mac": "BA:01:1F:1C:26:64",
-        "vendor": "",
+        "mac": "4C:BA:D7:96:7B:B8",
+        "vendor": "LG Innotek",
         "os": {
-          "name": "Apple iOS 15.0 - 16.1 (Darwin 21.1.0 - 22.1.0)",
-          "accuracy": "96"
+          "name": "Linux 4.15 - 5.19",
+          "accuracy": "100"
         },
         "ports": [
           {
-            "port": 21,
+            "port": 3000,
             "proto": "tcp",
-            "service": "ftp",
+            "service": "tcpwrapped",
             "version": "",
             "product": "",
             "extrainfo": "",
-            "banner": ""
-          },
-          {
-            "port": 53,
-            "proto": "tcp",
-            "service": "domain",
-            "version": "",
-            "product": "",
-            "extrainfo": "generic dns response: NXDOMAIN",
             "banner": ""
           }
         ]
@@ -42,51 +33,32 @@
   "enumeration": {
     "services": [
       {
-        "ip": "172.20.10.1",
-        "port": 21,
-        "service": "ftp",
-        "version": "",
-        "product": "",
-        "banner": "",
-        "risk_flags": [
-          "CLEARTEXT_PROTOCOL:ftp"
-        ]
-      },
-      {
-        "ip": "172.20.10.1",
-        "port": 53,
-        "service": "domain",
+        "ip": "192.168.0.69",
+        "port": 3000,
+        "service": "tcpwrapped",
         "version": "",
         "product": "",
         "banner": "",
         "risk_flags": []
       }
     ],
-    "total": 2
+    "total": 1
   },
   "vulnerabilities": {
-    "findings": [
-      {
-        "ip": "172.20.10.1",
-        "type": "CVE",
-        "cve_id": "CVE-2010-4221",
-        "severity": "HIGH",
-        "cvss": 7.5,
-        "description": "ProFTPD 1.3.3c \u2014 remote code execution via Telnet IAC buffer overflow",
-        "patch": "Upgrade ProFTPD; disable anonymous FTP",
-        "matched_on": "port"
-      }
-    ],
-    "total": 1,
+    "findings": [],
+    "total": 0,
     "critical": 0,
-    "high": 1,
+    "high": 0,
     "medium": 0,
     "low": 0,
-    "checked_at": "2026-03-11T09:36:18.774093"
+    "confirmed": 0,
+    "probable": 0,
+    "possible": 0,
+    "checked_at": "2026-03-27T17:19:18.517093"
   },
   "cls_compliance": {
     "standard": "CLS(IoT) CCC SP-151-4 v1.2 \u2014 Level 4",
-    "checked_at": "2026-03-11T09:36:18.774455",
+    "checked_at": "2026-03-27T17:19:18.517513",
     "provisions": [
       {
         "provision": "5.1-1",
@@ -106,10 +78,8 @@
         "provision": "5.1-3",
         "title": "Best-Practice Cryptography on Authentication",
         "cls_level": 1,
-        "result": "FAIL",
-        "issues": [
-          "FTP (port 21) transmits credentials in cleartext"
-        ],
+        "result": "MANUAL",
+        "issues": [],
         "evidence": [],
         "remediation": [
           "Use TLS 1.2+ with NIST SP 800-52 cipher suites",
@@ -154,10 +124,8 @@
         "provision": "5.5-1",
         "title": "Secure Communications (Best-Practice Cryptography)",
         "cls_level": 2,
-        "result": "FAIL",
-        "issues": [
-          "FTP on port 21 \u2014 cleartext protocol violates 5.5-1"
-        ],
+        "result": "MANUAL",
+        "issues": [],
         "evidence": [],
         "remediation": [
           "Use TLS 1.2+ (NIST SP 800-52) for all communication channels",
@@ -203,12 +171,10 @@
         "provision": "5.6-1",
         "title": "All Unused Network Interfaces Disabled",
         "cls_level": 2,
-        "result": "FAIL",
-        "issues": [
-          "Port 21 open: FTP \u2014 typically unnecessary on production devices"
-        ],
+        "result": "PASS",
+        "issues": [],
         "evidence": [
-          "Total open ports: 2 \u2014 [21, 53]"
+          "Total open ports: 1 \u2014 [3000]"
         ],
         "remediation": [
           "Close all ports not required for device operation",
@@ -283,27 +249,23 @@
     ],
     "summary": {
       "total": 12,
-      "passed": 2,
-      "failed": 3,
-      "manual": 7,
+      "passed": 3,
+      "failed": 0,
+      "manual": 9,
       "warning": 0,
-      "compliance_pct": 16.7
+      "compliance_pct": 25.0
     }
   },
   "ai_analysis": {
-    "provider": "ollama",
-    "model": "llama3",
-    "summary": "Overall risk level: HIGH. Detected 1 vulnerabilities across 1 host(s). 0 critical and 1 high-severity issues require immediate attention.",
+    "provider": "rule-based",
+    "model": "built-in",
+    "summary": "Overall risk level: LOW. Detected 0 vulnerabilities across 1 host(s). 0 critical and 0 high-severity issues require immediate attention.",
     "attack_paths": [
-      "Cleartext Telnet \u2192 credential sniffing via ARP poisoning \u2192 lateral movement"
+      "No clear attack chain identified; individual vulnerabilities may still be exploitable"
     ],
-    "risk_score": 10,
-    "recommendations": [
-      "[HIGH] Upgrade ProFTPD; disable anonymous FTP"
-    ],
-    "compliance_notes": [
-      "OWASP IoT #7: Insecure Data Transfer \u2014 Replace cleartext protocols"
-    ],
-    "raw_response": "**PENTEST AUDIT RESULTS ANALYSIS**\n\n**Executive Summary:**\nThe target device, running Apple iOS 15.0-16.1, has a critical vulnerability in the ProFTPD service (CVE-2010-4221). This vulnerability allows for remote code execution via a Telnet IAC buffer overflow, making it a HIGH-risk finding. Immediate action is required to patch this vulnerability to prevent potential exploitation.\n\n**Top 3 Most Dangerous Findings:**\n\n1. **[HIGH] CVE-2010-4221:** ProFTPD 1.3.3c \u2014 remote code execution via Telnet IAC buffer overflow (CVSS 7.5)\n\t* Why it's dangerous: An attacker can send a specially crafted Telnet IAC sequence to the ProFTPD service, leading to a buffer overflow and arbitrary code execution.\n\t* How it can be exploited: An attacker can use this vulnerability to gain remote access to the device, allowing them to steal sensitive data, install malware, or create a backdoor.\n\t* How to fix it: Update ProFTPD to a patched version (1.3.4 or later) or disable the service until a patch is available.\n2. (No other findings)\n\n**Attack Chain Analysis:**\nAn attacker could pivot through this vulnerability to gain remote access to the device. From there, they could:\n\n1. Steal sensitive data or install malware.\n2. Create a backdoor to maintain persistence.\n3. Use the device as a pivot point to attack other devices on the network.\n\n**Prioritized Remediation Roadmap:**\n\n1. **Immediate:** Update ProFTPD to a patched version (1.3.4 or later) or disable the service until a patch is available.\n2. **Short-term:** Conduct a thorough network scan to identify other potential vulnerabilities and prioritize remediation.\n3. **Long-term:** Implement a comprehensive security framework, including regular software updates, network segmentation, and monitoring.\n\n**OWASP IoT Top 10 Mapping:**\nThis finding maps to OWASP IoT Top 10 #A8: \"2013-0606: Improper Input Validation\" and #A9: \"2013-0607: Insufficient Logging & Auditing\".\n\n**Overall Risk Score:**\n80/100\nJustification: The critical vulnerability in ProFTPD poses a significant risk to the device and the network. Immediate action is required to patch this vulnerability and prevent potential exploitation."
+    "risk_score": 0,
+    "recommendations": [],
+    "compliance_notes": [],
+    "raw_response": null
   }
 }

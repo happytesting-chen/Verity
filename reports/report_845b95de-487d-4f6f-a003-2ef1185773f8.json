@@ -1,17 +1,17 @@
 {
-  "target": "10.130.0.1",
-  "job_id": "356f2f1b-10dc-4adf-8c07-3f2ea24704a4",
-  "started_at": "2026-03-11T11:32:37.763087",
+  "target": "192.168.0.69",
+  "job_id": "845b95de-487d-4f6f-a003-2ef1185773f8",
+  "started_at": "2026-03-27T17:36:18.965602",
   "scan": {
-    "target": "10.130.0.1",
-    "scan_type": "full",
+    "target": "192.168.0.69",
+    "scan_type": "aggressive",
     "hosts": [
       {
-        "ip": "10.130.0.1",
+        "ip": "192.168.0.69",
         "hostname": "",
         "state": "up",
-        "mac": "D4:B4:C0:E1:13:C4",
-        "vendor": "",
+        "mac": "4C:BA:D7:96:7B:B8",
+        "vendor": "LG Innotek",
         "os": {},
         "ports": []
       }
@@ -28,11 +28,14 @@
     "high": 0,
     "medium": 0,
     "low": 0,
-    "checked_at": "2026-03-11T11:32:40.603680"
+    "confirmed": 0,
+    "probable": 0,
+    "possible": 0,
+    "checked_at": "2026-03-27T17:36:27.146112"
   },
   "cls_compliance": {
     "standard": "CLS(IoT) CCC SP-151-4 v1.2 \u2014 Level 4",
-    "checked_at": "2026-03-11T11:32:40.606201",
+    "checked_at": "2026-03-27T17:36:27.146734",
     "provisions": [
       {
         "provision": "5.1-1",
