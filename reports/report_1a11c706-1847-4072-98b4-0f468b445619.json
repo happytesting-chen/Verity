@@ -1,0 +1,271 @@
+{
+  "target": "192.168.0.69",
+  "job_id": "1a11c706-1847-4072-98b4-0f468b445619",
+  "started_at": "2026-03-27T17:19:15.251446",
+  "scan": {
+    "target": "192.168.0.69",
+    "scan_type": "full",
+    "hosts": [
+      {
+        "ip": "192.168.0.69",
+        "hostname": "",
+        "state": "up",
+        "mac": "4C:BA:D7:96:7B:B8",
+        "vendor": "LG Innotek",
+        "os": {
+          "name": "Linux 4.15 - 5.19",
+          "accuracy": "100"
+        },
+        "ports": [
+          {
+            "port": 3000,
+            "proto": "tcp",
+            "service": "tcpwrapped",
+            "version": "",
+            "product": "",
+            "extrainfo": "",
+            "banner": ""
+          }
+        ]
+      }
+    ]
+  },
+  "enumeration": {
+    "services": [
+      {
+        "ip": "192.168.0.69",
+        "port": 3000,
+        "service": "tcpwrapped",
+        "version": "",
+        "product": "",
+        "banner": "",
+        "risk_flags": []
+      }
+    ],
+    "total": 1
+  },
+  "vulnerabilities": {
+    "findings": [],
+    "total": 0,
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "confirmed": 0,
+    "probable": 0,
+    "possible": 0,
+    "checked_at": "2026-03-27T17:19:18.517093"
+  },
+  "cls_compliance": {
+    "standard": "CLS(IoT) CCC SP-151-4 v1.2 \u2014 Level 4",
+    "checked_at": "2026-03-27T17:19:18.517513",
+    "provisions": [
+      {
+        "provision": "5.1-1",
+        "title": "No Universal Default Passwords",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Change all default credentials before deployment",
+          "Force password change on first boot",
+          "Ensure passwords are unique per device"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.1-1"
+      },
+      {
+        "provision": "5.1-3",
+        "title": "Best-Practice Cryptography on Authentication",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Use TLS 1.2+ with NIST SP 800-52 cipher suites",
+          "Redirect all HTTP to HTTPS",
+          "Disable FTP; use SFTP or SCP",
+          "Disable deprecated TLS versions (TLSv1.0, TLSv1.1, SSLv3)"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.1-3 | NIST SP 800-52 | NIST SP 800-131A"
+      },
+      {
+        "provision": "5.1-5",
+        "title": "Brute-Force Attack Protection",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Implement account lockout after 5\u201310 failed attempts",
+          "Ensure brute-force takes \u2265100 days (CSA SP-151-4 \u00a75.1-5 formula)",
+          "Consider MFA or OTP for admin interfaces",
+          "Apply per-IP rate limiting as an alternative"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.1-5"
+      },
+      {
+        "provision": "5.3-7",
+        "title": "Cryptographically Secured Firmware Update Channel",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [
+          "No HTTP/HTTPS ports open \u2014 update channel not directly testable"
+        ],
+        "remediation": [
+          "Use TLS 1.2+ for all firmware update transmissions",
+          "Use only NIST SP 800-52 compliant cipher suites",
+          "Use SHA-2 or higher for firmware checksums"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.3-7 | NIST SP 800-52 | NIST SP 800-131A"
+      },
+      {
+        "provision": "5.5-1",
+        "title": "Secure Communications (Best-Practice Cryptography)",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Use TLS 1.2+ (NIST SP 800-52) for all communication channels",
+          "Disable cleartext protocols: Telnet, FTP, unencrypted MQTT",
+          "For Wi-Fi routers: enforce WPA2 or WPA3 minimum",
+          "Replace UPnP with authenticated alternatives",
+          "For Bluetooth: use Security Mode 1, Level 3 minimum"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.5-1 | NIST SP 800-52 | NIST SP 800-131A"
+      },
+      {
+        "provision": "5.5-5",
+        "title": "Authentication Required for Security-Relevant Changes",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Require authentication before any security-relevant configuration change",
+          "Return HTTP 401/403 for unauthenticated access to admin/config paths",
+          "Apply to all interfaces: web GUI, mobile app, CLI, SSH"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.5-5"
+      },
+      {
+        "provision": "5.5-7",
+        "title": "Remote Access Protected (TLS Only / Disabled by Default)",
+        "cls_level": 2,
+        "result": "PASS",
+        "issues": [],
+        "evidence": [
+          "No remote management ports detected \u2014 remote access appears disabled \u2713"
+        ],
+        "remediation": [
+          "Disable TR-069/CWMP (port 7547) by default on Wi-Fi routers",
+          "If TR-069 required, obtain IMDA waiver and enforce TLS 1.2+",
+          "Disable all remote management interfaces by default",
+          "When enabled, protect with TLS 1.2+ (NIST SP 800-52)"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.5-7 | IMDA TS RGSEC"
+      },
+      {
+        "provision": "5.6-1",
+        "title": "All Unused Network Interfaces Disabled",
+        "cls_level": 2,
+        "result": "PASS",
+        "issues": [],
+        "evidence": [
+          "Total open ports: 1 \u2014 [3000]"
+        ],
+        "remediation": [
+          "Close all ports not required for device operation",
+          "Document justification for every open port",
+          "Disable Telnet, FTP, RPC, NetBIOS, SMB on IoT devices",
+          "Run: nmap -sT -sU -A -p- <ip> and justify every open port"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.6-1"
+      },
+      {
+        "provision": "5.6-2",
+        "title": "No Unauthenticated Disclosure of Security-Relevant Information",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Suppress firmware/version info from unauthenticated HTTP responses",
+          "Remove version details from service banners",
+          "Return generic error pages before authentication",
+          "Do not disclose MAC, serial, or model in unauthenticated responses"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.6-2"
+      },
+      {
+        "provision": "5.6-4",
+        "title": "Debug Interfaces Disabled in Software",
+        "cls_level": 2,
+        "result": "PASS",
+        "issues": [],
+        "evidence": [
+          "No known debug interface ports detected \u2713"
+        ],
+        "remediation": [
+          "Disable ADB over network (port 5555) in production firmware",
+          "Disable JTAG/UART debug interfaces in software before release",
+          "Remove all backdoor/debug accounts from production builds",
+          "Use PuTTy to verify UART is inaccessible on physical interface"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.6-4 | CK-LP-05"
+      },
+      {
+        "provision": "5.13-1",
+        "title": "Input Data Validation",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [
+          "No HTTP interface found \u2014 manual testing required"
+        ],
+        "evidence": [],
+        "remediation": [
+          "Validate all inputs on all interfaces (GUI, API, CLI, companion app)",
+          "Reject malformed/oversized inputs",
+          "Follow OWASP Input Validation Cheat Sheet"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.13-1 | OWASP Input Validation Cheat Sheet"
+      },
+      {
+        "provision": "5.2-1",
+        "title": "Vulnerability Disclosure Policy (VDP)",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [
+          "No vendor URL provided \u2014 cannot auto-check VDP"
+        ],
+        "evidence": [],
+        "remediation": [
+          "Publish a VDP on the vendor website with: contact info, acknowledgement procedures (within 3 working days), and status update procedures"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.2-1 | ISO/IEC 29147:2018"
+      }
+    ],
+    "summary": {
+      "total": 12,
+      "passed": 3,
+      "failed": 0,
+      "manual": 9,
+      "warning": 0,
+      "compliance_pct": 25.0
+    }
+  },
+  "ai_analysis": {
+    "provider": "rule-based",
+    "model": "built-in",
+    "summary": "Overall risk level: LOW. Detected 0 vulnerabilities across 1 host(s). 0 critical and 0 high-severity issues require immediate attention.",
+    "attack_paths": [
+      "No clear attack chain identified; individual vulnerabilities may still be exploitable"
+    ],
+    "risk_score": 0,
+    "recommendations": [],
+    "compliance_notes": [],
+    "raw_response": null
+  }
+}

@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT PenTest — CLS Level 4 Auditor</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+/* ── Reset ───────────────────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060a12;--surface:#0d1117;--surface2:#161b22;
+  --border:#21262d;--border2:#30363d;
+  --accent:#00d4ff;--accent2:#7928ca;
+  --green:#00ff88;--red:#ff2d55;--orange:#ff9500;--yellow:#ffd60a;
+  --text:#c9d1d9;--muted:#8b949e;
+  --font-mono:'Share Tech Mono',monospace;--font-ui:'Rajdhani',sans-serif;
+}
+/* ── THE SCROLL FIX: html/body fill viewport, nothing more ─────────── */
+html{height:100%;overflow:hidden}
+body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+/* Chrome scrollbar — high contrast so it's always visible */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:#0d1117;border-left:1px solid #21262d}
+::-webkit-scrollbar-thumb{background:#484f58;border-radius:5px;border:2px solid #0d1117}
+::-webkit-scrollbar-thumb:hover{background:#6e7681}
+::-webkit-scrollbar-corner{background:#0d1117}
+
+/* scanlines */
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px)}
+
+/* ── App shell: fill exactly the viewport, no overflow ─────────────── */
+#app{
+  display:flex;flex-direction:column;
+  width:100vw;height:100vh;
+  overflow:hidden; /* clip everything — children handle their own scroll */
+}
+
+/* ── Topbar: fixed height, never grows ──────────────────────────────── */
+#topbar{
+  flex:0 0 auto; /* do NOT grow or shrink */
+  background:var(--surface);border-bottom:1px solid var(--border2);
+  padding:12px 24px;display:flex;align-items:center;gap:16px;
+  position:relative;z-index:10;
+}
+#topbar::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent)}
+
+/* ── Main row: takes all remaining vertical space ───────────────────── */
+#main{
+  flex:1 1 0;       /* grow to fill, shrink if needed, base=0 */
+  min-height:0;     /* CRITICAL — lets flex children be smaller than content */
+  display:flex;
+  overflow:hidden;
+}
+
+/* ── Sidebar: fixed width, scrolls internally ───────────────────────── */
+#sidebar{
+  flex:0 0 300px;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+}
+
+/* ── Content: fills rest, ALWAYS shows scrollbar (Chrome fix) ──────── */
+#content{
+  flex:1 1 0;
+  min-height:0;       /* CRITICAL — without this Chrome ignores flex constraint */
+  min-width:0;
+  overflow-y:scroll;  /* scroll not auto — forces scrollbar always visible */
+  overflow-x:hidden;
+  padding:24px;
+  /* block layout — NOT flex. Flex columns stretch children to full height
+     which prevents overflow and kills the scrollbar */
+  display:block;
+}
+
+/* ── Logo & topbar elements ─────────────────────────────────────────── */
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{width:36px;height:36px;border:2px solid var(--accent);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--accent);
+  box-shadow:0 0 12px rgba(0,212,255,.3)}
+.logo-text{font-size:1.3em;font-weight:700;letter-spacing:2px;color:#fff}
+.logo-sub{font-size:.7em;color:var(--muted);font-family:var(--font-mono);letter-spacing:1px}
+.topbar-status{margin-left:auto;display:flex;align-items:center;gap:20px}
+.status-ind{display:flex;align-items:center;gap:6px;font-size:.8em;font-family:var(--font-mono)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.online{background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s infinite}
+.dot.offline{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── Sidebar internals ──────────────────────────────────────────────── */
+.sb-section{border-bottom:1px solid var(--border);padding:16px}
+.sb-label{font-size:.68em;letter-spacing:2px;color:var(--muted);text-transform:uppercase;
+  font-family:var(--font-mono);margin-bottom:10px}
+.txt-input{background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:9px 11px;border-radius:6px;width:100%;font-family:var(--font-mono);
+  font-size:.88em;outline:none;transition:border-color .2s;margin-bottom:6px}
+.txt-input:focus{border-color:var(--accent)}
+.txt-input::placeholder{color:var(--muted)}
+select.scan-sel{width:100%;background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:8px 10px;border-radius:6px;font-family:var(--font-mono);font-size:.84em;outline:none;cursor:pointer}
+select.scan-sel option{background:var(--surface)}
+label.chk{display:flex;align-items:center;gap:8px;font-size:.84em;cursor:pointer;
+  padding:3px 0;color:var(--muted);transition:color .2s}
+label.chk:hover{color:var(--text)}
+label.chk input{accent-color:var(--accent)}
+.btn{width:100%;padding:11px;border:none;border-radius:6px;font-family:var(--font-ui);
+  font-size:1em;font-weight:700;letter-spacing:1px;cursor:pointer;transition:all .2s;
+  text-transform:uppercase;margin-top:8px}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+  box-shadow:0 0 20px rgba(0,212,255,.2)}
+.btn-primary:hover{box-shadow:0 0 30px rgba(0,212,255,.4);transform:translateY(-1px)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn-sec{background:var(--surface2);color:var(--text);border:1px solid var(--border2)}
+.btn-sec:hover{border-color:var(--accent);color:var(--accent)}
+.job-item{padding:10px;border-radius:6px;cursor:pointer;border:1px solid transparent;
+  transition:all .2s;margin-bottom:5px;font-family:var(--font-mono);font-size:.77em}
+.job-item:hover{background:var(--surface2);border-color:var(--border2)}
+.job-item.active{background:var(--surface2);border-color:var(--accent)}
+.job-target{color:var(--accent);font-weight:bold}
+.job-st{display:inline-block;padding:2px 7px;border-radius:3px;font-size:.85em;margin-top:3px}
+.job-st.completed{background:rgba(0,255,136,.1);color:var(--green)}
+.job-st.running{background:rgba(0,212,255,.1);color:var(--accent)}
+.job-st.failed{background:rgba(255,45,85,.1);color:var(--red)}
+.job-st.queued{background:rgba(255,149,0,.1);color:var(--orange)}
+.host-chip{display:flex;align-items:center;justify-content:space-between;
+  background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+  padding:7px 10px;margin-bottom:5px;font-family:var(--font-mono);font-size:.79em}
+.host-chip:hover{border-color:var(--accent);background:rgba(0,212,255,.05)}
+.h-ip{color:var(--accent)}.h-vendor{color:var(--muted);font-size:.85em}
+.audit-btn{background:var(--accent);color:var(--bg);border:none;border-radius:4px;
+  padding:3px 9px;font-size:.8em;cursor:pointer;font-weight:700;font-family:var(--font-ui)}
+.audit-btn:hover{opacity:.8}
+
+/* ── Panels ─────────────────────────────────────────────────────────── */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:20px}
+.panel-hdr{background:var(--surface2);padding:13px 20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px}
+.panel-title{font-size:1em;font-weight:700;letter-spacing:1px;color:#fff}
+.panel-body{padding:20px}
+.empty-state{text-align:center;padding:60px 20px;color:var(--muted);font-family:var(--font-mono)}
+.empty-state .icon{font-size:4em;margin-bottom:20px;opacity:.4}
+.empty-state p{font-size:.9em;line-height:1.8}
+
+/* ── Progress ───────────────────────────────────────────────────────── */
+.prog-wrap{margin:12px 0}
+.prog-label{font-family:var(--font-mono);font-size:.8em;color:var(--muted);margin-bottom:6px;
+  display:flex;justify-content:space-between}
+.prog-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .4s ease;border-radius:2px}
+.prog-log{background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:12px;font-family:var(--font-mono);font-size:.77em;max-height:180px;overflow-y:auto;margin-top:10px}
+.log-line{padding:2px 0;color:var(--muted)}
+.log-line.info{color:var(--accent)}.log-line.ok{color:var(--green)}.log-line.err{color:var(--red)}
+
+/* ── Score cards ────────────────────────────────────────────────────── */
+.score-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:11px;margin-bottom:14px}
+.sc{background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  text-align:center;padding:14px 8px;position:relative;overflow:hidden}
+.sc::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.sc.critical::before{background:var(--red)}.sc.high::before{background:var(--orange)}
+.sc.medium::before{background:var(--yellow)}.sc.low::before{background:var(--green)}
+.sc.total::before{background:var(--accent)}
+.sc .num{font-size:2.1em;font-weight:700;line-height:1}
+.sc .lbl{font-size:.68em;letter-spacing:1px;color:var(--muted);margin-top:4px;font-family:var(--font-mono)}
+
+/* ── Tabs ───────────────────────────────────────────────────────────── */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:16px;flex-wrap:wrap}
+.tab{padding:8px 14px;cursor:pointer;font-size:.84em;font-weight:600;letter-spacing:.5px;
+  color:var(--muted);border-bottom:2px solid transparent;transition:all .2s;white-space:nowrap}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:hover:not(.active){color:var(--text)}
+.tab-panel{display:none}.tab-panel.active{display:block}
+
+/* ── Severity & confidence badges ───────────────────────────────────── */
+.sev{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.76em;
+  font-weight:700;font-family:var(--font-mono)}
+.sev-CRITICAL{background:rgba(255,45,85,.2);color:var(--red);border:1px solid rgba(255,45,85,.3)}
+.sev-HIGH{background:rgba(255,149,0,.2);color:var(--orange);border:1px solid rgba(255,149,0,.3)}
+.sev-MEDIUM{background:rgba(255,214,10,.2);color:var(--yellow);border:1px solid rgba(255,214,10,.3)}
+.sev-LOW{background:rgba(0,255,136,.2);color:var(--green);border:1px solid rgba(0,255,136,.3)}
+.conf{display:inline-block;padding:2px 7px;border-radius:3px;font-size:.7em;
+  font-weight:700;font-family:var(--font-mono);letter-spacing:.5px}
+.conf-CONFIRMED{background:rgba(255,45,85,.15);color:var(--red);border:1px solid rgba(255,45,85,.35)}
+.conf-PROBABLE{background:rgba(255,149,0,.15);color:var(--orange);border:1px solid rgba(255,149,0,.35)}
+.conf-POSSIBLE{background:rgba(255,214,10,.12);color:var(--yellow);border:1px solid rgba(255,214,10,.3)}
+.conf-LOW{background:rgba(139,148,158,.1);color:var(--muted);border:1px solid rgba(139,148,158,.25)}
+
+/* ── Findings table ─────────────────────────────────────────────────── */
+.ftable{width:100%;border-collapse:collapse;font-size:.82em}
+.ftable th{background:var(--bg);color:var(--accent);padding:9px 11px;text-align:left;
+  border-bottom:2px solid var(--border2);font-family:var(--font-mono);font-size:.83em}
+.ftable td{padding:8px 11px;border-bottom:1px solid var(--border);vertical-align:top}
+.ftable tr.frow:hover td{background:rgba(0,212,255,.03);cursor:pointer}
+.ftable tr.fdetail td{padding:0;border-bottom:1px solid var(--border)}
+.ftable tr.fdetail.hidden{display:none}
+.cve-code{background:var(--bg);color:#79c0ff;padding:2px 6px;border-radius:3px;
+  font-family:var(--font-mono);font-size:.84em;white-space:nowrap}
+.nvd-lnk{color:var(--accent);font-size:.74em;font-family:var(--font-mono);
+  text-decoration:none;margin-left:6px}
+.nvd-lnk:hover{text-decoration:underline}
+.patch-txt{color:var(--green);font-size:.8em;font-family:var(--font-mono)}
+
+/* Evidence & action buttons */
+.action-btn{background:none;border:1px solid var(--border2);color:var(--muted);
+  border-radius:4px;padding:3px 9px;cursor:pointer;font-size:.73em;
+  font-family:var(--font-mono);transition:all .2s;white-space:nowrap;margin:1px}
+.action-btn:hover{border-color:var(--accent);color:var(--accent)}
+.action-btn.exploit-btn{border-color:rgba(255,45,85,.4);color:var(--red)}
+.action-btn.exploit-btn:hover{background:rgba(255,45,85,.1);border-color:var(--red)}
+.action-btn.exploit-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* Evidence drawer */
+.ev-drawer{background:var(--bg);padding:14px 18px;border-left:3px solid var(--border2)}
+.ev-section{margin-bottom:12px}
+.ev-label{font-size:.66em;letter-spacing:2px;color:var(--muted);text-transform:uppercase;
+  font-family:var(--font-mono);margin-bottom:5px}
+.ev-item{font-family:var(--font-mono);font-size:.77em;color:var(--text);
+  padding:3px 8px;margin:2px 0;background:var(--surface);border-radius:3px;
+  border-left:2px solid var(--border2);word-break:break-all}
+.ev-item.raw{border-left-color:var(--accent);color:#79c0ff}
+.ev-item.step{border-left-color:var(--green)}
+.ev-item.warn{border-left-color:var(--orange);color:var(--orange)}
+.rationale-box{font-family:var(--font-mono);font-size:.79em;color:var(--text);
+  background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.15);
+  border-radius:4px;padding:7px 11px;margin-bottom:9px}
+.affected-box{font-family:var(--font-mono);font-size:.77em;color:var(--muted);
+  padding:5px 9px;background:var(--surface);border-radius:4px;margin-bottom:9px}
+.fp-box{font-family:var(--font-mono);font-size:.75em;color:var(--orange);
+  background:rgba(255,149,0,.05);border:1px solid rgba(255,149,0,.2);
+  border-radius:4px;padding:5px 9px;margin-top:7px}
+
+/* AI Exploit output — MODAL overlay, not buried in drawer */
+.xmodal-backdrop{
+  position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:1000;
+  display:none;align-items:flex-start;justify-content:center;padding:40px 20px;
+  overflow-y:auto;
+}
+.xmodal-backdrop.open{display:flex}
+.xmodal{
+  background:#0d1117;border:1px solid rgba(255,45,85,.5);border-radius:10px;
+  width:100%;max-width:900px;flex-shrink:0;
+  box-shadow:0 0 60px rgba(255,45,85,.2);
+}
+.xmodal-hdr{
+  display:flex;align-items:center;gap:12px;
+  padding:16px 20px;border-bottom:1px solid rgba(255,45,85,.2);
+  background:#0a0e1a;border-radius:10px 10px 0 0;
+}
+.xmodal-title{
+  flex:1;font-family:var(--font-mono);font-size:.9em;
+  color:var(--red);letter-spacing:2px;text-transform:uppercase;
+}
+.xmodal-close{
+  background:none;border:1px solid var(--border2);color:var(--muted);
+  border-radius:4px;padding:4px 12px;cursor:pointer;font-family:var(--font-mono);
+  font-size:.8em;transition:all .2s;
+}
+.xmodal-close:hover{border-color:var(--red);color:var(--red)}
+.xmodal-copy{
+  background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.3);color:var(--accent);
+  border-radius:4px;padding:4px 12px;cursor:pointer;font-family:var(--font-mono);
+  font-size:.8em;transition:all .2s;
+}
+.xmodal-copy:hover{background:rgba(0,212,255,.2)}
+.xmodal-meta{
+  padding:10px 20px;background:#060a12;font-family:var(--font-mono);font-size:.75em;
+  color:var(--muted);border-bottom:1px solid var(--border);
+}
+.xmodal-body{
+  padding:20px;background:#060a12;border-radius:0 0 10px 10px;min-height:200px;
+}
+.xmodal-spinner-row{
+  display:flex;align-items:center;gap:12px;padding:20px 0;
+  font-family:var(--font-mono);color:var(--accent);font-size:.85em;
+}
+.xmodal-spin{
+  width:18px;height:18px;border:2px solid rgba(255,45,85,.3);
+  border-top-color:var(--red);border-radius:50%;animation:spin .8s linear infinite;
+  flex-shrink:0;
+}
+.xmodal-pre{
+  font-family:var(--font-mono);font-size:.82em;line-height:1.7;
+  color:var(--text);white-space:pre-wrap;word-break:break-word;margin:0;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── CLS Compliance ─────────────────────────────────────────────────── */
+.cls-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:9px;margin-bottom:18px}
+.cls-stat{background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  text-align:center;padding:13px 7px}
+.cls-stat .num{font-size:1.9em;font-weight:700}
+.cls-stat .lbl{font-size:.66em;letter-spacing:1px;color:var(--muted);margin-top:3px;font-family:var(--font-mono)}
+.prov-row{border:1px solid var(--border);border-radius:6px;margin-bottom:7px;overflow:hidden}
+.prov-hdr{display:flex;align-items:center;gap:9px;padding:9px 13px;
+  cursor:pointer;background:var(--surface2);transition:background .2s}
+.prov-hdr:hover{background:rgba(0,212,255,.05)}
+.prov-id{font-family:var(--font-mono);font-size:.84em;color:var(--accent);min-width:50px}
+.prov-title{flex:1;font-size:.86em;font-weight:600}
+.prov-lvl{font-family:var(--font-mono);font-size:.7em;color:var(--muted)}
+.res-badge{padding:2px 9px;border-radius:4px;font-size:.73em;font-weight:700;font-family:var(--font-mono)}
+.res-PASS{background:rgba(0,255,136,.15);color:var(--green);border:1px solid rgba(0,255,136,.3)}
+.res-FAIL{background:rgba(255,45,85,.15);color:var(--red);border:1px solid rgba(255,45,85,.3)}
+.res-WARNING{background:rgba(255,149,0,.15);color:var(--orange);border:1px solid rgba(255,149,0,.3)}
+.res-MANUAL{background:rgba(139,148,158,.15);color:var(--muted);border:1px solid rgba(139,148,158,.3)}
+.prov-body{padding:11px 15px;border-top:1px solid var(--border);display:none;background:var(--bg)}
+.prov-body.open{display:block}
+.prov-issue{color:var(--red);font-size:.8em;font-family:var(--font-mono);padding:2px 0}
+.prov-issue::before{content:"✗ "}
+.prov-ev{color:var(--green);font-size:.8em;font-family:var(--font-mono);padding:2px 0}
+.prov-ev::before{content:"✓ "}
+.prov-rem{color:var(--text);font-size:.8em;font-family:var(--font-mono);padding:2px 0}
+.prov-rem::before{content:"→ "}
+.prov-lbl{font-size:.67em;letter-spacing:1px;color:var(--muted);font-family:var(--font-mono);margin:8px 0 4px}
+.cls-ref{color:var(--muted);font-size:.73em;font-family:var(--font-mono);margin-top:6px;font-style:italic}
+.gauge-bar{height:7px;background:var(--border);border-radius:4px;margin:11px 0;overflow:hidden}
+.gauge-fill{height:100%;border-radius:4px;transition:width 1s ease}
+
+/* ── AI chat ────────────────────────────────────────────────────────── */
+.ai-resp{background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:14px;font-family:var(--font-mono);font-size:.81em;line-height:1.7;
+  white-space:pre-wrap;word-break:break-word;max-height:480px;overflow-y:auto;color:var(--text)}
+.ai-chat-msgs{display:flex;flex-direction:column;gap:10px}
+.ai-input-row{display:flex;gap:8px;margin-top:11px}
+.ai-input{flex:1;background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:9px 11px;border-radius:6px;font-family:var(--font-mono);font-size:.84em;outline:none}
+.ai-input:focus{border-color:var(--accent)}
+.ai-send{background:var(--accent);color:var(--bg);border:none;border-radius:6px;
+  padding:9px 15px;cursor:pointer;font-weight:700;font-family:var(--font-ui)}
+.ai-send:hover{opacity:.8}
+.chat-msg{padding:9px 13px;border-radius:6px;font-family:var(--font-mono);font-size:.81em;line-height:1.6}
+.chat-msg.user{background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.15);color:var(--accent)}
+.chat-msg.ai{background:var(--surface2);border:1px solid var(--border)}
+.attack-path{background:rgba(255,45,85,.05);border:1px solid rgba(255,45,85,.2);
+  border-radius:6px;padding:11px 15px;margin:5px 0;font-family:var(--font-mono);font-size:.81em}
+.attack-path::before{content:"⚡ ";color:var(--red)}
+
+/* ── Static Analysis Panel ──────────────────────────────────────────── */
+.sa-section{
+  border:1px solid var(--border);border-radius:6px;padding:14px 16px;
+  margin-bottom:14px;background:var(--bg)
+}
+.sa-sec-title{
+  font-family:var(--font-mono);font-size:.82em;font-weight:700;
+  color:var(--accent);margin-bottom:10px;letter-spacing:.5px
+}
+.sa-label{
+  display:block;font-family:var(--font-mono);font-size:.73em;
+  color:var(--muted);margin-bottom:4px;margin-top:8px
+}
+.sa-results-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:9px;margin-bottom:14px}
+.sa-stat{background:var(--surface2);border:1px solid var(--border);border-radius:8px;text-align:center;padding:13px 7px}
+.sa-stat .num{font-size:1.8em;font-weight:700}
+.sa-stat .lbl{font-size:.66em;letter-spacing:1px;color:var(--muted);margin-top:3px;font-family:var(--font-mono)}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Topbar -->
+  <div id="topbar">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">IoT PENTEST</div>
+        <div class="logo-sub">CLS(IoT) LEVEL 4 AUDITOR — CCC SP-151-4 v1.2</div>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <div class="status-ind">
+        <div class="dot" id="svc-dot"></div>
+        <span id="svc-lbl">Connecting…</span>
+      </div>
+      <div class="status-ind">
+        <div class="dot" id="ai-dot"></div>
+        <span id="ai-lbl">AI: Checking…</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main row -->
+  <div id="main">
+
+    <!-- Sidebar -->
+    <div id="sidebar">
+      <div class="sb-section">
+        <div class="sb-label">Target</div>
+        <input class="txt-input" id="target-ip" placeholder="192.168.1.1 or 192.168.1.0/24">
+        <div class="sb-label" style="margin-top:10px">Scan Mode</div>
+        <select class="scan-sel" id="scan-type">
+          <option value="quick">Quick — top ports</option>
+          <option value="full" selected>Full — all IoT ports</option>
+          <option value="aggressive">Aggressive — OS + scripts</option>
+        </select>
+        <div style="margin-top:10px">
+          <label class="chk"><input type="checkbox" id="opt-exploits"> Run exploit validation tests</label>
+          <label class="chk" style="margin-top:4px"><input type="checkbox" id="opt-cls" checked> CSA CLS(IoT) Level 4 audit</label>
+        </div>
+        <input class="txt-input" id="vendor-url" placeholder="Vendor URL for VDP check (optional)" style="margin-top:8px;font-size:.8em">
+        <button class="btn btn-primary" id="btn-audit" onclick="startAudit()">▶ START AUDIT</button>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-label">Network Discovery</div>
+        <input class="txt-input" id="subnet-input" placeholder="Auto-detect subnet…">
+        <button class="btn btn-sec" onclick="discoverHosts()">🔍 SCAN LOCAL NETWORK</button>
+        <div id="host-list" style="margin-top:10px"></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-label">Static / Evidence Analysis</div>
+        <div style="font-family:var(--font-mono);font-size:.72em;color:var(--muted);margin-bottom:8px">
+          Covers 8 provisions not testable via network scan (5.1-2, 5.3-2, 5.3-10, 5.4-1/2/3/4, 5.8-2)
+        </div>
+        <button class="btn btn-sec" onclick="openStaticPanel()" style="margin-top:0">
+          🧪 OPEN STATIC ANALYSER
+        </button>
+      </div>
+
+      <div class="sb-section" style="border-bottom:none;flex:1">
+        <div class="sb-label">Audit History</div>
+        <div id="job-list"></div>
+      </div>
+    </div>
+
+    <!-- Content area — this is the scrollable right panel -->
+    <div id="content">
+      <div class="empty-state" id="empty-state">
+        <div class="icon">🛡️</div>
+        <p>Enter a target IP or subnet and click <strong>Start Audit</strong>.<br><br>
+        Or use <strong>Scan Local Network</strong> to discover devices.<br><br>
+        Use <strong>Static Analyser</strong> for evidence-based checks on the 8 provisions<br>
+        not assessable via network scanning.</p>
+      </div>
+
+      <!-- ── Static Analysis Panel (hidden by default) ── -->
+      <div class="panel" id="static-panel" style="display:none">
+        <div class="panel-hdr">
+          <span style="color:var(--accent)">🧪</span>
+          <span class="panel-title">STATIC / EVIDENCE-BASED ANALYSER</span>
+          <span style="margin-left:auto;font-family:var(--font-mono);font-size:.72em;color:var(--muted)">
+            CCC SP-151-4 §5.1-2, 5.3-2, 5.3-10, 5.4-1/2/3/4, 5.8-2
+          </span>
+        </div>
+        <div class="panel-body">
+          <div style="font-family:var(--font-mono);font-size:.78em;color:var(--muted);margin-bottom:16px;line-height:1.7">
+            Complete the developer declaration questionnaire below. Where a firmware binary is available,
+            provide its server-side path for automated string extraction. Each field maps directly to a
+            CLS(IoT) provision requirement.
+          </div>
+
+          <!-- Firmware path -->
+          <div class="sa-section">
+            <div class="sa-sec-title">🗂️ Firmware Binary (Optional)</div>
+            <input class="txt-input" id="sa-firmware-path"
+              placeholder="Server path to firmware .bin / extracted directory (optional)">
+            <div style="font-family:var(--font-mono);font-size:.7em;color:var(--muted)">
+              If provided, the tool will extract strings and scan for hard-coded secrets, weak crypto, and plain HTTP URLs.
+            </div>
+          </div>
+
+          <!-- 5.1-2 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.1-2 — Password Generation Randomness</div>
+            <label class="sa-label">Does device force user to set password on first boot?</label>
+            <select class="scan-sel" id="sa-force-pw-change">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes — user must define password (provision N/A)</option>
+              <option value="false">No — device uses pre-loaded passwords</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Password generation method</label>
+            <input class="txt-input" id="sa-pw-gen-method" placeholder="e.g. CSPRNG via /dev/urandom, hardware RNG">
+            <label class="sa-label">Password generation location</label>
+            <input class="txt-input" id="sa-pw-gen-location" placeholder="e.g. during factory provisioning, on first boot">
+            <label class="sa-label">10 sample pre-loaded passwords (comma-separated)</label>
+            <input class="txt-input" id="sa-sample-passwords" placeholder="e.g. aX9!mK2p, zR4#nL7q, ...">
+            <label class="sa-label">Public info available per device (for relatability check)</label>
+            <input class="txt-input" id="sa-public-info" placeholder="e.g. MAC, serial_number, SSID (comma-separated)">
+          </div>
+
+          <!-- 5.3-2 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.3-2 — Anti-Rollback &amp; Modified Firmware Rejection</div>
+            <label class="sa-label">Does device have anti-rollback protection?</label>
+            <select class="scan-sel" id="sa-anti-rollback">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Rollback mechanism</label>
+            <input class="txt-input" id="sa-rollback-mechanism" placeholder="e.g. monotonic eFuse counter, secure boot version check">
+            <label class="sa-label">Does device reject modified/unsigned firmware?</label>
+            <select class="scan-sel" id="sa-rejects-modified">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Firmware integrity check method</label>
+            <input class="txt-input" id="sa-fw-integrity" placeholder="e.g. RSA-4096-SHA512 digital signature, ECDSA P-384">
+            <label class="sa-label">Was manual update rejection tested (older + modified firmware)?</label>
+            <select class="scan-sel" id="sa-manual-update-tested">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes — tested and confirmed</option>
+              <option value="false">No — not yet tested</option>
+            </select>
+          </div>
+
+          <!-- 5.3-10 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.3-10 — Update Authenticity via Trust Relationship</div>
+            <label class="sa-label">Trust relationship type for update verification</label>
+            <input class="txt-input" id="sa-trust-type" placeholder="e.g. digital signature, key-pair authentication, SSL pinning">
+            <label class="sa-label">Cryptographic algorithm used</label>
+            <input class="txt-input" id="sa-update-algo" placeholder="e.g. RSA-4096-SHA512, ECDSA-P384-SHA384">
+            <label class="sa-label">Is a hub responsible for verifying update integrity?</label>
+            <select class="scan-sel" id="sa-hub-verifies">
+              <option value="">— Not applicable —</option>
+              <option value="true">Yes — hub verifies updates</option>
+              <option value="false">No — device verifies directly</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Do manual updates use digital signatures?</label>
+            <select class="scan-sel" id="sa-manual-sig">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+          </div>
+
+          <!-- 5.4-1 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.4-1 — Sensitive Security Parameters Securely Stored</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
+              <label class="chk"><input type="checkbox" id="sa-stores-admin-pw"> Stores admin password</label>
+              <label class="chk"><input type="checkbox" id="sa-stores-device-key"> Stores device private key</label>
+              <label class="chk"><input type="checkbox" id="sa-stores-root-key"> Stores root encryption key</label>
+            </div>
+            <label class="sa-label">Storage mechanism description</label>
+            <input class="txt-input" id="sa-storage-mechanism" placeholder="e.g. AES-256 encrypted, key in TPM; TEE; Android Keystore">
+            <label class="sa-label">Password hash algorithm (if passwords stored)</label>
+            <input class="txt-input" id="sa-hash-algo" placeholder="e.g. bcrypt cost=12, PBKDF2-SHA256 iterations=100000, Argon2id">
+            <label class="sa-label">Other sensitive parameters stored (comma-separated)</label>
+            <input class="txt-input" id="sa-other-params" placeholder="e.g. Wi-Fi PSK, OAuth token, API key">
+          </div>
+
+          <!-- 5.4-2 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.4-2 — Hard-coded Unique Identifiers Resist Tampering</div>
+            <label class="sa-label">Are hard-coded unique per-device identifiers used?</label>
+            <select class="scan-sel" id="sa-has-hc-ids">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes</option>
+              <option value="false">No — provision not applicable</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Types of hard-coded identifiers (comma-separated)</label>
+            <input class="txt-input" id="sa-hc-id-types" placeholder="e.g. device serial number, manufacturing ID, chip UID">
+            <label class="sa-label">Tamper-resistance mechanism</label>
+            <input class="txt-input" id="sa-hc-tamper" placeholder="e.g. stored in OTP eFuse, burned into ROM at manufacturing, secure element">
+          </div>
+
+          <!-- 5.4-3 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.4-3 — No Hard-coded Critical Security Parameters in Source</div>
+            <label class="sa-label">Do hard-coded critical security parameters exist in source code?</label>
+            <select class="scan-sel" id="sa-has-hc-csp">
+              <option value="">— Not declared —</option>
+              <option value="false">No — none present</option>
+              <option value="true">Yes — but replaced before operational use</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Are any hard-coded params confirmed inactive in production?</label>
+            <select class="scan-sel" id="sa-hc-not-in-use">
+              <option value="">— Not applicable —</option>
+              <option value="true">Yes — confirmed replaced/inactive in production firmware</option>
+              <option value="false">No — hard-coded params still active</option>
+            </select>
+          </div>
+
+          <!-- 5.4-4 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.4-4 — Critical Security Parameters Unique Per Device</div>
+            <label class="sa-label">Are critical security parameters unique per device?</label>
+            <select class="scan-sel" id="sa-unique-per-device">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes — unique per device</option>
+              <option value="false">No — shared across devices</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Does device use a shared class-level key?</label>
+            <select class="scan-sel" id="sa-shared-key">
+              <option value="">— Not declared —</option>
+              <option value="false">No — all keys are unique per device</option>
+              <option value="true">Yes — shared class key used (violation)</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Generation method for critical security parameters</label>
+            <input class="txt-input" id="sa-csp-gen-method" placeholder="e.g. PKI cert per device, HSM-generated key pair at manufacturing">
+            <label class="sa-label">SHA-256 hashes of public keys from 5+ different device units (comma-separated)</label>
+            <input class="txt-input" id="sa-key-hashes" placeholder="e.g. a3f2..., b8c1..., d4e9... (one hash per device unit)">
+          </div>
+
+          <!-- 5.8-2 -->
+          <div class="sa-section">
+            <div class="sa-sec-title">5.8-2 — Sensitive Personal Data Transmission Protected</div>
+            <label class="sa-label">Does device transmit NO personal data (provision N/A)?</label>
+            <select class="scan-sel" id="sa-no-personal-data">
+              <option value="">— Device transmits personal data —</option>
+              <option value="true">Yes — no personal data transmitted (N/A)</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">Types of personal data transmitted (comma-separated)</label>
+            <input class="txt-input" id="sa-pd-types" placeholder="e.g. email, location, usage telemetry, device events">
+            <label class="sa-label">Personal data transmission channels (comma-separated)</label>
+            <input class="txt-input" id="sa-pd-channels" placeholder="e.g. device to cloud API, companion app to cloud">
+            <label class="sa-label">TLS used for personal data transmission?</label>
+            <select class="scan-sel" id="sa-pd-tls">
+              <option value="">— Not declared —</option>
+              <option value="true">Yes — TLS used</option>
+              <option value="false">No — TLS not used (violation)</option>
+            </select>
+            <label class="sa-label" style="margin-top:8px">TLS version</label>
+            <input class="txt-input" id="sa-pd-tls-version" placeholder="e.g. TLS 1.2, TLS 1.3">
+            <label class="sa-label">Cipher suite</label>
+            <input class="txt-input" id="sa-pd-cipher" placeholder="e.g. ECDHE-RSA-AES256-GCM-SHA384">
+            <label class="sa-label">Encryption algorithm for personal data at rest</label>
+            <input class="txt-input" id="sa-pd-enc-algo" placeholder="e.g. AES-256-GCM">
+          </div>
+
+          <button class="btn btn-primary" onclick="runStaticAnalysis()" id="sa-btn">
+            🧪 RUN STATIC ANALYSIS
+          </button>
+          <div id="sa-results" style="margin-top:18px"></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<!-- ── AI Exploit Generator Modal — full screen overlay ─────────────── -->
+<div class="xmodal-backdrop" id="xmodal-backdrop" onclick="closeExploitModal(event)">
+  <div class="xmodal" id="xmodal">
+    <div class="xmodal-hdr">
+      <span class="xmodal-spin" id="xmodal-spin" style="display:none"></span>
+      <span class="xmodal-title" id="xmodal-title">🔥 AI Exploit Generator</span>
+      <button class="xmodal-copy" onclick="copyExploitOutput()">📋 Copy All</button>
+      <button class="xmodal-close" onclick="closeExploitModal()">✕ Close</button>
+    </div>
+    <div class="xmodal-meta" id="xmodal-meta"></div>
+    <div class="xmodal-body">
+      <pre class="xmodal-pre" id="xmodal-pre"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const S = { activeJob: null, jobs: {}, socket: null };
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+// ── Socket ─────────────────────────────────────────────────────────────────
+function initSocket() {
+  S.socket = io();
+  S.socket.on('progress',      onProgress);
+  S.socket.on('audit_complete',onComplete);
+  S.socket.on('audit_error',   onError);
+}
+
+// ── Status ─────────────────────────────────────────────────────────────────
+async function checkStatus() {
+  try {
+    const d = await (await fetch('/api/status')).json();
+    document.getElementById('svc-dot').className = 'dot online';
+    document.getElementById('svc-lbl').textContent = 'Engine Online';
+    document.getElementById('ai-dot').className  = d.ai_available ? 'dot online' : 'dot offline';
+    document.getElementById('ai-lbl').textContent = d.ai_available ? 'AI: GPU Ready' : 'AI: Install Ollama';
+  } catch {
+    document.getElementById('svc-dot').className = 'dot offline';
+    document.getElementById('svc-lbl').textContent = 'Backend Offline';
+  }
+}
+
+// ── Discover ───────────────────────────────────────────────────────────────
+async function discoverHosts() {
+  const list = document.getElementById('host-list');
+  list.innerHTML = '<div style="color:var(--muted);font-family:var(--font-mono);font-size:.79em">Scanning…</div>';
+  try {
+    const subnet = document.getElementById('subnet-input').value.trim();
+    const d = await (await fetch('/api/discover',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({subnet:subnet||undefined})})).json();
+    list.innerHTML = '';
+    if (!d.hosts?.length) { list.innerHTML='<div style="color:var(--muted);font-size:.79em;font-family:var(--font-mono)">No hosts found</div>'; return; }
+    d.hosts.forEach(h => {
+      const c = document.createElement('div'); c.className='host-chip';
+      c.innerHTML=`<div><div class="h-ip">${h.ip}</div><div class="h-vendor">${h.hostname||h.vendor||'Unknown'}</div></div>
+        <button class="audit-btn" onclick="auditHost('${h.ip}')">AUDIT</button>`;
+      list.appendChild(c);
+    });
+  } catch(e) { list.innerHTML=`<div style="color:var(--red);font-size:.79em">${e.message}</div>`; }
+}
+
+function auditHost(ip) { document.getElementById('target-ip').value=ip; startAudit(); }
+
+// ── Start Audit ────────────────────────────────────────────────────────────
+async function startAudit() {
+  const target = document.getElementById('target-ip').value.trim();
+  if (!target) { alert('Enter a target IP or subnet'); return; }
+  const btn = document.getElementById('btn-audit');
+  btn.disabled = true;
+  try {
+    const d = await (await fetch('/api/audit',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({target,
+        scan_type: document.getElementById('scan-type').value,
+        test_exploits: document.getElementById('opt-exploits').checked,
+        vendor_url: document.getElementById('vendor-url').value.trim()
+      })})).json();
+    if (d.error) { alert(d.error); btn.disabled=false; return; }
+    S.activeJob = d.job_id;
+    S.jobs[d.job_id] = {job_id:d.job_id, target, status:'queued'};
+    S.socket.emit('subscribe',{job_id:d.job_id});
+    showProgress(d.job_id, target);
+    refreshJobs();
+  } catch(e) { alert('Failed: '+e.message); btn.disabled=false; }
+}
+
+// ── Progress panel ─────────────────────────────────────────────────────────
+function showProgress(jobId, target) {
+  document.getElementById('empty-state').style.display='none';
+  document.getElementById(`progress-${jobId}`)?.remove();
+  const p = document.createElement('div'); p.className='panel'; p.id=`progress-${jobId}`;
+  p.innerHTML=`<div class="panel-hdr"><span style="color:var(--accent)">⚡</span>
+    <span class="panel-title">AUDITING: ${esc(target)}</span>
+    <span id="ps-${jobId}" style="margin-left:auto;font-family:var(--font-mono);font-size:.79em;color:var(--muted)">QUEUED</span></div>
+    <div class="panel-body">
+      <div class="prog-wrap">
+        <div class="prog-label"><span id="pm-${jobId}">Initializing…</span><span id="pp-${jobId}">0%</span></div>
+        <div class="prog-bar"><div class="prog-fill" id="pf-${jobId}" style="width:0%"></div></div>
+      </div>
+      <div class="prog-log" id="pl-${jobId}"></div>
+    </div>`;
+  document.getElementById('content').insertBefore(p, document.getElementById('content').firstChild);
+}
+
+function onProgress(d) {
+  if (d.job_id !== S.activeJob) return;
+  const f=document.getElementById(`pf-${d.job_id}`);
+  const m=document.getElementById(`pm-${d.job_id}`);
+  const p=document.getElementById(`pp-${d.job_id}`);
+  const l=document.getElementById(`pl-${d.job_id}`);
+  const s=document.getElementById(`ps-${d.job_id}`);
+  if(f) f.style.width=d.progress+'%';
+  if(m) m.textContent=d.message;
+  if(p) p.textContent=d.progress+'%';
+  if(s) s.textContent=d.stage.toUpperCase();
+  if(l){
+    const line=document.createElement('div');
+    line.className=`log-line ${d.stage==='done'?'ok':'info'}`;
+    line.textContent=`[${new Date().toLocaleTimeString()}] [${d.stage.toUpperCase()}] ${d.message}`;
+    l.appendChild(line); l.scrollTop=l.scrollHeight;
+  }
+}
+
+function onComplete(d) {
+  document.getElementById('btn-audit').disabled=false;
+  if(S.jobs[d.job_id]) { S.jobs[d.job_id].status='completed'; S.jobs[d.job_id].results=d.results; }
+  refreshJobs(); showResults(d.job_id, d.results);
+}
+
+function onError(d) {
+  document.getElementById('btn-audit').disabled=false;
+  if(S.jobs[d.job_id]) S.jobs[d.job_id].status='failed';
+  const l=document.getElementById(`pl-${d.job_id}`);
+  if(l){const e=document.createElement('div');e.className='log-line err';e.textContent='[ERROR] '+d.error;l.appendChild(e);}
+  refreshJobs();
+}
+
+// ── Show Results ───────────────────────────────────────────────────────────
+function showResults(jobId, results) {
+  const vulns    = results.vulnerabilities || {};
+  const ai       = results.ai_analysis || {};
+  const scan     = results.scan || {};
+  const exploits = results.exploits || null;
+  const cls      = results.cls_compliance || {};
+  const hosts    = scan.hosts || [];
+  const findings = vulns.findings || [];
+  const riskScore= ai.risk_score || 0;
+  const riskColor= riskScore>=70?'var(--red)':riskScore>=40?'var(--orange)':'var(--green)';
+
+  // ── Score cards ──
+  const scoreGrid = `
+    <div class="score-grid">
+      <div class="sc total"><div class="num" style="color:${riskColor}">${riskScore}</div><div class="lbl">RISK SCORE</div></div>
+      <div class="sc critical"><div class="num" style="color:var(--red)">${vulns.critical||0}</div><div class="lbl">CRITICAL</div></div>
+      <div class="sc high"><div class="num" style="color:var(--orange)">${vulns.high||0}</div><div class="lbl">HIGH</div></div>
+      <div class="sc medium"><div class="num" style="color:var(--yellow)">${vulns.medium||0}</div><div class="lbl">MEDIUM</div></div>
+      <div class="sc low"><div class="num" style="color:var(--green)">${vulns.low||0}</div><div class="lbl">LOW</div></div>
+      <div class="sc total"><div class="num" style="color:var(--accent)">${hosts.length}</div><div class="lbl">HOSTS</div></div>
+    </div>
+    <div style="display:flex;gap:7px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
+      <span style="font-family:var(--font-mono);font-size:.73em;color:var(--muted)">Confidence:</span>
+      <span class="conf conf-CONFIRMED">✓ CONFIRMED ${vulns.confirmed||0}</span>
+      <span class="conf conf-PROBABLE">~ PROBABLE ${vulns.probable||0}</span>
+      <span class="conf conf-POSSIBLE">? POSSIBLE ${vulns.possible||0}</span>
+      <span style="font-family:var(--font-mono);font-size:.7em;color:var(--muted)">
+        — Click row to expand evidence · 🔥 Generate Exploit uses your GPU
+      </span>
+    </div>`;
+
+  // ── Findings rows with expandable evidence + AI exploit button ──
+  let findRows = '';
+  if (!findings.length) {
+    findRows = '<tr><td colspan="6" style="text-align:center;color:var(--green);padding:20px">✅ No vulnerabilities detected</td></tr>';
+  } else {
+    findings.forEach((f, i) => {
+      const conf    = f.confidence || 'POSSIBLE';
+      const nvdLink = f.nvd_url ? `<a class="nvd-lnk" href="${esc(f.nvd_url)}" target="_blank">↗ NVD</a>` : '';
+      const rationale = f.match_rationale
+        ? `<div class="rationale-box">🔍 Match rationale: ${esc(f.match_rationale)}</div>` : '';
+      const affected = f.affected_products
+        ? `<div class="affected-box">Affected: ${esc(f.affected_products)}</div>` : '';
+      const rawEv = (f.raw_evidence||[]).map(e=>`<div class="ev-item raw">${esc(e)}</div>`).join('');
+      const steps = (f.verification_steps||[]).map(s=>`<div class="ev-item step">${esc(s)}</div>`).join('');
+      const fpNote= f.false_positive_note
+        ? `<div class="fp-box">⚠ False positive guidance: ${esc(f.false_positive_note)}</div>` : '';
+
+      // Store finding in JS Map — NEVER embed JSON in onclick attributes (breaks in Chrome)
+      const storeKey = `${jobId}_${i}`;
+      S.findings = S.findings || {};
+      S.findings[storeKey] = {
+        cve_id: f.cve_id, severity: f.severity, confidence: conf,
+        description: f.description, ip: f.ip,
+        matched_ports: f.matched_ports||[],
+        affected_products: f.affected_products||'',
+        patch: f.patch||'',
+        raw_evidence: f.raw_evidence||[],
+        cls_provision: f.cls_provision||''
+      };
+
+      findRows += `
+        <tr class="frow" onclick="toggleDetail('fd-${jobId}-${i}')">
+          <td>
+            <span class="sev sev-${f.severity}">${f.severity}</span><br>
+            <span class="conf conf-${conf}" style="margin-top:3px;display:inline-block">${conf}</span>
+          </td>
+          <td>
+            <span class="cve-code">${esc(f.cve_id||'MISC')}</span>${nvdLink}<br>
+            <span style="font-family:var(--font-mono);font-size:.7em;color:var(--muted)">CVSS ${f.cvss||'N/A'}</span>
+          </td>
+          <td style="font-family:var(--font-mono);font-size:.81em">${esc(f.ip||'')}</td>
+          <td style="font-size:.84em">${esc(f.description||'')}</td>
+          <td class="patch-txt">${esc(f.patch||'')}</td>
+          <td>
+            <button class="action-btn" onclick="event.stopPropagation();toggleDetail('fd-${jobId}-${i}')" id="evbtn-${jobId}-${i}">▼ Evidence</button>
+            <button class="action-btn exploit-btn" onclick="event.stopPropagation();genExploit('${jobId}',${i})" id="xbtn-${jobId}-${i}">🔥 Generate Exploit</button>
+          </td>
+        </tr>
+        <tr class="fdetail hidden" id="fd-${jobId}-${i}">
+          <td colspan="6">
+            <div class="ev-drawer">
+              ${rationale}${affected}
+              ${rawEv ? `<div class="ev-section"><div class="ev-label">Raw Evidence Captured</div>${rawEv}</div>` : ''}
+              ${steps ? `<div class="ev-section"><div class="ev-label">Human Verification Steps</div>${steps}</div>` : ''}
+              ${fpNote}
+            </div>
+          </td>
+        </tr>`;
+    });
+  }
+
+  // ── Exploit validation tests ──
+  let exploitTab = '';
+  if (exploits?.tests?.length) {
+    const rows = exploits.tests.map(t=>`
+      <tr>
+        <td style="font-family:var(--font-mono)">${t.confirmed?'✅':'❌'} ${esc(t.test)}</td>
+        <td style="font-family:var(--font-mono)">${esc(t.ip)}:${t.port}</td>
+        <td><span class="sev sev-${t.severity}">${t.severity}</span></td>
+        <td style="font-size:.82em">${esc(t.detail)}</td>
+      </tr>`).join('');
+    exploitTab = `<div class="tab-panel" id="tab-exploits-${jobId}">
+      <table class="ftable">
+        <tr><th>Test</th><th>Target</th><th>Severity</th><th>Result</th></tr>
+        ${rows}
+      </table></div>`;
+  }
+
+  // ── AI Analysis ──
+  const attackHtml = (ai.attack_paths||[]).map(p=>`<div class="attack-path">${esc(p)}</div>`).join('')
+    || '<div style="color:var(--muted)">No attack chains identified</div>';
+  const recsHtml   = (ai.recommendations||[]).map(r=>`<li style="margin:5px 0;font-family:var(--font-mono);font-size:.84em">${esc(r)}</li>`).join('');
+  const compHtml   = (ai.compliance_notes||[]).map(c=>`<li style="margin:5px 0;font-family:var(--font-mono);font-size:.84em">${esc(c)}</li>`).join('');
+  const aiRaw      = ai.raw_response
+    ? `<div class="ai-resp">${esc(ai.raw_response)}</div>`
+    : `<div style="color:var(--muted);font-family:var(--font-mono);font-size:.84em">Install Ollama and run <code>ollama pull llama3</code> to enable AI analysis on your RTX 4060.</div>`;
+
+  // ── Static Analysis tab (from network audit run) ──
+  const staticData = results.static_analysis || null;
+  const staticTab  = staticData
+    ? `<div class="tab-panel" id="tab-static-${jobId}">${buildStaticResultsHTML(staticData)}</div>`
+    : '';
+
+  // ── Build panel HTML ──
+  const panel = document.createElement('div');
+  panel.className='panel'; panel.id=`results-${jobId}`;
+  panel.innerHTML = `
+    <div class="panel-hdr">
+      <span style="color:var(--green)">✅</span>
+      <span class="panel-title">RESULTS: ${esc(results.target)}</span>
+      <a href="/api/report/${jobId}?format=html" target="_blank"
+        style="margin-left:auto;color:var(--accent);font-size:.79em;font-family:var(--font-mono);text-decoration:none">📄 FULL REPORT</a>
+    </div>
+    <div class="panel-body">
+      ${scoreGrid}
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('${jobId}','findings')">Vulnerabilities</div>
+        <div class="tab" onclick="switchTab('${jobId}','cls')">CLS Network (L4) ★</div>
+        ${staticData ? `<div class="tab" onclick="switchTab('${jobId}','static')">CLS Static (8 Provisions) ★</div>` : ''}
+        <div class="tab" onclick="switchTab('${jobId}','ai')">AI Analysis</div>
+        ${exploits ? `<div class="tab" onclick="switchTab('${jobId}','exploits')">Exploit Tests</div>` : ''}
+        <div class="tab" onclick="switchTab('${jobId}','chat')">AI Chat</div>
+      </div>
+
+      <div class="tab-panel active" id="tab-findings-${jobId}">
+        <table class="ftable">
+          <tr><th>Severity / Confidence</th><th>CVE / ID</th><th>Host</th><th>Description</th><th>Patch</th><th>Actions</th></tr>
+          ${findRows}
+        </table>
+      </div>
+
+      <div class="tab-panel" id="tab-cls-${jobId}">${buildCLSPanel(cls)}</div>
+
+      ${staticTab}
+
+      <div class="tab-panel" id="tab-ai-${jobId}">
+        <div style="margin-bottom:14px">
+          <div style="color:var(--accent);font-size:.84em;font-family:var(--font-mono);margin-bottom:7px">SUMMARY</div>
+          <div style="font-size:.9em;line-height:1.6">${esc(ai.summary||'N/A')}</div>
+        </div>
+        <div style="margin-bottom:14px">
+          <div style="color:var(--red);font-size:.84em;font-family:var(--font-mono);margin-bottom:7px">ATTACK CHAINS</div>
+          ${attackHtml}
+        </div>
+        <div style="margin-bottom:14px">
+          <div style="color:var(--green);font-size:.84em;font-family:var(--font-mono);margin-bottom:7px">RECOMMENDATIONS</div>
+          <ul style="padding-left:16px">${recsHtml}</ul>
+        </div>
+        <div style="margin-bottom:14px">
+          <div style="color:var(--yellow);font-size:.84em;font-family:var(--font-mono);margin-bottom:7px">COMPLIANCE NOTES</div>
+          <ul style="padding-left:16px">${compHtml}</ul>
+        </div>
+        <div>
+          <div style="color:var(--accent);font-size:.84em;font-family:var(--font-mono);margin-bottom:7px">AI ENGINE (${esc(ai.model||'built-in')})</div>
+          ${aiRaw}
+        </div>
+      </div>
+
+      ${exploitTab}
+
+      <div class="tab-panel" id="tab-chat-${jobId}">
+        <div class="ai-chat-msgs" id="chat-msgs-${jobId}">
+          <div class="chat-msg ai">Ask me anything about this audit — vulnerabilities, attack chains, remediation, or CLS compliance.</div>
+        </div>
+        <div class="ai-input-row">
+          <input class="ai-input" id="chat-input-${jobId}" placeholder="Ask about this audit…"
+            onkeydown="if(event.key==='Enter')sendChat('${jobId}')">
+          <button class="ai-send" onclick="sendChat('${jobId}')">SEND</button>
+        </div>
+      </div>
+    </div>`;
+
+  const content = document.getElementById('content');
+  document.getElementById(`results-${jobId}`)?.remove();
+  document.getElementById(`progress-${jobId}`)?.remove();
+  content.insertBefore(panel, content.firstChild);
+  document.getElementById('empty-state').style.display='none';
+}
+
+// ── AI Exploit Generator — outputs to fullscreen modal ────────────────────
+function openExploitModal(finding) {
+  const backdrop = document.getElementById('xmodal-backdrop');
+  const pre      = document.getElementById('xmodal-pre');
+  const meta     = document.getElementById('xmodal-meta');
+  const spin     = document.getElementById('xmodal-spin');
+  const title    = document.getElementById('xmodal-title');
+
+  // Reset modal content
+  pre.textContent   = '';
+  meta.textContent  = `Finding: ${finding.cve_id || 'MISC'}  |  Target: ${finding.ip || 'unknown'}  |  Severity: ${finding.severity || '?'}  |  CLS §${finding.cls_provision || '?'}`;
+  title.textContent = '🔥 AI Exploit Generator — Generating…';
+  spin.style.display = 'inline-block';
+
+  // Show modal
+  backdrop.classList.add('open');
+  document.body.style.overflow = 'hidden'; // prevent background scroll
+}
+
+function closeExploitModal(event) {
+  // Close only if clicking backdrop (not modal itself) or close button
+  if (event && event.target !== document.getElementById('xmodal-backdrop')) return;
+  document.getElementById('xmodal-backdrop').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function copyExploitOutput() {
+  const text = document.getElementById('xmodal-pre').textContent;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector('.xmodal-copy');
+    const orig = btn.textContent;
+    btn.textContent = '✅ Copied!';
+    setTimeout(() => btn.textContent = orig, 2000);
+  }).catch(() => {
+    // Fallback for older browsers
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  });
+}
+
+async function genExploit(jobId, idx) {
+  // Retrieve finding from JS store
+  const storeKey = `${jobId}_${idx}`;
+  const finding  = (S.findings || {})[storeKey];
+  if (!finding) {
+    alert('Finding data not found — please re-run the audit.');
+    return;
+  }
+
+  // Disable the button while generating
+  const btn = document.getElementById(`xbtn-${jobId}-${idx}`);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Generating…'; }
+
+  // Open modal immediately so user sees it working
+  openExploitModal(finding);
+
+  const pre   = document.getElementById('xmodal-pre');
+  const spin  = document.getElementById('xmodal-spin');
+  const title = document.getElementById('xmodal-title');
+
+  pre.textContent = 'Sending to local AI model on your GPU…\n\nThis takes 15–60 seconds depending on model size.\nPlease wait — do not close this window.\n\n';
+
+  // Also open evidence drawer so verification steps are visible below
+  const detail = document.getElementById(`fd-${jobId}-${idx}`);
+  if (detail?.classList.contains('hidden')) {
+    detail.classList.remove('hidden');
+    const evBtn = document.getElementById(`evbtn-${jobId}-${idx}`);
+    if (evBtn) evBtn.textContent = '▲ Hide';
+  }
+
+  try {
+    const resp = await fetch('/api/ai/exploit', {
+      method:  'POST',
+      headers: {'Content-Type': 'application/json'},
+      body:    JSON.stringify({ finding, job_id: jobId })
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      pre.textContent = `Server error ${resp.status}:\n${errText}\n\nCheck that python backend/app.py is running.`;
+      title.textContent = '🔥 AI Exploit Generator — Error';
+      return;
+    }
+
+    const d = await resp.json();
+    const output = d.exploit || d.error || 'No output received from AI engine.';
+    pre.textContent = output;
+    title.textContent = '🔥 AI Exploit Generator — Complete';
+
+  } catch(e) {
+    pre.textContent = [
+      `Network error: ${e.message}`,
+      '',
+      'Troubleshooting:',
+      '1. Confirm backend is running:  python backend/app.py',
+      '2. Confirm Ollama is running:   ollama serve',
+      '3. Confirm model is installed:  ollama list',
+      '   If empty, run:               ollama pull llama3',
+      '',
+      'If Ollama is not installed, the tool will return a',
+      'built-in template script instead of AI-generated output.',
+    ].join('\n');
+    title.textContent = '🔥 AI Exploit Generator — Connection Error';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔥 Generate Exploit'; }
+    if (spin) spin.style.display = 'none';
+  }
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function switchTab(jobId, name) {
+  const panel = document.getElementById(`results-${jobId}`);
+  if (!panel) return;
+  const names = ['findings','cls','static','ai','exploits','chat'].filter(n => document.getElementById(`tab-${n}-${jobId}`));
+  panel.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', names[i]===name));
+  names.forEach(n => { const el=document.getElementById(`tab-${n}-${jobId}`); if(el) el.classList.toggle('active', n===name); });
+}
+
+// ── Toggle evidence drawer ─────────────────────────────────────────────────
+function toggleDetail(id) {
+  const el  = document.getElementById(id); if(!el) return;
+  el.classList.toggle('hidden');
+  const idx = id.split('-').pop();
+  const jid = id.split('-').slice(1,-1).join('-');
+  const btn = document.getElementById(`evbtn-${jid}-${idx}`);
+  if(btn) btn.textContent = el.classList.contains('hidden') ? '▼ Evidence' : '▲ Hide';
+}
+
+// ── CLS Panel ──────────────────────────────────────────────────────────────
+function buildCLSPanel(cls) {
+  if (!cls?.provisions) return '<div style="color:var(--muted);font-family:var(--font-mono);padding:20px">CLS data not available.</div>';
+  const s=cls.summary||{}, pct=s.compliance_pct||0;
+  const gc=pct>=80?'var(--green)':pct>=50?'var(--orange)':'var(--red)';
+  const order={FAIL:0,WARNING:1,MANUAL:2,PASS:3};
+  const sorted=[...cls.provisions].sort((a,b)=>(order[a.result]||9)-(order[b.result]||9));
+  const rows=sorted.map(p=>{
+    const lc=p.cls_level===1?'var(--accent)':p.cls_level===2?'var(--orange)':'var(--muted)';
+    const issues=(p.issues||[]).map(i=>`<div class="prov-issue">${esc(i)}</div>`).join('');
+    const evs=(p.evidence||[]).map(e=>`<div class="prov-ev">${esc(e)}</div>`).join('');
+    const rems=(p.remediation||[]).map(r=>`<div class="prov-rem">${esc(r)}</div>`).join('');
+    return `<div class="prov-row">
+      <div class="prov-hdr" onclick="toggleProv('${p.provision}')">
+        <span class="prov-id">${p.provision}</span>
+        <span class="prov-title">${esc(p.title)}</span>
+        <span class="prov-lvl" style="color:${lc}">L${p.cls_level}</span>
+        <span class="res-badge res-${p.result}">${p.result}</span>
+      </div>
+      <div class="prov-body" id="prov-${p.provision.replace(/\./g,'_')}">
+        ${issues?`<div class="prov-lbl">ISSUES</div>${issues}`:''}
+        ${evs?`<div class="prov-lbl">EVIDENCE</div>${evs}`:''}
+        ${rems?`<div class="prov-lbl">REMEDIATION</div>${rems}`:''}
+        <div class="cls-ref">${esc(p.reference||'')}</div>
+      </div></div>`;
+  }).join('');
+  return `<div class="cls-grid">
+    <div class="cls-stat"><div class="num" style="color:${gc}">${pct}%</div><div class="lbl">COMPLIANCE</div></div>
+    <div class="cls-stat"><div class="num" style="color:var(--green)">${s.passed||0}</div><div class="lbl">PASSED</div></div>
+    <div class="cls-stat"><div class="num" style="color:var(--red)">${s.failed||0}</div><div class="lbl">FAILED</div></div>
+    <div class="cls-stat"><div class="num" style="color:var(--orange)">${s.warning||0}</div><div class="lbl">WARNING</div></div>
+    <div class="cls-stat"><div class="num" style="color:var(--muted)">${s.manual||0}</div><div class="lbl">MANUAL</div></div>
+  </div>
+  <div class="gauge-bar"><div class="gauge-fill" style="width:${pct}%;background:${gc}"></div></div>
+  <div style="font-family:var(--font-mono);font-size:.77em;color:var(--muted);margin-bottom:14px">
+    Standard: ${esc(cls.standard||'CLS(IoT) CCC SP-151-4 v1.2')}</div>
+  ${rows}`;
+}
+function toggleProv(id) {
+  // Handles both 'sa-5.1-2' style and '5.1-2' style IDs
+  const normalized = id.replace(/\./g,'_');
+  const el = document.getElementById(`prov-${normalized}`);
+  if(el) el.classList.toggle('open');
+}
+
+// ── AI Chat ────────────────────────────────────────────────────────────────
+async function sendChat(jobId) {
+  const inp=document.getElementById(`chat-input-${jobId}`);
+  const msgs=document.getElementById(`chat-msgs-${jobId}`);
+  const q=inp.value.trim(); if(!q) return;
+  const um=document.createElement('div'); um.className='chat-msg user'; um.textContent=q;
+  msgs.appendChild(um); inp.value=''; msgs.scrollTop=msgs.scrollHeight;
+  const tm=document.createElement('div'); tm.className='chat-msg ai'; tm.textContent='Thinking…';
+  msgs.appendChild(tm);
+  try {
+    const d=await (await fetch('/api/ai/query',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question:q,job_id:jobId})})).json();
+    tm.textContent=d.answer||'No response';
+  } catch(e) { tm.textContent='Error: '+e.message; tm.style.color='var(--red)'; }
+  msgs.scrollTop=msgs.scrollHeight;
+}
+
+// ── Job list ───────────────────────────────────────────────────────────────
+async function refreshJobs() {
+  try {
+    const jobs=await (await fetch('/api/jobs')).json();
+    const list=document.getElementById('job-list'); list.innerHTML='';
+    jobs.slice(0,10).forEach(j=>{
+      const d=document.createElement('div');
+      d.className=`job-item${j.job_id===S.activeJob?' active':''}`;
+      d.onclick=()=>loadJob(j.job_id);
+      d.innerHTML=`<div class="job-target">${esc(j.target)}</div>
+        <div><span class="job-st ${j.status}">${j.status.toUpperCase()}</span>
+        <span style="color:var(--muted);font-size:.79em;margin-left:5px">${new Date(j.created_at).toLocaleTimeString()}</span></div>`;
+      list.appendChild(d);
+    });
+  } catch {}
+}
+
+async function loadJob(jobId) {
+  S.activeJob=jobId;
+  const job=await (await fetch(`/api/audit/${jobId}`)).json();
+  if(job.status==='completed'&&job.results) showResults(jobId,job.results);
+  refreshJobs();
+}
+
+// ── Static Analysis Panel ──────────────────────────────────────────────────
+function openStaticPanel() {
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('static-panel').style.display = 'block';
+  document.getElementById('static-panel').scrollIntoView({behavior:'smooth'});
+}
+
+function boolVal(id) {
+  const v = document.getElementById(id)?.value;
+  if (v === 'true')  return true;
+  if (v === 'false') return false;
+  return undefined;
+}
+
+function csvList(id) {
+  const v = document.getElementById(id)?.value?.trim();
+  if (!v) return [];
+  return v.split(',').map(s => s.trim()).filter(Boolean);
+}
+
+function strVal(id) {
+  return document.getElementById(id)?.value?.trim() || '';
+}
+
+async function runStaticAnalysis() {
+  const btn = document.getElementById('sa-btn');
+  const out  = document.getElementById('sa-results');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analysing…';
+  out.innerHTML = '<div style="font-family:var(--font-mono);color:var(--muted);font-size:.82em">Running analysis…</div>';
+
+  const q = {
+    // 5.1-2
+    force_password_change_on_init:     boolVal('sa-force-pw-change'),
+    password_generation_method:        strVal('sa-pw-gen-method'),
+    password_generation_location:      strVal('sa-pw-gen-location'),
+    sample_passwords:                  csvList('sa-sample-passwords'),
+    public_info_references:            csvList('sa-public-info'),
+    // 5.3-2
+    has_anti_rollback:                 boolVal('sa-anti-rollback'),
+    rollback_mechanism:                strVal('sa-rollback-mechanism'),
+    rejects_modified_firmware:         boolVal('sa-rejects-modified'),
+    firmware_integrity_check:          strVal('sa-fw-integrity'),
+    manual_update_rejection_tested:    boolVal('sa-manual-update-tested'),
+    // 5.3-10
+    update_trust_relationship_type:    strVal('sa-trust-type'),
+    update_crypto_algorithm:           strVal('sa-update-algo'),
+    hub_verifies_update:               boolVal('sa-hub-verifies'),
+    manual_update_uses_digital_signature: boolVal('sa-manual-sig'),
+    // 5.4-1
+    stores_admin_password:             document.getElementById('sa-stores-admin-pw')?.checked || false,
+    stores_device_private_key:         document.getElementById('sa-stores-device-key')?.checked || false,
+    stores_root_encryption_key:        document.getElementById('sa-stores-root-key')?.checked || false,
+    sensitive_storage_mechanism:       strVal('sa-storage-mechanism'),
+    password_hash_algorithm:           strVal('sa-hash-algo'),
+    other_sensitive_parameters:        csvList('sa-other-params'),
+    // 5.4-2
+    has_hardcoded_unique_per_device_ids: boolVal('sa-has-hc-ids'),
+    hardcoded_id_types:                csvList('sa-hc-id-types'),
+    hardcoded_id_tamper_mechanism:     strVal('sa-hc-tamper'),
+    // 5.4-3
+    has_hardcoded_critical_security_params: boolVal('sa-has-hc-csp'),
+    hardcoded_params_not_in_operational_use: boolVal('sa-hc-not-in-use'),
+    // 5.4-4
+    critical_params_unique_per_device: boolVal('sa-unique-per-device'),
+    uses_shared_class_key:             boolVal('sa-shared-key'),
+    critical_params_generation_method: strVal('sa-csp-gen-method'),
+    sample_key_hashes:                 csvList('sa-key-hashes'),
+    // 5.8-2
+    device_transmits_no_personal_data: boolVal('sa-no-personal-data'),
+    personal_data_transmitted:         csvList('sa-pd-types'),
+    personal_data_transmission_channels: csvList('sa-pd-channels'),
+    personal_data_uses_tls:            boolVal('sa-pd-tls'),
+    personal_data_tls_version:         strVal('sa-pd-tls-version'),
+    personal_data_cipher_suite:        strVal('sa-pd-cipher'),
+    personal_data_encryption_algorithm: strVal('sa-pd-enc-algo'),
+  };
+
+  // Remove undefined keys (not declared)
+  Object.keys(q).forEach(k => { if (q[k] === undefined) delete q[k]; });
+
+  try {
+    const resp = await fetch('/api/static/analyse', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        firmware_path: strVal('sa-firmware-path') || null,
+        questionnaire: q,
+      })
+    });
+    const data = await resp.json();
+    out.innerHTML = buildStaticResultsHTML(data);
+  } catch(e) {
+    out.innerHTML = `<div style="color:var(--red);font-family:var(--font-mono);font-size:.82em">Error: ${esc(e.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🧪 RUN STATIC ANALYSIS';
+  }
+}
+
+function buildStaticResultsHTML(data) {
+  if (!data?.provisions) return '<div style="color:var(--muted)">No results.</div>';
+  const s = data.summary || {};
+  const pct = s.compliance_pct || 0;
+  const gc = pct >= 80 ? 'var(--green)' : pct >= 50 ? 'var(--orange)' : 'var(--red)';
+  const order = {FAIL:0, WARNING:1, MANUAL:2, PASS:3};
+  const sorted = [...data.provisions].sort((a,b) => (order[a.result]||9) - (order[b.result]||9));
+
+  // Firmware findings table
+  let fwSection = '';
+  const fwf = data.fw_findings || [];
+  if (fwf.length > 0) {
+    const rows = fwf.map(f => `
+      <tr>
+        <td><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span></td>
+        <td style="font-family:var(--font-mono);font-size:.78em;color:var(--accent)">${esc(f.provision)}</td>
+        <td style="font-size:.8em">${esc(f.description)}</td>
+        <td style="font-family:var(--font-mono);font-size:.73em;color:var(--muted);word-break:break-all">${esc((f.evidence||'').substring(0,80))}</td>
+      </tr>`).join('');
+    fwSection = `
+      <div style="margin-bottom:16px">
+        <div style="font-family:var(--font-mono);font-size:.75em;letter-spacing:1px;color:var(--orange);margin-bottom:8px">
+          ⚠ FIRMWARE BINARY FINDINGS (${fwf.length})
+        </div>
+        <table class="ftable">
+          <thead><tr>
+            <th>Severity</th><th>Provision</th><th>Description</th><th>Evidence</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  } else if (data.firmware_path !== 'Not provided') {
+    fwSection = `<div style="font-family:var(--font-mono);font-size:.78em;color:var(--green);margin-bottom:12px">
+      ✓ Firmware binary analysis: no hard-coded secrets or weak crypto patterns detected</div>`;
+  }
+
+  const provRows = sorted.map(p => {
+    const issues = (p.issues||[]).map(i => `<div class="prov-issue">${esc(i)}</div>`).join('');
+    const evs    = (p.evidence||[]).map(e => `<div class="prov-ev">${esc(e)}</div>`).join('');
+    const rems   = (p.remediation||[]).map(r => `<div class="prov-rem">${esc(r)}</div>`).join('');
+    return `<div class="prov-row">
+      <div class="prov-hdr" onclick="toggleProv('sa-${p.provision}')">
+        <span class="prov-id">${esc(p.provision)}</span>
+        <span class="prov-title">${esc(p.title)}</span>
+        <span class="prov-lvl">L${p.cls_level}</span>
+        <span class="res-badge res-${p.result}">${p.result}</span>
+      </div>
+      <div class="prov-body" id="prov-sa-${p.provision.replace(/\./g,'_')}">
+        ${issues ? `<div class="prov-lbl">ISSUES</div>${issues}` : ''}
+        ${evs    ? `<div class="prov-lbl">EVIDENCE</div>${evs}`  : ''}
+        ${rems   ? `<div class="prov-lbl">REMEDIATION</div>${rems}` : ''}
+        <div class="cls-ref">${esc(p.reference||'')}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  return `
+    <div class="sa-results-grid">
+      <div class="sa-stat"><div class="num" style="color:${gc}">${pct}%</div><div class="lbl">COMPLIANCE</div></div>
+      <div class="sa-stat"><div class="num" style="color:var(--green)">${s.passed||0}</div><div class="lbl">PASSED</div></div>
+      <div class="sa-stat"><div class="num" style="color:var(--red)">${s.failed||0}</div><div class="lbl">FAILED</div></div>
+      <div class="sa-stat"><div class="num" style="color:var(--orange)">${s.warning||0}</div><div class="lbl">WARNING</div></div>
+      <div class="sa-stat"><div class="num" style="color:var(--muted)">${s.manual||0}</div><div class="lbl">MANUAL</div></div>
+    </div>
+    <div class="gauge-bar"><div class="gauge-fill" style="width:${pct}%;background:${gc}"></div></div>
+    <div style="font-family:var(--font-mono);font-size:.74em;color:var(--muted);margin-bottom:14px">
+      ${esc(data.standard||'')} — ${esc(data.analysed_at?.substring(0,19)||'')}
+      ${data.firmware_path && data.firmware_path !== 'Not provided' ? ' | Firmware: ' + esc(data.firmware_path) : ''}
+    </div>
+    ${fwSection}
+    ${provRows}`;
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+initSocket(); checkStatus();
+setInterval(checkStatus,10000); setInterval(refreshJobs,5000);
+</script>
+</body>
+</html>
