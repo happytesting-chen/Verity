@@ -4,10 +4,12 @@ Backend - Flask REST API
 """
 
 import os
+import re
 import sys
 import json
 import uuid
 import logging
+import pathlib
 import threading
 from datetime import datetime
 
@@ -54,6 +56,20 @@ static_analyzer = StaticAnalyzer()
 # In-memory job store  {job_id: {status, results, ...}}
 jobs = {}
 
+# Load existing files (if any) in REPORT_DIR into jobs
+reports_path = pathlib.Path(REPORT_DIR)
+if reports_path.is_dir():
+    #files_dict = {item.name: str(item.absolute()) for item in base_path.iterdir() if item.is_file()             
+    for item in reports_path.iterdir():
+        match = re.match("^report_([a-z0-9-]+)\.json$", item.name)
+        if not match:
+            continue
+        job_id = match.group(1)
+        logger.debug(f"Found result for job ID: {job_id}")
+        with open(item.absolute(), "r") as file:
+            content = file.read()
+            job =  {"status": "completed", "results": json.loads(content)}
+            jobs[job_id] = job
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helper
@@ -215,11 +231,11 @@ def get_audit(job_id):
 def list_jobs():
     summary = [{
         "job_id":     jid,
-        "target":     j.get("target"),
-        "status":     j.get("status"),
-        "created_at": j.get("created_at"),
+        "target":     j["results"]["target"],
+        "status":     j["status"],
+        "started_at": j["results"]["started_at"],
     } for jid, j in jobs.items()]
-    return jsonify(sorted(summary, key=lambda x: x["created_at"], reverse=True))
+    return jsonify(sorted(summary, key=lambda x: x["started_at"], reverse=True))
 
 
 @app.route("/api/report/<job_id>", methods=["GET"])

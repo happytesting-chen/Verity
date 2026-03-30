@@ -1185,7 +1185,7 @@ async function refreshJobs() {
       d.onclick=()=>loadJob(j.job_id);
       d.innerHTML=`<div class="job-target">${esc(j.target)}</div>
         <div><span class="job-st ${j.status}">${j.status.toUpperCase()}</span>
-        <span style="color:var(--muted);font-size:.79em;margin-left:5px">${new Date(j.created_at).toLocaleTimeString()}</span></div>`;
+        <span style="color:var(--muted);font-size:.79em;margin-left:5px">${new Date(j.started_at).toLocaleString()}</span></div>`;
       list.appendChild(d);
     });
   } catch {}
