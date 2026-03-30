@@ -1,2 +1,5 @@
 # Compiled bytecode file
 __pycache__/
+
+# Visual Studio Code
+.vscode
