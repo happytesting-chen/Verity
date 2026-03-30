@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT PenTest — AI Security Auditor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+/* ── Reset & Base ────────────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:       #060a12;
+  --surface:  #0d1117;
+  --surface2: #161b22;
+  --border:   #21262d;
+  --border2:  #30363d;
+  --accent:   #00d4ff;
+  --accent2:  #7928ca;
+  --green:    #00ff88;
+  --red:      #ff2d55;
+  --orange:   #ff9500;
+  --yellow:   #ffd60a;
+  --text:     #c9d1d9;
+  --muted:    #8b949e;
+  --font-mono: 'Share Tech Mono', monospace;
+  --font-ui:   'Rajdhani', sans-serif;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font-ui)}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+/* ── Scanlines overlay ───────────────────────────────────────────────── */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 4px);
+}
+
+/* ── Layout ──────────────────────────────────────────────────────────── */
+.app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.topbar{
+  background:var(--surface);border-bottom:1px solid var(--border2);
+  padding:12px 24px;display:flex;align-items:center;gap:16px;flex-shrink:0;
+  position:relative;z-index:10;
+}
+.topbar::after{
+  content:'';position:absolute;bottom:-1px;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent);
+}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{
+  width:36px;height:36px;border:2px solid var(--accent);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;color:var(--accent);position:relative;
+  box-shadow:0 0 12px rgba(0,212,255,.3);
+}
+.logo-text{font-size:1.3em;font-weight:700;letter-spacing:2px;color:#fff}
+.logo-sub{font-size:.7em;color:var(--muted);font-family:var(--font-mono);letter-spacing:1px}
+.topbar-status{margin-left:auto;display:flex;align-items:center;gap:20px}
+.status-indicator{display:flex;align-items:center;gap:6px;font-size:.8em;font-family:var(--font-mono)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.online{background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s infinite}
+.dot.offline{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+.main{display:flex;flex:1;overflow:hidden}
+.sidebar{
+  width:300px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;
+}
+.content{flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:20px}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────── */
+.sidebar-section{border-bottom:1px solid var(--border);padding:16px}
+.sidebar-label{
+  font-size:.7em;letter-spacing:2px;color:var(--muted);text-transform:uppercase;
+  font-family:var(--font-mono);margin-bottom:12px;
+}
+.target-input{
+  background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:10px 12px;border-radius:6px;width:100%;font-family:var(--font-mono);
+  font-size:.9em;outline:none;transition:border-color .2s;
+}
+.target-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,212,255,.1)}
+.target-input::placeholder{color:var(--muted)}
+label.opt{
+  display:flex;align-items:center;gap:8px;font-size:.85em;
+  cursor:pointer;padding:4px 0;color:var(--muted);transition:color .2s;
+}
+label.opt:hover{color:var(--text)}
+label.opt input[type=checkbox]{accent-color:var(--accent)}
+select.scan-type{
+  width:100%;background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:8px 10px;border-radius:6px;font-family:var(--font-mono);font-size:.85em;
+  outline:none;margin-top:8px;cursor:pointer;
+}
+select.scan-type option{background:var(--surface)}
+
+.btn{
+  width:100%;padding:12px;border:none;border-radius:6px;font-family:var(--font-ui);
+  font-size:1em;font-weight:700;letter-spacing:1px;cursor:pointer;
+  transition:all .2s;text-transform:uppercase;margin-top:8px;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+  box-shadow:0 0 20px rgba(0,212,255,.2);
+}
+.btn-primary:hover{box-shadow:0 0 30px rgba(0,212,255,.4);transform:translateY(-1px)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn-secondary{
+  background:var(--surface2);color:var(--text);border:1px solid var(--border2);
+}
+.btn-secondary:hover{border-color:var(--accent);color:var(--accent)}
+
+/* Jobs list */
+.job-item{
+  padding:10px;border-radius:6px;cursor:pointer;border:1px solid transparent;
+  transition:all .2s;margin-bottom:6px;font-family:var(--font-mono);font-size:.78em;
+}
+.job-item:hover{background:var(--surface2);border-color:var(--border2)}
+.job-item.active{background:var(--surface2);border-color:var(--accent)}
+.job-target{color:var(--accent);font-weight:bold}
+.job-status{display:inline-block;padding:2px 7px;border-radius:3px;font-size:.85em;margin-top:3px}
+.job-status.completed{background:rgba(0,255,136,.1);color:var(--green)}
+.job-status.running{background:rgba(0,212,255,.1);color:var(--accent)}
+.job-status.failed{background:rgba(255,45,85,.1);color:var(--red)}
+.job-status.queued{background:rgba(255,149,0,.1);color:var(--orange)}
+
+/* Discovered hosts */
+.host-chip{
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+  padding:8px 10px;margin-bottom:6px;cursor:pointer;transition:all .2s;
+  font-family:var(--font-mono);font-size:.8em;
+}
+.host-chip:hover{border-color:var(--accent);background:rgba(0,212,255,.05)}
+.host-chip .ip{color:var(--accent)}
+.host-chip .vendor{color:var(--muted);font-size:.85em}
+.host-chip .audit-btn{
+  background:var(--accent);color:var(--bg);border:none;border-radius:4px;
+  padding:3px 8px;font-size:.8em;cursor:pointer;font-weight:700;font-family:var(--font-ui);
+  transition:opacity .2s;
+}
+.host-chip .audit-btn:hover{opacity:.8}
+
+/* ── Content Panels ──────────────────────────────────────────────────── */
+.panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+}
+.panel-header{
+  background:var(--surface2);padding:14px 20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;
+}
+.panel-title{font-size:1em;font-weight:700;letter-spacing:1px;color:#fff}
+.panel-body{padding:20px}
+
+/* Progress */
+.progress-wrap{margin:12px 0}
+.progress-label{font-family:var(--font-mono);font-size:.8em;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between}
+.progress-bar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+.progress-fill{
+  height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .4s ease;border-radius:2px;
+}
+.progress-log{
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:12px;font-family:var(--font-mono);font-size:.78em;
+  max-height:180px;overflow-y:auto;margin-top:10px;
+}
+.log-line{padding:2px 0;color:var(--muted)}
+.log-line.info{color:var(--accent)}
+.log-line.success{color:var(--green)}
+.log-line.error{color:var(--red)}
+
+/* Score cards */
+.score-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;margin-bottom:20px}
+.score-card{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  text-align:center;padding:16px 10px;position:relative;overflow:hidden;
+}
+.score-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.score-card.critical::before{background:var(--red)}
+.score-card.high::before{background:var(--orange)}
+.score-card.medium::before{background:var(--yellow)}
+.score-card.low::before{background:var(--green)}
+.score-card.total::before{background:var(--accent)}
+.score-card .num{font-size:2.2em;font-weight:700;line-height:1}
+.score-card .lbl{font-size:.7em;letter-spacing:1px;color:var(--muted);margin-top:4px;font-family:var(--font-mono)}
+
+/* Findings table */
+.findings-table{width:100%;border-collapse:collapse;font-size:.83em}
+.findings-table th{
+  background:var(--bg);color:var(--accent);padding:10px 12px;text-align:left;
+  border-bottom:2px solid var(--border2);font-family:var(--font-mono);letter-spacing:1px;
+  font-size:.85em;
+}
+.findings-table td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+.findings-table tr:hover td{background:rgba(0,212,255,.03)}
+.sev-badge{
+  display:inline-block;padding:2px 8px;border-radius:4px;font-size:.78em;
+  font-weight:700;font-family:var(--font-mono);
+}
+.sev-CRITICAL{background:rgba(255,45,85,.2);color:var(--red);border:1px solid rgba(255,45,85,.3)}
+.sev-HIGH{background:rgba(255,149,0,.2);color:var(--orange);border:1px solid rgba(255,149,0,.3)}
+.sev-MEDIUM{background:rgba(255,214,10,.2);color:var(--yellow);border:1px solid rgba(255,214,10,.3)}
+.sev-LOW{background:rgba(0,255,136,.2);color:var(--green);border:1px solid rgba(0,255,136,.3)}
+.sev-INFO{background:rgba(139,148,158,.2);color:var(--muted)}
+.cve-code{
+  background:var(--bg);color:#79c0ff;padding:2px 6px;border-radius:3px;
+  font-family:var(--font-mono);font-size:.85em;white-space:nowrap;
+}
+.patch-text{color:var(--green);font-size:.82em;font-family:var(--font-mono)}
+
+/* AI Panel */
+.ai-response{
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  padding:16px;font-family:var(--font-mono);font-size:.82em;line-height:1.7;
+  white-space:pre-wrap;word-break:break-word;max-height:500px;overflow-y:auto;
+  color:var(--text);
+}
+.ai-chat{display:flex;flex-direction:column;gap:12px}
+.ai-input-row{display:flex;gap:8px;margin-top:12px}
+.ai-input{
+  flex:1;background:var(--bg);border:1px solid var(--border2);color:var(--text);
+  padding:10px 12px;border-radius:6px;font-family:var(--font-mono);font-size:.85em;
+  outline:none;
+}
+.ai-input:focus{border-color:var(--accent)}
+.ai-send-btn{
+  background:var(--accent);color:var(--bg);border:none;border-radius:6px;
+  padding:10px 16px;cursor:pointer;font-weight:700;font-family:var(--font-ui);
+  transition:opacity .2s;
+}
+.ai-send-btn:hover{opacity:.8}
+.chat-msg{padding:10px 14px;border-radius:6px;font-family:var(--font-mono);font-size:.82em;line-height:1.6}
+.chat-msg.user{background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.15);color:var(--accent)}
+.chat-msg.ai{background:var(--surface2);border:1px solid var(--border)}
+
+/* Empty state */
+.empty-state{
+  text-align:center;padding:60px 20px;color:var(--muted);
+  font-family:var(--font-mono);
+}
+.empty-state .icon{font-size:4em;margin-bottom:20px;opacity:.4}
+.empty-state p{font-size:.9em;line-height:1.8}
+
+/* Attack path */
+.attack-path{
+  background:rgba(255,45,85,.05);border:1px solid rgba(255,45,85,.2);
+  border-radius:6px;padding:12px 16px;margin:6px 0;
+  font-family:var(--font-mono);font-size:.82em;color:var(--text);
+}
+.attack-path::before{content:"⚡ ";color:var(--red)}
+
+/* Tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.tab{
+  padding:8px 16px;cursor:pointer;font-size:.85em;font-weight:600;letter-spacing:.5px;
+  color:var(--muted);border-bottom:2px solid transparent;transition:all .2s;
+}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:hover:not(.active){color:var(--text)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* Scanning animation */
+@keyframes scanline{
+  0%{transform:translateY(-100%)}
+  100%{transform:translateY(100vh)}
+}
+.scanning-overlay{
+  position:fixed;inset:0;background:rgba(6,10,18,.8);z-index:100;
+  display:none;align-items:center;justify-content:center;flex-direction:column;gap:20px;
+}
+.scanning-overlay.active{display:flex}
+.scan-anim{
+  width:120px;height:120px;border:2px solid var(--border2);border-radius:50%;
+  position:relative;animation:spin 3s linear infinite;
+}
+.scan-anim::before{
+  content:'';position:absolute;inset:8px;border:2px solid var(--accent);
+  border-radius:50%;border-right-color:transparent;animation:spin 1s linear infinite reverse;
+}
+.scan-anim::after{
+  content:'';position:absolute;inset:20px;background:var(--accent);
+  border-radius:50%;opacity:.2;animation:pulse 1.5s ease infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.scan-text{font-family:var(--font-mono);color:var(--accent);letter-spacing:3px;font-size:.9em}
+
+/* CLS Compliance */
+.cls-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin-bottom:20px}
+.cls-stat{background:var(--surface2);border:1px solid var(--border);border-radius:8px;text-align:center;padding:14px 8px}
+.cls-stat .num{font-size:2em;font-weight:700}
+.cls-stat .lbl{font-size:.68em;letter-spacing:1px;color:var(--muted);margin-top:4px;font-family:var(--font-mono)}
+.provision-row{border:1px solid var(--border);border-radius:6px;margin-bottom:8px;overflow:hidden}
+.provision-header{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;
+  cursor:pointer;background:var(--surface2);transition:background .2s;
+}
+.provision-header:hover{background:rgba(0,212,255,.05)}
+.provision-id{font-family:var(--font-mono);font-size:.85em;color:var(--accent);min-width:52px}
+.provision-title{flex:1;font-size:.88em;font-weight:600}
+.provision-level{font-family:var(--font-mono);font-size:.72em;color:var(--muted)}
+.result-badge{padding:3px 10px;border-radius:4px;font-size:.75em;font-weight:700;font-family:var(--font-mono)}
+.result-PASS{background:rgba(0,255,136,.15);color:var(--green);border:1px solid rgba(0,255,136,.3)}
+.result-FAIL{background:rgba(255,45,85,.15);color:var(--red);border:1px solid rgba(255,45,85,.3)}
+.result-WARNING{background:rgba(255,149,0,.15);color:var(--orange);border:1px solid rgba(255,149,0,.3)}
+.result-MANUAL{background:rgba(139,148,158,.15);color:var(--muted);border:1px solid rgba(139,148,158,.3)}
+.provision-body{padding:12px 16px;border-top:1px solid var(--border);display:none;background:var(--bg)}
+.provision-body.open{display:block}
+.provision-section{margin-bottom:10px}
+.provision-section-label{font-size:.72em;letter-spacing:1px;color:var(--muted);font-family:var(--font-mono);margin-bottom:4px}
+.provision-issue{color:var(--red);font-size:.82em;font-family:var(--font-mono);padding:2px 0}
+.provision-issue::before{content:"✗ "}
+.provision-evidence{color:var(--green);font-size:.82em;font-family:var(--font-mono);padding:2px 0}
+.provision-evidence::before{content:"✓ "}
+.provision-rem{color:var(--text);font-size:.82em;font-family:var(--font-mono);padding:2px 0}
+.provision-rem::before{content:"→ "}
+.compliance-gauge{text-align:center;padding:20px 0}
+.gauge-num{font-size:3.5em;font-weight:700}
+.gauge-bar{height:8px;background:var(--border);border-radius:4px;margin:12px 0;overflow:hidden}
+.gauge-fill{height:100%;border-radius:4px;transition:width 1s ease}
+.cls-ref{color:var(--muted);font-size:.75em;font-family:var(--font-mono);margin-top:6px;font-style:italic}
+/* Responsive */
+@media(max-width:900px){
+  .sidebar{width:260px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">IoT PENTEST</div>
+        <div class="logo-sub">AI SECURITY AUDITOR</div>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <div class="status-indicator" id="svc-status">
+        <div class="dot" id="svc-dot"></div>
+        <span id="svc-label">Connecting…</span>
+      </div>
+      <div class="status-indicator" id="ai-status">
+        <div class="dot" id="ai-dot"></div>
+        <span id="ai-label">AI: Checking…</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <!-- Target Input -->
+      <div class="sidebar-section">
+        <div class="sidebar-label">Target</div>
+        <input type="text" class="target-input" id="target-ip"
+          placeholder="192.168.1.1 or 192.168.1.0/24">
+        <div class="sidebar-label" style="margin-top:14px">Scan Mode</div>
+        <select class="scan-type" id="scan-type">
+          <option value="quick">Quick — Top ports only</option>
+          <option value="full" selected>Full — All IoT ports</option>
+          <option value="aggressive">Aggressive — OS + scripts</option>
+        </select>
+        <div style="margin-top:12px">
+          <label class="opt">
+            <input type="checkbox" id="opt-exploits">
+            Run exploit validation tests
+          </label>
+        </div>
+        <div style="margin-top:4px">
+          <label class="opt">
+            <input type="checkbox" id="opt-cls" checked>
+            CSA CLS(IoT) Level 4 audit
+          </label>
+        </div>
+        <div id="cls-options" style="margin-top:8px">
+          <input type="text" class="target-input" id="vendor-url"
+            placeholder="Vendor URL (for VDP check, optional)"
+            style="font-size:.8em">
+        </div>
+        <button class="btn btn-primary" id="btn-audit" onclick="startAudit()">
+          ▶ START AUDIT
+        </button>
+      </div>
+
+      <!-- Network Discovery -->
+      <div class="sidebar-section">
+        <div class="sidebar-label">Network Discovery</div>
+        <input type="text" class="target-input" id="subnet-input"
+          placeholder="Auto-detect subnet…" style="margin-bottom:8px">
+        <button class="btn btn-secondary" onclick="discoverHosts()">
+          🔍 SCAN LOCAL NETWORK
+        </button>
+        <div id="host-list" style="margin-top:12px"></div>
+      </div>
+
+      <!-- Job History -->
+      <div class="sidebar-section" style="border-bottom:none;flex:1">
+        <div class="sidebar-label">Audit History</div>
+        <div id="job-list"></div>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="content" id="content">
+      <!-- Welcome / empty state -->
+      <div class="empty-state" id="empty-state">
+        <div class="icon">🛡️</div>
+        <p>
+          Enter a target IP address or subnet in the sidebar<br>
+          and click <strong>Start Audit</strong> to begin.<br><br>
+          Or use <strong>Scan Local Network</strong> to discover<br>
+          IoT devices and routers on your network.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scanning overlay -->
+<div class="scanning-overlay" id="scanning-overlay">
+  <div class="scan-anim"></div>
+  <div class="scan-text" id="scan-stage">INITIALIZING…</div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+const state = {
+  activeJob:   null,
+  jobs:        {},
+  socket:      null,
+  chatHistory: [],
+};
+
+// ── Socket.IO ─────────────────────────────────────────────────────────────
+function initSocket() {
+  state.socket = io();
+  state.socket.on('connect', () => console.log('Socket connected'));
+  state.socket.on('progress', handleProgress);
+  state.socket.on('audit_complete', handleComplete);
+  state.socket.on('audit_error', handleError);
+}
+
+// ── Status check ──────────────────────────────────────────────────────────
+async function checkStatus() {
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    document.getElementById('svc-dot').className   = 'dot online';
+    document.getElementById('svc-label').textContent = 'Engine Online';
+    document.getElementById('ai-dot').className    = d.ai_available ? 'dot online' : 'dot offline';
+    document.getElementById('ai-label').textContent = d.ai_available
+      ? 'AI: GPU Ready' : 'AI: Install Ollama';
+  } catch {
+    document.getElementById('svc-dot').className   = 'dot offline';
+    document.getElementById('svc-label').textContent = 'Backend Offline';
+  }
+}
+
+// ── Discover hosts ────────────────────────────────────────────────────────
+async function discoverHosts() {
+  const subnet = document.getElementById('subnet-input').value.trim();
+  const list   = document.getElementById('host-list');
+  list.innerHTML = '<div style="color:var(--muted);font-family:var(--font-mono);font-size:.8em">Scanning…</div>';
+  try {
+    const r = await fetch('/api/discover', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({subnet: subnet || undefined})
+    });
+    const d = await r.json();
+    list.innerHTML = '';
+    if (!d.hosts || d.hosts.length === 0) {
+      list.innerHTML = '<div style="color:var(--muted);font-size:.8em;font-family:var(--font-mono)">No hosts found</div>';
+      return;
+    }
+    d.hosts.forEach(h => {
+      const chip = document.createElement('div');
+      chip.className = 'host-chip';
+      chip.innerHTML = `
+        <div>
+          <div class="ip">${h.ip}</div>
+          <div class="vendor">${h.hostname || h.vendor || 'Unknown device'}</div>
+        </div>
+        <button class="audit-btn" onclick="auditHost('${h.ip}')">AUDIT</button>`;
+      list.appendChild(chip);
+    });
+  } catch(e) {
+    list.innerHTML = `<div style="color:var(--red);font-size:.8em">${e.message}</div>`;
+  }
+}
+
+function auditHost(ip) {
+  document.getElementById('target-ip').value = ip;
+  startAudit();
+}
+
+// ── Start Audit ───────────────────────────────────────────────────────────
+async function startAudit() {
+  const target = document.getElementById('target-ip').value.trim();
+  if (!target) { alert('Enter a target IP or subnet'); return; }
+
+  const btn = document.getElementById('btn-audit');
+  btn.disabled = true;
+
+  try {
+    const r = await fetch('/api/audit', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        target,
+        scan_type:    document.getElementById('scan-type').value,
+        test_exploits: document.getElementById('opt-exploits').checked,
+        vendor_url:   document.getElementById('vendor-url').value.trim(),
+      })
+    });
+    const d = await r.json();
+    if (d.error) { alert(d.error); btn.disabled = false; return; }
+
+    state.activeJob = d.job_id;
+    state.jobs[d.job_id] = {job_id: d.job_id, target, status: 'queued'};
+    state.socket.emit('subscribe', {job_id: d.job_id});
+    showAuditProgress(d.job_id, target);
+    refreshJobList();
+  } catch(e) {
+    alert('Failed to start audit: ' + e.message);
+    btn.disabled = false;
+  }
+}
+
+// ── Progress ──────────────────────────────────────────────────────────────
+function showAuditProgress(jobId, target) {
+  document.getElementById('empty-state').style.display = 'none';
+  const content = document.getElementById('content');
+
+  // Remove old progress panel
+  const old = document.getElementById(`progress-${jobId}`);
+  if (old) old.remove();
+
+  const panel = document.createElement('div');
+  panel.className = 'panel';
+  panel.id = `progress-${jobId}`;
+  panel.innerHTML = `
+    <div class="panel-header">
+      <span style="color:var(--accent)">⚡</span>
+      <span class="panel-title">AUDITING: ${target}</span>
+      <span id="prog-status-${jobId}" style="margin-left:auto;font-family:var(--font-mono);font-size:.8em;color:var(--muted)">QUEUED</span>
+    </div>
+    <div class="panel-body">
+      <div class="progress-wrap">
+        <div class="progress-label">
+          <span id="prog-stage-${jobId}">Initializing…</span>
+          <span id="prog-pct-${jobId}">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="prog-fill-${jobId}" style="width:0%"></div></div>
+      </div>
+      <div class="progress-log" id="prog-log-${jobId}"></div>
+    </div>`;
+  content.insertBefore(panel, content.firstChild);
+}
+
+function handleProgress(data) {
+  if (data.job_id !== state.activeJob) return;
+  const fill  = document.getElementById(`prog-fill-${data.job_id}`);
+  const stage = document.getElementById(`prog-stage-${data.job_id}`);
+  const pct   = document.getElementById(`prog-pct-${data.job_id}`);
+  const log   = document.getElementById(`prog-log-${data.job_id}`);
+  const stat  = document.getElementById(`prog-status-${data.job_id}`);
+  if (fill)  fill.style.width  = data.progress + '%';
+  if (stage) stage.textContent = data.message;
+  if (pct)   pct.textContent   = data.progress + '%';
+  if (stat)  stat.textContent  = data.stage.toUpperCase();
+  if (log) {
+    const line = document.createElement('div');
+    line.className = `log-line ${data.stage === 'done' ? 'success' : 'info'}`;
+    line.textContent = `[${new Date().toLocaleTimeString()}] [${data.stage.toUpperCase()}] ${data.message}`;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+function handleComplete(data) {
+  document.getElementById('btn-audit').disabled = false;
+  if (state.jobs[data.job_id]) state.jobs[data.job_id].status = 'completed';
+  state.jobs[data.job_id].results = data.results;
+  refreshJobList();
+  showResults(data.job_id, data.results);
+}
+
+function handleError(data) {
+  document.getElementById('btn-audit').disabled = false;
+  if (state.jobs[data.job_id]) state.jobs[data.job_id].status = 'failed';
+  const log = document.getElementById(`prog-log-${data.job_id}`);
+  if (log) {
+    const line = document.createElement('div');
+    line.className = 'log-line error';
+    line.textContent = `[ERROR] ${data.error}`;
+    log.appendChild(line);
+  }
+  refreshJobList();
+}
+
+// ── Show Results ──────────────────────────────────────────────────────────
+function showResults(jobId, results) {
+  const vulns   = results.vulnerabilities || {};
+  const ai      = results.ai_analysis || {};
+  const scan    = results.scan || {};
+  const exploits= results.exploits || null;
+  const hosts   = scan.hosts || [];
+  const findings= vulns.findings || [];
+  const riskScore = ai.risk_score || 0;
+  const riskColor = riskScore >= 70 ? 'var(--red)' : riskScore >= 40 ? 'var(--orange)' : 'var(--green)';
+
+  const panel = document.createElement('div');
+  panel.className = 'panel';
+  panel.id = `results-${jobId}`;
+
+  // Score cards
+  const scoreGrid = `
+    <div class="score-grid">
+      <div class="score-card total">
+        <div class="num" style="color:${riskColor}">${riskScore}</div>
+        <div class="lbl">RISK SCORE</div>
+      </div>
+      <div class="score-card critical">
+        <div class="num" style="color:var(--red)">${vulns.critical||0}</div>
+        <div class="lbl">CRITICAL</div>
+      </div>
+      <div class="score-card high">
+        <div class="num" style="color:var(--orange)">${vulns.high||0}</div>
+        <div class="lbl">HIGH</div>
+      </div>
+      <div class="score-card medium">
+        <div class="num" style="color:var(--yellow)">${vulns.medium||0}</div>
+        <div class="lbl">MEDIUM</div>
+      </div>
+      <div class="score-card low">
+        <div class="num" style="color:var(--green)">${vulns.low||0}</div>
+        <div class="lbl">LOW</div>
+      </div>
+      <div class="score-card total">
+        <div class="num" style="color:var(--accent)">${hosts.length}</div>
+        <div class="lbl">HOSTS</div>
+      </div>
+    </div>`;
+
+  // Findings table
+  let findRows = findings.length
+    ? findings.map(f => `
+        <tr>
+          <td><span class="sev-badge sev-${f.severity}">${f.severity}</span></td>
+          <td><span class="cve-code">${f.cve_id||'MISC'}</span></td>
+          <td style="font-family:var(--font-mono);font-size:.85em">${f.ip||''}</td>
+          <td>${f.description||''}</td>
+          <td style="font-family:var(--font-mono);text-align:center">${f.cvss||'N/A'}</td>
+          <td class="patch-text">${f.patch||''}</td>
+        </tr>`).join('')
+    : '<tr><td colspan="6" style="text-align:center;color:var(--green);padding:20px">✅ No vulnerabilities detected</td></tr>';
+
+  // Attack paths
+  const attackHtml = (ai.attack_paths||[]).map(p =>
+    `<div class="attack-path">${p}</div>`).join('') || '<div style="color:var(--muted)">No attack chains identified</div>';
+
+  // Exploit tests
+  let exploitHtml = '';
+  if (exploits && exploits.tests) {
+    const exploitRows = exploits.tests.map(t => `
+      <tr>
+        <td style="font-family:var(--font-mono)">${t.confirmed ? '✅' : '❌'} ${t.test}</td>
+        <td style="font-family:var(--font-mono)">${t.ip}:${t.port}</td>
+        <td><span class="sev-badge sev-${t.severity}">${t.severity}</span></td>
+        <td style="font-size:.83em">${t.detail}</td>
+      </tr>`).join('');
+    exploitHtml = `
+      <div class="tab-panel active" id="tab-exploits-${jobId}">
+        <table class="findings-table">
+          <tr><th>Test</th><th>Target</th><th>Severity</th><th>Result</th></tr>
+          ${exploitRows || '<tr><td colspan="4">No exploit tests run</td></tr>'}
+        </table>
+      </div>`;
+  }
+
+  // AI raw response
+  const aiRaw = ai.raw_response
+    ? `<div class="ai-response">${escapeHtml(ai.raw_response)}</div>`
+    : `<div style="color:var(--muted);font-family:var(--font-mono);font-size:.85em">Install Ollama and pull a model (e.g. <code>ollama pull llama3</code>) to get AI-powered analysis on your RTX 4060 GPU.</div>`;
+
+  // Recs & compliance
+  const recsHtml = (ai.recommendations||[]).map(r =>
+    `<li style="margin:6px 0;font-family:var(--font-mono);font-size:.85em">${r}</li>`).join('');
+  const compHtml = (ai.compliance_notes||[]).map(c =>
+    `<li style="margin:6px 0;font-family:var(--font-mono);font-size:.85em">${c}</li>`).join('');
+
+  panel.innerHTML = `
+    <div class="panel-header">
+      <span style="color:var(--green)">✅</span>
+      <span class="panel-title">RESULTS: ${results.target}</span>
+      <a href="/api/report/${jobId}?format=html" target="_blank"
+        style="margin-left:auto;color:var(--accent);font-size:.8em;font-family:var(--font-mono);text-decoration:none">
+        📄 FULL REPORT
+      </a>
+    </div>
+    <div class="panel-body">
+      ${scoreGrid}
+
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('${jobId}','findings')">Vulnerabilities</div>
+        <div class="tab" onclick="switchTab('${jobId}','cls')">CLS Level 4 ★</div>
+        <div class="tab" onclick="switchTab('${jobId}','ai')">AI Analysis</div>
+        ${exploits ? `<div class="tab" onclick="switchTab('${jobId}','exploits')">Exploit Tests</div>` : ''}
+        <div class="tab" onclick="switchTab('${jobId}','chat')">AI Chat</div>
+      </div>
+
+      <!-- Findings tab -->
+      <div class="tab-panel active" id="tab-findings-${jobId}">
+        <table class="findings-table">
+          <tr><th>Severity</th><th>CVE / ID</th><th>Host</th><th>Description</th><th>CVSS</th><th>Patch</th></tr>
+          ${findRows}
+        </table>
+      </div>
+
+      <!-- CLS(IoT) Level 4 tab -->
+      <div class="tab-panel" id="tab-cls-${jobId}">
+        ${buildCLSPanel(results.cls_compliance || {})}
+      </div>
+
+      <!-- AI Analysis tab -->
+      <div class="tab-panel" id="tab-ai-${jobId}">
+        <div style="margin-bottom:16px">
+          <div style="color:var(--accent);font-size:.85em;font-family:var(--font-mono);margin-bottom:8px">SUMMARY</div>
+          <div style="font-size:.9em;line-height:1.6">${ai.summary||'N/A'}</div>
+        </div>
+        <div style="margin-bottom:16px">
+          <div style="color:var(--red);font-size:.85em;font-family:var(--font-mono);margin-bottom:8px">ATTACK CHAINS</div>
+          ${attackHtml}
+        </div>
+        <div style="margin-bottom:16px">
+          <div style="color:var(--green);font-size:.85em;font-family:var(--font-mono);margin-bottom:8px">RECOMMENDATIONS</div>
+          <ul style="padding-left:16px">${recsHtml}</ul>
+        </div>
+        <div style="margin-bottom:16px">
+          <div style="color:var(--yellow);font-size:.85em;font-family:var(--font-mono);margin-bottom:8px">COMPLIANCE</div>
+          <ul style="padding-left:16px">${compHtml}</ul>
+        </div>
+        <div>
+          <div style="color:var(--accent);font-size:.85em;font-family:var(--font-mono);margin-bottom:8px">
+            AI ENGINE RESPONSE (model: ${ai.model||'built-in'})
+          </div>
+          ${aiRaw}
+        </div>
+      </div>
+
+      ${exploitHtml}
+
+      <!-- Chat tab -->
+      <div class="tab-panel" id="tab-chat-${jobId}">
+        <div class="ai-chat" id="chat-msgs-${jobId}">
+          <div class="chat-msg ai">Ask me anything about this audit — vulnerability details, attack scenarios, remediation steps, or compliance mapping.</div>
+        </div>
+        <div class="ai-input-row">
+          <input class="ai-input" id="chat-input-${jobId}"
+            placeholder="Ask about this audit…"
+            onkeydown="if(event.key==='Enter')sendChat('${jobId}')">
+          <button class="ai-send-btn" onclick="sendChat('${jobId}')">SEND</button>
+        </div>
+      </div>
+    </div>`;
+
+  const content = document.getElementById('content');
+  const old = document.getElementById(`results-${jobId}`);
+  if (old) old.remove();
+
+  // Remove progress panel
+  const prog = document.getElementById(`progress-${jobId}`);
+  if (prog) prog.remove();
+
+  content.insertBefore(panel, content.firstChild);
+  document.getElementById('empty-state').style.display = 'none';
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────
+function switchTab(jobId, tabName) {
+  const panel = document.getElementById(`results-${jobId}`);
+  if (!panel) return;
+  const allTabNames = ['findings','cls','ai','exploits','chat'].filter(n =>
+    document.getElementById(`tab-${n}-${jobId}`));
+  panel.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', allTabNames[i] === tabName);
+  });
+  allTabNames.forEach(n => {
+    const el = document.getElementById(`tab-${n}-${jobId}`);
+    if (el) el.classList.toggle('active', n === tabName);
+  });
+}
+
+// ── CLS Panel Builder ─────────────────────────────────────────────────────
+function buildCLSPanel(cls) {
+  if (!cls || !cls.provisions) {
+    return '<div style="color:var(--muted);font-family:var(--font-mono);padding:20px">CLS compliance data not available.</div>';
+  }
+  const s = cls.summary || {};
+  const pct = s.compliance_pct || 0;
+  const gaugeColor = pct >= 80 ? 'var(--green)' : pct >= 50 ? 'var(--orange)' : 'var(--red)';
+
+  const statsHtml = `
+    <div class="cls-grid">
+      <div class="cls-stat">
+        <div class="num" style="color:${gaugeColor}">${pct}%</div>
+        <div class="lbl">COMPLIANCE</div>
+      </div>
+      <div class="cls-stat">
+        <div class="num" style="color:var(--green)">${s.passed||0}</div>
+        <div class="lbl">PASSED</div>
+      </div>
+      <div class="cls-stat">
+        <div class="num" style="color:var(--red)">${s.failed||0}</div>
+        <div class="lbl">FAILED</div>
+      </div>
+      <div class="cls-stat">
+        <div class="num" style="color:var(--orange)">${s.warning||0}</div>
+        <div class="lbl">WARNING</div>
+      </div>
+      <div class="cls-stat">
+        <div class="num" style="color:var(--muted)">${s.manual||0}</div>
+        <div class="lbl">MANUAL</div>
+      </div>
+    </div>
+    <div class="gauge-bar" style="margin-bottom:20px">
+      <div class="gauge-fill" style="width:${pct}%;background:${gaugeColor}"></div>
+    </div>
+    <div style="font-family:var(--font-mono);font-size:.78em;color:var(--muted);margin-bottom:16px">
+      Standard: ${cls.standard || 'CLS(IoT) CCC SP-151-4 v1.2 — Level 4'}
+    </div>`;
+
+  const resultOrder = {FAIL:0, WARNING:1, MANUAL:2, PASS:3};
+  const sorted = [...cls.provisions].sort((a,b) =>
+    (resultOrder[a.result]||9) - (resultOrder[b.result]||9));
+
+  const provisionsHtml = sorted.map(p => {
+    const badgeClass = `result-${p.result}`;
+    const levelColor = p.cls_level === 1 ? 'var(--accent)' :
+                       p.cls_level === 2 ? 'var(--orange)' : 'var(--muted)';
+    const issuesHtml = (p.issues||[]).map(i =>
+      `<div class="provision-issue">${escapeHtml(i)}</div>`).join('');
+    const evidenceHtml = (p.evidence||[]).map(e =>
+      `<div class="provision-evidence">${escapeHtml(e)}</div>`).join('');
+    const remHtml = (p.remediation||[]).map(r =>
+      `<div class="provision-rem">${escapeHtml(r)}</div>`).join('');
+
+    return `
+      <div class="provision-row">
+        <div class="provision-header" onclick="toggleProvision('${p.provision}')">
+          <span class="provision-id">${p.provision}</span>
+          <span class="provision-title">${p.title}</span>
+          <span class="provision-level" style="color:${levelColor}">L${p.cls_level}</span>
+          <span class="result-badge ${badgeClass}">${p.result}</span>
+        </div>
+        <div class="provision-body" id="prov-${p.provision.replace('.','_')}">
+          ${issuesHtml ? `<div class="provision-section">
+            <div class="provision-section-label">ISSUES FOUND</div>${issuesHtml}</div>` : ''}
+          ${evidenceHtml ? `<div class="provision-section">
+            <div class="provision-section-label">EVIDENCE</div>${evidenceHtml}</div>` : ''}
+          ${remHtml ? `<div class="provision-section">
+            <div class="provision-section-label">REMEDIATION</div>${remHtml}</div>` : ''}
+          <div class="cls-ref">${p.reference||''}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  return statsHtml + provisionsHtml;
+}
+
+function toggleProvision(id) {
+  const el = document.getElementById(`prov-${id.replace('.','_')}`);
+  if (el) el.classList.toggle('open');
+}
+
+// ── AI Chat ───────────────────────────────────────────────────────────────
+async function sendChat(jobId) {
+  const input = document.getElementById(`chat-input-${jobId}`);
+  const msgs  = document.getElementById(`chat-msgs-${jobId}`);
+  const q = input.value.trim();
+  if (!q) return;
+
+  const userMsg = document.createElement('div');
+  userMsg.className = 'chat-msg user';
+  userMsg.textContent = q;
+  msgs.appendChild(userMsg);
+  input.value = '';
+  msgs.scrollTop = msgs.scrollHeight;
+
+  const thinkMsg = document.createElement('div');
+  thinkMsg.className = 'chat-msg ai';
+  thinkMsg.textContent = 'Thinking…';
+  msgs.appendChild(thinkMsg);
+
+  try {
+    const r = await fetch('/api/ai/query', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({question: q, job_id: jobId})
+    });
+    const d = await r.json();
+    thinkMsg.textContent = d.answer || 'No response';
+  } catch(e) {
+    thinkMsg.textContent = 'Error: ' + e.message;
+    thinkMsg.style.color = 'var(--red)';
+  }
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+// ── Job List ──────────────────────────────────────────────────────────────
+async function refreshJobList() {
+  try {
+    const r = await fetch('/api/jobs');
+    const jobs = await r.json();
+    const list = document.getElementById('job-list');
+    list.innerHTML = '';
+    jobs.slice(0,10).forEach(j => {
+      const div = document.createElement('div');
+      div.className = `job-item${j.job_id === state.activeJob ? ' active' : ''}`;
+      div.onclick = () => loadJob(j.job_id);
+      div.innerHTML = `
+        <div class="job-target">${j.target}</div>
+        <div>
+          <span class="job-status ${j.status}">${j.status.toUpperCase()}</span>
+          <span style="color:var(--muted);font-size:.8em;margin-left:6px">
+            ${new Date(j.created_at).toLocaleTimeString()}
+          </span>
+        </div>`;
+      list.appendChild(div);
+    });
+  } catch {}
+}
+
+async function loadJob(jobId) {
+  state.activeJob = jobId;
+  const r = await fetch(`/api/audit/${jobId}`);
+  const job = await r.json();
+  if (job.status === 'completed' && job.results) {
+    showResults(jobId, job.results);
+  }
+  refreshJobList();
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+initSocket();
+checkStatus();
+setInterval(checkStatus, 10000);
+setInterval(refreshJobList, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,325 @@
+{
+  "target": "172.20.10.1",
+  "job_id": "769c1cb0-db47-4612-8060-7d9eb04ad596",
+  "started_at": "2026-03-11T10:14:12.323095",
+  "scan": {
+    "target": "172.20.10.1",
+    "scan_type": "aggressive",
+    "hosts": [
+      {
+        "ip": "172.20.10.1",
+        "hostname": "",
+        "state": "up",
+        "mac": "BA:01:1F:1C:26:64",
+        "vendor": "",
+        "os": {
+          "name": "Apple iOS 15.0 - 16.1 (Darwin 21.1.0 - 22.1.0)",
+          "accuracy": "100"
+        },
+        "ports": [
+          {
+            "port": 21,
+            "proto": "tcp",
+            "service": "ftp",
+            "version": "",
+            "product": "",
+            "extrainfo": "",
+            "banner": ""
+          },
+          {
+            "port": 53,
+            "proto": "tcp",
+            "service": "domain",
+            "version": "",
+            "product": "",
+            "extrainfo": "generic dns response: NXDOMAIN",
+            "banner": ""
+          }
+        ]
+      }
+    ]
+  },
+  "enumeration": {
+    "services": [
+      {
+        "ip": "172.20.10.1",
+        "port": 21,
+        "service": "ftp",
+        "version": "",
+        "product": "",
+        "banner": "",
+        "risk_flags": [
+          "CLEARTEXT_PROTOCOL:ftp"
+        ]
+      },
+      {
+        "ip": "172.20.10.1",
+        "port": 53,
+        "service": "domain",
+        "version": "",
+        "product": "",
+        "banner": "",
+        "risk_flags": []
+      }
+    ],
+    "total": 2
+  },
+  "vulnerabilities": {
+    "findings": [
+      {
+        "ip": "172.20.10.1",
+        "type": "CVE",
+        "cve_id": "CVE-2010-4221",
+        "severity": "HIGH",
+        "cvss": 7.5,
+        "description": "ProFTPD 1.3.3c \u2014 remote code execution via Telnet IAC buffer overflow",
+        "patch": "Upgrade ProFTPD; disable anonymous FTP",
+        "matched_on": "port"
+      }
+    ],
+    "total": 1,
+    "critical": 0,
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "checked_at": "2026-03-11T10:18:35.392984"
+  },
+  "exploits": {
+    "tests": [
+      {
+        "test": "ftp_anonymous",
+        "ip": "172.20.10.1",
+        "port": 21,
+        "confirmed": false,
+        "evidence": "timed out",
+        "severity": "HIGH",
+        "detail": "FTP test failed"
+      }
+    ],
+    "total": 1,
+    "confirmed": 0,
+    "tested_at": "2026-03-11T10:18:40.415353"
+  },
+  "cls_compliance": {
+    "standard": "CLS(IoT) CCC SP-151-4 v1.2 \u2014 Level 4",
+    "checked_at": "2026-03-11T10:18:40.417258",
+    "provisions": [
+      {
+        "provision": "5.1-1",
+        "title": "No Universal Default Passwords",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Change all default credentials before deployment",
+          "Force password change on first boot",
+          "Ensure passwords are unique per device"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.1-1"
+      },
+      {
+        "provision": "5.1-3",
+        "title": "Best-Practice Cryptography on Authentication",
+        "cls_level": 1,
+        "result": "FAIL",
+        "issues": [
+          "FTP (port 21) transmits credentials in cleartext"
+        ],
+        "evidence": [],
+        "remediation": [
+          "Use TLS 1.2+ with NIST SP 800-52 cipher suites",
+          "Redirect all HTTP to HTTPS",
+          "Disable FTP; use SFTP or SCP",
+          "Disable deprecated TLS versions (TLSv1.0, TLSv1.1, SSLv3)"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.1-3 | NIST SP 800-52 | NIST SP 800-131A"
+      },
+      {
+        "provision": "5.1-5",
+        "title": "Brute-Force Attack Protection",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Implement account lockout after 5\u201310 failed attempts",
+          "Ensure brute-force takes \u2265100 days (CSA SP-151-4 \u00a75.1-5 formula)",
+          "Consider MFA or OTP for admin interfaces",
+          "Apply per-IP rate limiting as an alternative"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.1-5"
+      },
+      {
+        "provision": "5.3-7",
+        "title": "Cryptographically Secured Firmware Update Channel",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [
+          "No HTTP/HTTPS ports open \u2014 update channel not directly testable"
+        ],
+        "remediation": [
+          "Use TLS 1.2+ for all firmware update transmissions",
+          "Use only NIST SP 800-52 compliant cipher suites",
+          "Use SHA-2 or higher for firmware checksums"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.3-7 | NIST SP 800-52 | NIST SP 800-131A"
+      },
+      {
+        "provision": "5.5-1",
+        "title": "Secure Communications (Best-Practice Cryptography)",
+        "cls_level": 2,
+        "result": "FAIL",
+        "issues": [
+          "FTP on port 21 \u2014 cleartext protocol violates 5.5-1"
+        ],
+        "evidence": [],
+        "remediation": [
+          "Use TLS 1.2+ (NIST SP 800-52) for all communication channels",
+          "Disable cleartext protocols: Telnet, FTP, unencrypted MQTT",
+          "For Wi-Fi routers: enforce WPA2 or WPA3 minimum",
+          "Replace UPnP with authenticated alternatives",
+          "For Bluetooth: use Security Mode 1, Level 3 minimum"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.5-1 | NIST SP 800-52 | NIST SP 800-131A"
+      },
+      {
+        "provision": "5.5-5",
+        "title": "Authentication Required for Security-Relevant Changes",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Require authentication before any security-relevant configuration change",
+          "Return HTTP 401/403 for unauthenticated access to admin/config paths",
+          "Apply to all interfaces: web GUI, mobile app, CLI, SSH"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.5-5"
+      },
+      {
+        "provision": "5.5-7",
+        "title": "Remote Access Protected (TLS Only / Disabled by Default)",
+        "cls_level": 2,
+        "result": "PASS",
+        "issues": [],
+        "evidence": [
+          "No remote management ports detected \u2014 remote access appears disabled \u2713"
+        ],
+        "remediation": [
+          "Disable TR-069/CWMP (port 7547) by default on Wi-Fi routers",
+          "If TR-069 required, obtain IMDA waiver and enforce TLS 1.2+",
+          "Disable all remote management interfaces by default",
+          "When enabled, protect with TLS 1.2+ (NIST SP 800-52)"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.5-7 | IMDA TS RGSEC"
+      },
+      {
+        "provision": "5.6-1",
+        "title": "All Unused Network Interfaces Disabled",
+        "cls_level": 2,
+        "result": "FAIL",
+        "issues": [
+          "Port 21 open: FTP \u2014 typically unnecessary on production devices"
+        ],
+        "evidence": [
+          "Total open ports: 2 \u2014 [21, 53]"
+        ],
+        "remediation": [
+          "Close all ports not required for device operation",
+          "Document justification for every open port",
+          "Disable Telnet, FTP, RPC, NetBIOS, SMB on IoT devices",
+          "Run: nmap -sT -sU -A -p- <ip> and justify every open port"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.6-1"
+      },
+      {
+        "provision": "5.6-2",
+        "title": "No Unauthenticated Disclosure of Security-Relevant Information",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [],
+        "evidence": [],
+        "remediation": [
+          "Suppress firmware/version info from unauthenticated HTTP responses",
+          "Remove version details from service banners",
+          "Return generic error pages before authentication",
+          "Do not disclose MAC, serial, or model in unauthenticated responses"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.6-2"
+      },
+      {
+        "provision": "5.6-4",
+        "title": "Debug Interfaces Disabled in Software",
+        "cls_level": 2,
+        "result": "PASS",
+        "issues": [],
+        "evidence": [
+          "No known debug interface ports detected \u2713"
+        ],
+        "remediation": [
+          "Disable ADB over network (port 5555) in production firmware",
+          "Disable JTAG/UART debug interfaces in software before release",
+          "Remove all backdoor/debug accounts from production builds",
+          "Use PuTTy to verify UART is inaccessible on physical interface"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.6-4 | CK-LP-05"
+      },
+      {
+        "provision": "5.13-1",
+        "title": "Input Data Validation",
+        "cls_level": 2,
+        "result": "MANUAL",
+        "issues": [
+          "No HTTP interface found \u2014 manual testing required"
+        ],
+        "evidence": [],
+        "remediation": [
+          "Validate all inputs on all interfaces (GUI, API, CLI, companion app)",
+          "Reject malformed/oversized inputs",
+          "Follow OWASP Input Validation Cheat Sheet"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.13-1 | OWASP Input Validation Cheat Sheet"
+      },
+      {
+        "provision": "5.2-1",
+        "title": "Vulnerability Disclosure Policy (VDP)",
+        "cls_level": 1,
+        "result": "MANUAL",
+        "issues": [
+          "No vendor URL provided \u2014 cannot auto-check VDP"
+        ],
+        "evidence": [],
+        "remediation": [
+          "Publish a VDP on the vendor website with: contact info, acknowledgement procedures (within 3 working days), and status update procedures"
+        ],
+        "reference": "CCC SP-151-4 \u00a75.2-1 | ISO/IEC 29147:2018"
+      }
+    ],
+    "summary": {
+      "total": 12,
+      "passed": 2,
+      "failed": 3,
+      "manual": 7,
+      "warning": 0,
+      "compliance_pct": 16.7
+    }
+  },
+  "ai_analysis": {
+    "provider": "ollama",
+    "model": "llama3",
+    "summary": "Overall risk level: HIGH. Detected 1 vulnerabilities across 1 host(s). 0 critical and 1 high-severity issues require immediate attention.",
+    "attack_paths": [
+      "Cleartext Telnet \u2192 credential sniffing via ARP poisoning \u2192 lateral movement"
+    ],
+    "risk_score": 10,
+    "recommendations": [
+      "[HIGH] Upgrade ProFTPD; disable anonymous FTP"
+    ],
+    "compliance_notes": [
+      "OWASP IoT #7: Insecure Data Transfer \u2014 Replace cleartext protocols"
+    ],
+    "raw_response": "**PENTEST AUDIT RESULTS ANALYSIS**\n\n**Executive Summary:** The target device, running Apple iOS 15.0-16.1, has a critical vulnerability in the ProFTPD service (CVE-2010-4221) that allows remote code execution via a Telnet IAC buffer overflow. This vulnerability is HIGH-risk and requires immediate attention to prevent potential exploitation.\n\n**Top 3 Most Dangerous Findings:**\n\n1. **[HIGH] CVE-2010-4221:** ProFTPD 1.3.3c \u2014 remote code execution via Telnet IAC buffer overflow (CVSS 7.5)\n\nExploitation scenario: An attacker can exploit this vulnerability by sending a specially crafted Telnet IAC (Inter-Character) sequence to the ProFTPD service, which can lead to a buffer overflow and remote code execution. This allows the attacker to take control of the device and potentially spread to other devices on the network.\n\n2. **[MEDIUM]** No additional findings were discovered.\n\n**Attack Chain Analysis:** An attacker could pivot through these vulnerabilities as follows:\n\n1. Initial access: Exploit the ProFTPD vulnerability to gain remote code execution.\n2. Lateral movement: Use the compromised device as a pivot point to access other devices on the network.\n3. Data exfiltration: Steal sensitive data or disrupt network operations.\n\n**Prioritized Remediation Roadmap:**\n\n1. **Immediate:** Patch the ProFTPD service to the latest version (1.3.4 or later) to mitigate the remote code execution vulnerability.\n2. **Short-term:** Disable the ProFTPD service until a patch is applied to prevent potential exploitation.\n3. **Long-term:** Implement network segmentation and access controls to limit the spread of an attacker in case of a successful exploitation.\n\n**OWASP IoT Top 10 Mapping:** This finding maps to OWASP IoT Top 10 category **A3:2017** - \"2017:2017 Use of Outdated or Vulnerable Components\".\n\n**Overall Risk Score:** 80/100\n\nJustification: The ProFTPD vulnerability is HIGH-risk and requires immediate attention. The potential for remote code execution and lateral movement makes this finding a significant concern."
+  }
+}
