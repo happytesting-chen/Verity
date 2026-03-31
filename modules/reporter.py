@@ -24,27 +24,29 @@ class ReportGenerator:
         self.report_dir = report_dir
         os.makedirs(report_dir, exist_ok=True)
 
-    def generate(self, job_id: str, results: dict) -> str:
-        html = self._build_html(job_id, results)
+    def generate(self, job_id: str, job: dict) -> str:
+        html = self._build_html(job_id, job)
         path = os.path.join(self.report_dir, f"report_{job_id}.html")
         with open(path, "w", encoding="utf-8") as f:
             f.write(html)
         # Also save raw JSON
         json_path = os.path.join(self.report_dir, f"report_{job_id}.json")
         with open(json_path, "w") as f:
-            json.dump(results, f, indent=2, default=str)
+            json.dump(job, f, indent=2, default=str)
         logger.info("Report saved: %s", path)
-        return path
 
-    def _build_html(self, job_id: str, results: dict) -> str:
-        target   = results.get("target", "Unknown")
+    def _build_html(self, job_id: str, job: dict) -> str:
+        target   = job.get("target", "Unknown")
+        results = job.get("results", {})
+        timestamp = job.get("completed_at")
+        
         vulns    = results.get("vulnerabilities", {})
         ai       = results.get("ai_analysis", {})
         scan     = results.get("scan", {})
         exploits = results.get("exploits", {})
+        
         findings = vulns.get("findings", [])
         hosts    = scan.get("hosts", [])
-        ts       = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         risk     = ai.get("risk_score", 0)
         risk_color = "#ff2d55" if risk >= 70 else "#ff9500" if risk >= 40 else "#34c759"
 
@@ -138,7 +140,7 @@ class ReportGenerator:
   <div class="meta">
     Target: <strong>{target}</strong> &nbsp;|&nbsp;
     Job: <code>{job_id[:8]}</code> &nbsp;|&nbsp;
-    Generated: {ts} &nbsp;|&nbsp;
+    Generated: {timestamp} &nbsp;|&nbsp;
     AI Model: {ai.get('model','built-in')}
   </div>
 </div>
@@ -223,7 +225,7 @@ class ReportGenerator:
 
 <div class="footer">
   IoT PenTest Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
-  Report ID: {job_id} &nbsp;|&nbsp; {ts}
+  Report ID: {job_id} &nbsp;|&nbsp; {timestamp}
 </div>
 </body>
 </html>"""

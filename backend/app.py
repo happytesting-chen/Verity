@@ -53,22 +53,50 @@ exploit         = ExploitTester()
 cls_checker     = CLSChecker()
 static_analyzer = StaticAnalyzer()
 
-# In-memory job store  {job_id: {status, results, ...}}
+"""
+In-memory job store
+
+jobs = {
+    <job_id>: {
+        target,
+        created_at,
+        started_at,
+        completed_at,
+        status,
+        results: {
+            scan: { ... },
+            enumeration: { ... },
+            vulnerabilities: { ... },
+            cls_compliance: { ... },
+            static_analysis: { ... },
+            ai_analysis: { ... },
+        },
+        error,
+    },
+    ...
+}
+"""
 jobs = {}
 
-# Load existing files (if any) in REPORT_DIR into jobs
+# Load existing reports (if any) from REPORT_DIR into jobs
 reports_path = pathlib.Path(REPORT_DIR)
 if reports_path.is_dir():
-    #files_dict = {item.name: str(item.absolute()) for item in base_path.iterdir() if item.is_file()             
     for item in reports_path.iterdir():
         match = re.match("^report_([a-z0-9-]+)\.json$", item.name)
         if not match:
             continue
         job_id = match.group(1)
-        logger.debug(f"Found result for job ID: {job_id}")
+        logger.debug(f"Found saved report for job ID: {job_id}")
         with open(item.absolute(), "r") as file:
-            content = file.read()
-            job =  {"status": "completed", "results": json.loads(content)}
+            content = json.loads(file.read())
+            job =  {
+                "target": content.get("target", "Unknown"),
+                "created_at": content.get("created_at", "Unknown"),
+                "started_at": content.get("started_at", "Unknown"),
+                "completed_at": content.get("completed_at", "Unknown"),
+                "status": "completed",
+            }
+            job["results"] = content
             jobs[job_id] = job
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -88,37 +116,37 @@ def run_audit(job_id: str, target: str, options: dict):
     """Full audit pipeline — runs in a background thread."""
     try:
         jobs[job_id]["status"] = "running"
-        results = {"target": target, "job_id": job_id,
-                   "started_at": datetime.now().isoformat()}
+        jobs[job_id]["started_at"] = datetime.now().isoformat()
+
+        results = {}
 
         # ── 1. Network Scan ───────────────────────────────────────────────
-        emit_progress(job_id, "scan", "Starting network scan…", 5)
+        emit_progress(job_id, "scan", "Starting network scan...", 5)
         scan_data = scanner.scan(target, options.get("scan_type", "full"))
         results["scan"] = scan_data
         emit_progress(job_id, "scan", f"Discovered {len(scan_data.get('hosts', []))} host(s)", 20)
 
         # ── 2. Service & Banner Grab ──────────────────────────────────────
-        emit_progress(job_id, "enum", "Enumerating services & banners…", 25)
+        emit_progress(job_id, "enum", "Enumerating services & banners...", 25)
         enum_data = scanner.enumerate_services(scan_data)
         results["enumeration"] = enum_data
         emit_progress(job_id, "enum", "Service enumeration complete", 40)
 
         # ── 3. Vulnerability Check ────────────────────────────────────────
-        emit_progress(job_id, "vuln", "Checking vulnerability databases…", 42)
+        emit_progress(job_id, "vuln", "Checking vulnerability databases...", 42)
         vuln_data = vuln_checker.check(scan_data, enum_data)
         results["vulnerabilities"] = vuln_data
-        emit_progress(job_id, "vuln",
-                      f"Found {vuln_data.get('total', 0)} potential vulnerability/ies", 60)
+        emit_progress(job_id, "vuln", f"Found {vuln_data.get('total', 0)} potential vulnerability/ies", 60)
 
         # ── 4. Exploit Testing (safe / non-destructive) ───────────────────
         if options.get("test_exploits", False):
-            emit_progress(job_id, "exploit", "Running safe exploit tests…", 62)
+            emit_progress(job_id, "exploit", "Running safe exploit tests...", 62)
             exploit_data = exploit.test(scan_data, vuln_data)
             results["exploits"] = exploit_data
             emit_progress(job_id, "exploit", "Exploit testing complete", 68)
 
         # ── 5. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
-        emit_progress(job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks…", 70)
+        emit_progress(job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks...", 70)
         vendor_info = {"vendor_url": options.get("vendor_url", "")}
         cls_data = cls_checker.run_all(scan_data, enum_data, vendor_info)
         results["cls_compliance"] = cls_data
@@ -129,7 +157,7 @@ def run_audit(job_id: str, target: str, options: dict):
                       f"{summary.get('manual',0)} require manual review", 75)
 
         # ── 6. Static / Evidence-Based Analysis (8 non-network provisions) ─
-        emit_progress(job_id, "static", "Running static analysis & evidence checks…", 76)
+        emit_progress(job_id, "static", "Running static analysis & evidence checks...", 76)
         firmware_path  = options.get("firmware_path", "") or None
         questionnaire  = options.get("questionnaire") or {}
         static_data    = static_analyzer.run_all(
@@ -151,11 +179,10 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 6. Report Generation ──────────────────────────────────────────
         emit_progress(job_id, "report", "Generating report…", 92)
-        report_path = reporter.generate(job_id, results)
-        results["report_path"] = report_path
-        results["completed_at"] = datetime.now().isoformat()
-
+        jobs[job_id]["completed_at"] = datetime.now().isoformat()
         jobs[job_id].update({"status": "completed", "results": results})
+        reporter.generate(job_id, jobs[job_id])
+        
         emit_progress(job_id, "done", "Audit complete!", 100)
         socketio.emit("audit_complete", {"job_id": job_id, "results": results})
 
@@ -201,7 +228,7 @@ def start_audit():
         "questionnaire": data.get("questionnaire", {}),
     }
     jobs[job_id] = {"status": "queued", "target": target,
-                    "started_at": datetime.now().isoformat()}
+                    "created_at": datetime.now().isoformat()}
 
     thread = threading.Thread(target=run_audit,
                               args=(job_id, target, options), daemon=True)
@@ -231,12 +258,12 @@ def get_audit(job_id):
 def list_jobs():
     summary = []
     for job_id, job in jobs.items():
-        job_results = job.get("results", job)
+        job_results = job.get("results", job) # compatible across old and new results
         summary.append({
             "job_id": job_id,
             "target": job_results["target"],
             "status": job["status"],
-            "started_at": job_results["started_at"]
+            "started_at": job_results.get("started_at", job_results.get("created_at", None))
         })
     return jsonify(sorted(summary, key=lambda x: x["started_at"], reverse=True))
 
@@ -248,7 +275,7 @@ def get_report(job_id):
     if not job or job["status"] != "completed":
         return jsonify({"error": "Report not available"}), 404
     if fmt == "html":
-        path = job["results"].get("report_path", "")
+        path = os.path.join(REPORT_DIR, f"report_{job_id}.html")
         if os.path.exists(path):
             return send_from_directory(os.path.dirname(path),
                                        os.path.basename(path))
