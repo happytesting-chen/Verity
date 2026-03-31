@@ -201,7 +201,7 @@ def start_audit():
         "questionnaire": data.get("questionnaire", {}),
     }
     jobs[job_id] = {"status": "queued", "target": target,
-                    "created_at": datetime.now().isoformat()}
+                    "started_at": datetime.now().isoformat()}
 
     thread = threading.Thread(target=run_audit,
                               args=(job_id, target, options), daemon=True)
@@ -229,12 +229,15 @@ def get_audit(job_id):
 
 @app.route("/api/jobs", methods=["GET"])
 def list_jobs():
-    summary = [{
-        "job_id":     jid,
-        "target":     j["results"]["target"],
-        "status":     j["status"],
-        "started_at": j["results"]["started_at"],
-    } for jid, j in jobs.items()]
+    summary = []
+    for job_id, job in jobs.items():
+        job_results = job.get("results", job)
+        summary.append({
+            "job_id": job_id,
+            "target": job_results["target"],
+            "status": job["status"],
+            "started_at": job_results["started_at"]
+        })
     return jsonify(sorted(summary, key=lambda x: x["started_at"], reverse=True))
 
 
