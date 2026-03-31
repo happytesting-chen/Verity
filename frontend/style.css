@@ -1,0 +1,221 @@
+/* Scrollbars */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px
+}
+
+::-webkit-scrollbar-track {
+    background: #0d1117;
+    border-left: 1px solid #21262d
+}
+
+::-webkit-scrollbar-thumb {
+    background: #484f58;
+    border-radius: 5px;
+    border: 2px solid #0d1117
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #6e7681
+}
+
+::-webkit-scrollbar-corner {
+    background: #0d1117
+}
+
+/* Scanlines overlay */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 0, 0, .03) 2px, rgba(0, 0, 0, .03) 4px)
+}
+
+/* Topbar gradient border */
+#topbar::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #00d4ff, #7928ca, transparent)
+}
+
+/* Select option backgrounds */
+select option {
+    background: #0d1117
+}
+
+/* Tab panels — toggled by JS */
+.tab-panel {
+    display: none
+}
+
+.tab-panel.active {
+    display: block
+}
+
+/* Provision bodies — toggled by JS */
+.prov-body {
+    display: none
+}
+
+.prov-body.open {
+    display: block
+}
+
+/* Score card top stripe via ::before */
+.sc::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px
+}
+
+.sc.critical::before {
+    background: #ff2d55
+}
+
+.sc.high::before {
+    background: #ff9500
+}
+
+.sc.medium::before {
+    background: #ffd60a
+}
+
+.sc.low::before {
+    background: #00ff88
+}
+
+.sc.total::before {
+    background: #00d4ff
+}
+
+/* Findings table complex selectors */
+tr.frow:hover td {
+    background: rgba(0, 212, 255, .03);
+    cursor: pointer
+}
+
+tr.fdetail.hidden {
+    display: none
+}
+
+/* Pseudo-element content markers */
+.prov-issue::before {
+    content: "✗ "
+}
+
+.prov-ev::before {
+    content: "✓ "
+}
+
+.prov-rem::before {
+    content: "→ "
+}
+
+.attack-path::before {
+    content: "⚡ ";
+    color: #ff2d55
+}
+
+/* Tab styling (JS-toggled active state) */
+.tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid #21262d;
+    margin-bottom: 16px;
+    flex-wrap: wrap
+}
+
+.tab {
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: .84em;
+    font-weight: 600;
+    letter-spacing: .5px;
+    color: #8b949e;
+    border-bottom: 2px solid transparent;
+    transition: all .2s;
+    white-space: nowrap
+}
+
+.tab.active {
+    color: #00d4ff;
+    border-bottom-color: #00d4ff
+}
+
+.tab:hover:not(.active) {
+    color: #c9d1d9
+}
+
+/* Findings table th/td */
+.ftable {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .82em
+}
+
+.ftable th {
+    background: #060a12;
+    color: #00d4ff;
+    padding: 9px 11px;
+    text-align: left;
+    border-bottom: 2px solid #30363d;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .83em
+}
+
+.ftable td {
+    padding: 8px 11px;
+    border-bottom: 1px solid #21262d;
+    vertical-align: top
+}
+
+/* Log lines (JS className assignment) */
+.log-line {
+    padding: 2px 0;
+    color: #8b949e;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .77em
+}
+
+.log-line.info {
+    color: #00d4ff
+}
+
+.log-line.ok {
+    color: #00ff88
+}
+
+.log-line.err {
+    color: #ff2d55
+}
+
+/* Provision text rows */
+.prov-issue {
+    color: #ff2d55;
+    font-size: .8em;
+    font-family: 'Share Tech Mono', monospace;
+    padding: 2px 0
+}
+
+.prov-ev {
+    color: #00ff88;
+    font-size: .8em;
+    font-family: 'Share Tech Mono', monospace;
+    padding: 2px 0
+}
+
+.prov-rem {
+    color: #c9d1d9;
+    font-size: .8em;
+    font-family: 'Share Tech Mono', monospace;
+    padding: 2px 0
+}
