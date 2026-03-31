@@ -30,6 +30,18 @@ Runs locally on Windows 11 with GPU acceleration via your RTX 4060.
   Install with "Add to PATH" checked. Enables OS detection, version scanning, scripts.  
   *(Without nmap, a basic socket scanner is used as fallback)*
 
+  If encountered privilege issue when running `nmap` on Linux, you can grant specific Linux capabilities to the `nmap` executable:
+
+  ```
+  sudo setcap cap_net_raw,cap_net_admin,cap_net_bind_service+eip /usr/bin/nmap
+  ```
+
+  Then inform `nmap` to use the capabilities by setting the environment variable:
+
+  ```
+  export NMAP_PRIVILEGED=true
+  ```
+
 ### For AI Analysis (RTX 4060 GPU)
 - **Ollama** — https://ollama.ai  
   After installing, pull a model:

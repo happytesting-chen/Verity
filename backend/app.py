@@ -261,9 +261,9 @@ def list_jobs():
         job_results = job.get("results", job) # compatible across old and new results
         summary.append({
             "job_id": job_id,
-            "target": job_results["target"],
+            "target": job["target"],
             "status": job["status"],
-            "started_at": job_results.get("started_at", job_results.get("created_at", None))
+            "started_at": job_results.get("started_at", job_results.get("created_at", "Unknown"))
         })
     return jsonify(sorted(summary, key=lambda x: x["started_at"], reverse=True))
 
