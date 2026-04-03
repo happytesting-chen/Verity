@@ -30,11 +30,7 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
               <div
                 className={clsx(
                   'text-[1.9em] font-bold',
-                  pct >= 80
-                    ? 'text-green'
-                    : pct >= 50
-                      ? 'text-orange'
-                      : 'text-red'
+                  pct >= 80 ? 'text-green' : pct >= 50 ? 'text-orange' : 'text-red'
                 )}
               >
                 {pct}%
@@ -86,8 +82,7 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
             ></div>
           </div>
           <div className="text-muted mb-3.5 font-mono text-[0.77em]">
-            {esc(data.standard || '')} —{' '}
-            {esc(data.analysed_at?.substring(0, 19) || '')}
+            {esc(data.standard || '')} — {esc(data.analysed_at?.substring(0, 19) || '')}
             {data.firmware_path &&
               data.firmware_path !== 'Not provided' &&
               ' | Firmware: ' + esc(data.firmware_path)}
@@ -115,8 +110,7 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
                   <td>
                     <span
                       className={
-                        severityClassName[_finding.severity] ||
-                        severityClassName.LOW
+                        severityClassName[_finding.severity] || severityClassName.LOW
                       }
                     >
                       {esc(_finding.severity)}
@@ -137,8 +131,8 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
       )}
       {fwf.length === 0 && data.firmware_path !== 'Not provided' && (
         <div className="text-green mb-3 font-mono text-[0.78em]">
-          ✓ Firmware binary analysis: no hard-coded secrets or weak crypto
-          patterns detected
+          ✓ Firmware binary analysis: no hard-coded secrets or weak crypto patterns
+          detected
         </div>
       )}
 
@@ -175,8 +169,7 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
                   </span>
                   <span
                     className={
-                      resultClassName[_provision.result] ||
-                      resultClassName.MANUAL
+                      resultClassName[_provision.result] || resultClassName.MANUAL
                     }
                   >
                     {_provision.result}

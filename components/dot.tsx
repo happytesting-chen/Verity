@@ -19,11 +19,7 @@ export const Dot = ({ status, className, ...props }: DotProps) => {
       className={clsx(
         className,
         styles.base,
-        status == undefined
-          ? styles.unknown
-          : status
-            ? styles.online
-            : styles.offline
+        status == undefined ? styles.unknown : status ? styles.online : styles.offline
       )}
     />
   )

@@ -31,9 +31,7 @@ export default function Home() {
   const [auditJobs, setAuditJobs] = useState<Record<string, AuditJob>>({})
   const [activeJob, setActiveJob] = useState<AuditJob | null>(null)
   const [jobCompleted, setJobCompleted] = useState(false)
-  const [displayedJobs, setDisplayedJobs] = useState<Record<string, AuditJob>>(
-    {}
-  )
+  const [displayedJobs, setDisplayedJobs] = useState<Record<string, AuditJob>>({})
 
   const [staticAnalyserIsOpen, setStaticAnalyserIsOpen] = useState(false)
 
@@ -48,9 +46,7 @@ export default function Home() {
   // ── Status ─────────────────────────────────────────────────────────────────
   const checkSystemStatus = async (): Promise<void> => {
     try {
-      const _systemStatus: SystemStatus = await (
-        await fetch('/api/status')
-      ).json()
+      const _systemStatus: SystemStatus = await (await fetch('/api/status')).json()
       setSystemStatus(_systemStatus)
     } catch {
       setSystemStatus({
@@ -117,11 +113,9 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           target,
-          scan_type: (document.getElementById('scan-type') as HTMLSelectElement)
-            .value,
-          test_exploits: (
-            document.getElementById('opt-exploits') as HTMLInputElement
-          ).checked,
+          scan_type: (document.getElementById('scan-type') as HTMLSelectElement).value,
+          test_exploits: (document.getElementById('opt-exploits') as HTMLInputElement)
+            .checked,
           vendor_url: (
             document.getElementById('vendor-url') as HTMLInputElement
           ).value.trim(),
@@ -151,9 +145,7 @@ export default function Home() {
     const _message = `[${_timestamp}] [${_stage}] ${progress.message}`
     console.log(_message)
 
-    const panel = document.getElementById(
-      `progress-${progress.job_id}`
-    ) as HTMLElement
+    const panel = document.getElementById(`progress-${progress.job_id}`) as HTMLElement
     if (!panel) {
       return
     }
@@ -232,8 +224,7 @@ export default function Home() {
     document.body.style.overflow = 'hidden'
   }
   function closeExploitModal(event: React.MouseEvent): void {
-    if (event && event.target !== document.getElementById('xmodal-backdrop'))
-      return
+    if (event && event.target !== document.getElementById('xmodal-backdrop')) return
     const backdrop = document.getElementById('xmodal-backdrop')!
     backdrop.classList.add('hidden')
     backdrop.classList.remove('flex')
@@ -246,9 +237,7 @@ export default function Home() {
     navigator.clipboard
       .writeText(text)
       .then(() => {
-        const btn = document.querySelector(
-          '#xmodal .bg-accent\\/10'
-        ) as HTMLElement
+        const btn = document.querySelector('#xmodal .bg-accent\\/10') as HTMLElement
         const orig = btn.textContent
         btn.textContent = '✅ Copied!'
         setTimeout(() => (btn.textContent = orig), 2000)
@@ -267,13 +256,10 @@ export default function Home() {
   async function refreshJobs(): Promise<void> {
     try {
       const jobs: AuditJob[] = await (await fetch('/api/jobs')).json()
-      const _auditJobs = jobs.reduce<Record<string, AuditJob>>(
-        (__auditJobs, job) => {
-          __auditJobs[job.job_id] = job
-          return __auditJobs
-        },
-        {}
-      )
+      const _auditJobs = jobs.reduce<Record<string, AuditJob>>((__auditJobs, job) => {
+        __auditJobs[job.job_id] = job
+        return __auditJobs
+      }, {})
       setAuditJobs(_auditJobs)
     } catch {
       /* TODO */
@@ -369,11 +355,7 @@ export default function Home() {
               </select>
               <div className="mt-2.5">
                 <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
-                  <input
-                    type="checkbox"
-                    id="opt-exploits"
-                    className="accent-accent"
-                  />{' '}
+                  <input type="checkbox" id="opt-exploits" className="accent-accent" />{' '}
                   Run exploit validation tests
                 </label>
                 <label className="text-muted hover:text-text mt-1 flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
@@ -450,8 +432,8 @@ export default function Home() {
                 Static / Evidence Analysis
               </div>
               <div className="text-muted mb-2 font-mono text-[0.72em] leading-[1.7]">
-                Covers 8 provisions not testable via network scan (5.1-2, 5.3-2,
-                5.3-10, 5.4-1/2/3/4, 5.8-2)
+                Covers 8 provisions not testable via network scan (5.1-2, 5.3-2, 5.3-10,
+                5.4-1/2/3/4, 5.8-2)
               </div>
               <Button
                 outline
@@ -475,8 +457,7 @@ export default function Home() {
                       jobId in displayedJobs
                         ? [
                             'bg-surface2 border-accent',
-                            job.status !== 'completed' &&
-                              'hover:cursor-not-allowed',
+                            job.status !== 'completed' && 'hover:cursor-not-allowed',
                           ]
                         : 'hover:bg-surface2 hover:border-border2 border-transparent'
                     )}
@@ -488,9 +469,7 @@ export default function Home() {
                       }
                     }}
                   >
-                    <div className="text-accent font-bold">
-                      {esc(job.target)}
-                    </div>
+                    <div className="text-accent font-bold">{esc(job.target)}</div>
                     <div>
                       <span
                         className={clsx(

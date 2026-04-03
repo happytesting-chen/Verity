@@ -1,6 +1,7 @@
 import type { Config } from "prettier"
 
 const config: Config = {
+  printWidth: 88,
   semi: false,
   singleQuote: true,
   tabWidth: 2,

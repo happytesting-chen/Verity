@@ -102,10 +102,9 @@ export const StaticAnalyser = ({
       </div>
       <div className="p-5">
         <div className="text-muted mb-4 font-mono text-[0.78em] leading-[1.7]">
-          Complete the developer declaration questionnaire below. Where a
-          firmware binary is available, provide its server-side path for
-          automated string extraction. Each field maps directly to a CLS(IoT)
-          provision requirement.
+          Complete the developer declaration questionnaire below. Where a firmware
+          binary is available, provide its server-side path for automated string
+          extraction. Each field maps directly to a CLS(IoT) provision requirement.
         </div>
 
         {/* Firmware path */}
@@ -119,8 +118,8 @@ export const StaticAnalyser = ({
             placeholder="Server path to firmware .bin / extracted directory (optional)"
           />
           <div className="text-muted font-mono text-[0.7em]">
-            If provided, the tool will extract strings and scan for hard-coded
-            secrets, weak crypto, and plain HTTP URLs.
+            If provided, the tool will extract strings and scan for hard-coded secrets,
+            weak crypto, and plain HTTP URLs.
           </div>
         </div>
 
@@ -382,9 +381,7 @@ export const StaticAnalyser = ({
           >
             <option value="">— Not declared —</option>
             <option value="false">No — none present</option>
-            <option value="true">
-              Yes — but replaced before operational use
-            </option>
+            <option value="true">Yes — but replaced before operational use</option>
           </select>
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Are any hard-coded params confirmed inactive in production?
@@ -426,9 +423,7 @@ export const StaticAnalyser = ({
           >
             <option value="">— Not declared —</option>
             <option value="false">No — all keys are unique per device</option>
-            <option value="true">
-              Yes — shared class key used (violation)
-            </option>
+            <option value="true">Yes — shared class key used (violation)</option>
           </select>
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Generation method for critical security parameters
@@ -462,9 +457,7 @@ export const StaticAnalyser = ({
             id="sa-no-personal-data"
           >
             <option value="">— Device transmits personal data —</option>
-            <option value="true">
-              Yes — no personal data transmitted (N/A)
-            </option>
+            <option value="true">Yes — no personal data transmitted (N/A)</option>
           </select>
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Types of personal data transmitted (comma-separated)
@@ -524,14 +517,10 @@ export const StaticAnalyser = ({
         </Button>
         <div id="sa-results" className="mt-4.5">
           {running && error.length === 0 && (
-            <div className="text-muted font-mono text-[0.82em]">
-              Running analysis…
-            </div>
+            <div className="text-muted font-mono text-[0.82em]">Running analysis…</div>
           )}
           {error.length !== 0 && (
-            <div className="text-red font-mono text-[0.82em]">
-              Error: {esc(error)}
-            </div>
+            <div className="text-red font-mono text-[0.82em]">Error: {esc(error)}</div>
           )}
           {!running &&
             result &&

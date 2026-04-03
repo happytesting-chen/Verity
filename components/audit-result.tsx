@@ -31,21 +31,15 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
   const hosts = scan.hosts || []
   const findings = vulns.findings || []
   const riskScore = ai.risk_score || 0
-  const riskColor =
-    riskScore >= 70 ? 'red' : riskScore >= 40 ? 'orange' : 'green'
+  const riskColor = riskScore >= 70 ? 'red' : riskScore >= 40 ? 'orange' : 'green'
 
   // ── Tabs ───────────────────────────────────────────────────────────────────
   function switchTab(jobId: string, name: string): void {
     const panel = document.getElementById(`results-${jobId}`)
     if (!panel) return
-    const names = [
-      'findings',
-      'cls',
-      'static',
-      'ai',
-      'exploits',
-      'chat',
-    ].filter((n) => document.getElementById(`tab-${n}-${jobId}`))
+    const names = ['findings', 'cls', 'static', 'ai', 'exploits', 'chat'].filter((n) =>
+      document.getElementById(`tab-${n}-${jobId}`)
+    )
     panel
       .querySelectorAll('.tab')
       .forEach((t, i) => t.classList.toggle('active', names[i] === name))
@@ -63,10 +57,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
     const idx = id.split('-').pop()
     const jid = id.split('-').slice(1, -1).join('-')
     const btn = document.getElementById(`evbtn-${jid}-${idx}`)
-    if (btn)
-      btn.textContent = el.classList.contains('hidden')
-        ? '▼ Evidence'
-        : '▲ Hide'
+    if (btn) btn.textContent = el.classList.contains('hidden') ? '▼ Evidence' : '▲ Hide'
   }
 
   async function genExploit(finding: Finding, idx: number): Promise<void> {
@@ -112,8 +103,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         return
       }
       const d: { exploit?: string; error?: string } = await resp.json()
-      pre.textContent =
-        d.exploit || d.error || 'No output received from AI engine.'
+      pre.textContent = d.exploit || d.error || 'No output received from AI engine.'
       title.textContent = '🔥 AI Exploit Generator — Complete'
     } catch (e) {
       pre.textContent = [
@@ -137,9 +127,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
 
   // ── AI Chat ────────────────────────────────────────────────────────────────
   async function sendChat(jobId: string): Promise<void> {
-    const inp = document.getElementById(
-      `chat-input-${jobId}`
-    ) as HTMLInputElement
+    const inp = document.getElementById(`chat-input-${jobId}`) as HTMLInputElement
     const msgs = document.getElementById(`chat-msgs-${jobId}`)!
     const q = inp.value.trim()
     if (!q) return
@@ -199,9 +187,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
           <ScoreCard score={hosts.length} label="HOSTS" color="accent" />
         </div>
         <div className="mb-3.5 flex flex-wrap items-center gap-1.75">
-          <span className="text-muted font-mono text-[0.73em]">
-            Confidence:
-          </span>
+          <span className="text-muted font-mono text-[0.73em]">Confidence:</span>
           <span className={confidenceClassName.CONFIRMED}>
             ✓ CONFIRMED {vulns.confirmed || 0}
           </span>
@@ -217,10 +203,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         </div>
 
         <div className="tabs">
-          <div
-            className="tab active"
-            onClick={() => switchTab(jobId, 'findings')}
-          >
+          <div className="tab active" onClick={() => switchTab(jobId, 'findings')}>
             Vulnerabilities
           </div>
           <div className="tab" onClick={() => switchTab(jobId, 'cls')}>
@@ -277,8 +260,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                         <td>
                           <span
                             className={
-                              severityClassName[f.severity] ||
-                              severityClassName.LOW
+                              severityClassName[f.severity] || severityClassName.LOW
                             }
                           >
                             {f.severity}
@@ -287,8 +269,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                           <span
                             className={clsx(
                               'mt-0.75 inline-block',
-                              confidenceClassName[conf] ||
-                                confidenceClassName.LOW
+                              confidenceClassName[conf] || confidenceClassName.LOW
                             )}
                           >
                             {conf}
@@ -312,15 +293,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                             CVSS {f.cvss || 'N/A'}
                           </span>
                         </td>
-                        <td className="font-mono text-[0.81em]">
-                          {esc(f.ip || '')}
-                        </td>
-                        <td className="text-[0.84em]">
-                          {esc(f.description || '')}
-                        </td>
-                        <td className="${CLS.patchTxt}">
-                          {esc(f.patch || '')}
-                        </td>
+                        <td className="font-mono text-[0.81em]">{esc(f.ip || '')}</td>
+                        <td className="text-[0.84em]">{esc(f.description || '')}</td>
+                        <td className="${CLS.patchTxt}">{esc(f.patch || '')}</td>
                         <td>
                           <button
                             id={`evbtn-${jobId}-${i}`}
@@ -389,8 +364,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                             )}
                             {f.false_positive_note && (
                               <div className="text-orange bg-orange/5 border-orange/20 mt-1.75 rounded border px-2.25 py-1.25 font-mono text-[0.75em]">
-                                ⚠ False positive guidance:{' '}
-                                {esc(f.false_positive_note)}
+                                ⚠ False positive guidance: {esc(f.false_positive_note)}
                               </div>
                             )}
                           </div>
@@ -406,9 +380,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         {/** ── CLS Panel ────────────────────────────────────────────────────────────── */}
         <div className="tab-panel" id={`tab-cls-${jobId}`}>
           {!cls?.provisions && (
-            <div className="text-muted p-5 font-mono">
-              CLS data not available.
-            </div>
+            <div className="text-muted p-5 font-mono">CLS data not available.</div>
           )}
           {cls?.provisions && (
             <>
@@ -417,11 +389,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                   <div
                     className={clsx(
                       'text-[1.9em] font-bold',
-                      pct >= 80
-                        ? 'text-green'
-                        : pct >= 50
-                          ? 'text-orange'
-                          : 'text-red'
+                      pct >= 80 ? 'text-green' : pct >= 50 ? 'text-orange' : 'text-red'
                     )}
                   >
                     {pct}%
@@ -510,8 +478,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                       </span>
                       <span
                         className={
-                          resultClassName[_provision.result] ||
-                          resultClassName.MANUAL
+                          resultClassName[_provision.result] || resultClassName.MANUAL
                         }
                       >
                         {_provision.result}
@@ -579,12 +546,8 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
 
         <div className="tab-panel" id={`tab-ai-${jobId}`}>
           <div className="mb-3.5">
-            <div className="text-accent mb-1.75 font-mono text-[0.84em]">
-              SUMMARY
-            </div>
-            <div className="text-[0.9em] leading-[1.6]">
-              {esc(ai.summary || 'N/A')}
-            </div>
+            <div className="text-accent mb-1.75 font-mono text-[0.84em]">SUMMARY</div>
+            <div className="text-[0.9em] leading-[1.6]">{esc(ai.summary || 'N/A')}</div>
           </div>
           <div className="mb-3.5">
             <div className="text-red mb-1.75 font-mono text-[0.84em]">
@@ -638,8 +601,8 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
               </div>
             ) : (
               <div className="text-muted font-mono text-[0.84em]">
-                Install Ollama and run <code>ollama pull llama3</code> to enable
-                AI analysis on your RTX 4060.
+                Install Ollama and run <code>ollama pull llama3</code> to enable AI
+                analysis on your RTX 4060.
               </div>
             )}
           </div>
@@ -665,9 +628,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                   </td>
                   <td>
                     <span
-                      className={
-                        severityClassName[t.severity] || severityClassName.LOW
-                      }
+                      className={severityClassName[t.severity] || severityClassName.LOW}
                     >
                       {t.severity}
                     </span>
