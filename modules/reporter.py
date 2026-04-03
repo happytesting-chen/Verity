@@ -12,10 +12,10 @@ logger = logging.getLogger(__name__)
 
 SEVERITY_COLORS = {
     "CRITICAL": "#ff2d55",
-    "HIGH":     "#ff9500",
-    "MEDIUM":   "#ffcc00",
-    "LOW":      "#34c759",
-    "INFO":     "#636e72",
+    "HIGH": "#ff9500",
+    "MEDIUM": "#ffcc00",
+    "LOW": "#34c759",
+    "INFO": "#636e72",
 }
 
 
@@ -36,18 +36,18 @@ class ReportGenerator:
         logger.info("Report saved: %s", path)
 
     def _build_html(self, job_id: str, job: dict) -> str:
-        target   = job.get("target", "Unknown")
+        target = job.get("target", "Unknown")
         results = job.get("results", {})
         timestamp = job.get("completed_at")
-        
-        vulns    = results.get("vulnerabilities", {})
-        ai       = results.get("ai_analysis", {})
-        scan     = results.get("scan", {})
+
+        vulns = results.get("vulnerabilities", {})
+        ai = results.get("ai_analysis", {})
+        scan = results.get("scan", {})
         exploits = results.get("exploits", {})
-        
+
         findings = vulns.get("findings", [])
-        hosts    = scan.get("hosts", [])
-        risk     = ai.get("risk_score", 0)
+        hosts = scan.get("hosts", [])
+        risk = ai.get("risk_score", 0)
         risk_color = "#ff2d55" if risk >= 70 else "#ff9500" if risk >= 40 else "#34c759"
 
         # Findings rows
@@ -81,7 +81,7 @@ class ReportGenerator:
         exploit_rows = ""
         for ex in exploits.get("tests", []):
             icon = "✅" if ex["confirmed"] else "❌"
-            color = SEVERITY_COLORS.get(ex.get("severity","INFO"),"#636e72")
+            color = SEVERITY_COLORS.get(ex.get("severity", "INFO"), "#636e72")
             exploit_rows += f"""
             <tr>
                 <td>{icon} {ex['test']}</td>
@@ -91,12 +91,18 @@ class ReportGenerator:
             </tr>"""
 
         # AI section
-        ai_raw = ai.get("raw_response","")
-        ai_html = f"<pre class='ai-raw'>{ai_raw}</pre>" if ai_raw else "<p>AI analysis used built-in engine.</p>"
-        summary = ai.get("summary","N/A")
-        attack_paths_html = "".join(f"<li>{p}</li>" for p in ai.get("attack_paths",[]))
-        recs_html = "".join(f"<li>{r}</li>" for r in ai.get("recommendations",[]))
-        compliance_html = "".join(f"<li>{c}</li>" for c in ai.get("compliance_notes",[]))
+        ai_raw = ai.get("raw_response", "")
+        ai_html = (
+            f"<pre class='ai-raw'>{ai_raw}</pre>"
+            if ai_raw
+            else "<p>AI analysis used built-in engine.</p>"
+        )
+        summary = ai.get("summary", "N/A")
+        attack_paths_html = "".join(f"<li>{p}</li>" for p in ai.get("attack_paths", []))
+        recs_html = "".join(f"<li>{r}</li>" for r in ai.get("recommendations", []))
+        compliance_html = "".join(
+            f"<li>{c}</li>" for c in ai.get("compliance_notes", [])
+        )
 
         return f"""<!DOCTYPE html>
 <html lang="en">

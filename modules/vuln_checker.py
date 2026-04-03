@@ -46,7 +46,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [23, 2323],
         "finding_id": "MISC-001",
         "cls_provision": "5.1-3",
-        "severity": "CRITICAL", "cvss": 9.0,
+        "severity": "CRITICAL",
+        "cvss": 9.0,
         "confidence": "CONFIRMED",
         "description": "Telnet service exposed — authentication credentials transmitted in cleartext",
         "patch": "Disable Telnet; replace with SSH (port 22) per CLS §5.1-3",
@@ -65,7 +66,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "require_absent": [8883],
         "finding_id": "MISC-002",
         "cls_provision": "5.5-1",
-        "severity": "HIGH", "cvss": 7.5,
+        "severity": "HIGH",
+        "cvss": 7.5,
         "confidence": "CONFIRMED",
         "description": "MQTT plaintext port 1883 open without TLS port 8883 — IoT messages transmitted without encryption",
         "patch": "Configure MQTT TLS on port 8883; disable plaintext port 1883 per CLS §5.5-1",
@@ -83,7 +85,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [1900],
         "finding_id": "MISC-003",
         "cls_provision": "5.5-1",
-        "severity": "HIGH", "cvss": 7.5,
+        "severity": "HIGH",
+        "cvss": 7.5,
         "confidence": "CONFIRMED",
         "description": "UPnP SSDP port 1900 exposed — CSA CLS §5.5-1 flags UPnP as a vulnerable IoT protocol; enables port-forwarding attacks and device info disclosure",
         "patch": "Disable UPnP in device settings; restrict to LAN interface only per CLS §5.5-1",
@@ -101,7 +104,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [7547],
         "finding_id": "MISC-004",
         "cls_provision": "5.5-7",
-        "severity": "HIGH", "cvss": 8.0,
+        "severity": "HIGH",
+        "cvss": 8.0,
         "confidence": "CONFIRMED",
         "description": "TR-069/CWMP port 7547 open — CSA §5.5-7 requires remote management disabled by default on Wi-Fi routers; if enabled, must use TLS 1.2+",
         "patch": "Block port 7547 on WAN; disable TR-069 by default per CLS §5.5-7; if ISP-required, obtain IMDA waiver and enforce TLS 1.2+",
@@ -120,7 +124,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [5555, 4444],
         "finding_id": "MISC-005",
         "cls_provision": "5.6-4",
-        "severity": "CRITICAL", "cvss": 9.8,
+        "severity": "CRITICAL",
+        "cvss": 9.8,
         "confidence": "CONFIRMED",
         "description": "Android Debug Bridge (ADB) port exposed over network — provides full root shell access to any attacker; violates CLS §5.6-4 (debug interfaces must be disabled)",
         "patch": "Disable ADB over network in device settings; restrict to USB only; firewall port 5555 per CLS §5.6-4",
@@ -140,7 +145,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "require_absent": [443],
         "finding_id": "MISC-006",
         "cls_provision": "5.1-3",
-        "severity": "HIGH", "cvss": 7.0,
+        "severity": "HIGH",
+        "cvss": 7.0,
         "confidence": "CONFIRMED",
         "description": "HTTP admin interface accessible without HTTPS — CLS §5.1-3 requires credentials transmitted over TLS 1.2+; HTTP transmits in cleartext",
         "patch": "Enable HTTPS; redirect HTTP to HTTPS; use minimum TLS 1.2 with NIST SP 800-52 cipher suites per CLS §5.1-3",
@@ -159,7 +165,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [21],
         "finding_id": "MISC-007",
         "cls_provision": "5.1-3",
-        "severity": "HIGH", "cvss": 7.0,
+        "severity": "HIGH",
+        "cvss": 7.0,
         "confidence": "CONFIRMED",
         "description": "FTP service exposed — credentials and data transmitted in cleartext; violates CLS §5.1-3 requirement for secure transmission channels",
         "patch": "Disable FTP; replace with SFTP (port 22) or FTPS (port 990) per CLS §5.1-3",
@@ -178,7 +185,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [2222],
         "finding_id": "MISC-008",
         "cls_provision": "5.6-4",
-        "severity": "HIGH", "cvss": 8.0,
+        "severity": "HIGH",
+        "cvss": 8.0,
         "confidence": "POSSIBLE",
         "description": "Port 2222 open — commonly associated with JTAG-over-TCP or alternate SSH debug interfaces; violates CLS §5.6-4 if a debug interface",
         "patch": "Disable debug interfaces in software before production release per CLS §5.6-4; if SSH, use port 22 only and restrict access",
@@ -197,7 +205,8 @@ CLS_PORT_CHECKS: list[dict] = [
         "ports": [445, 139],
         "finding_id": "MISC-009",
         "cls_provision": "5.6-1",
-        "severity": "HIGH", "cvss": 7.5,
+        "severity": "HIGH",
+        "cvss": 7.5,
         "confidence": "CONFIRMED",
         "description": "SMB/NetBIOS port open — CLS §5.6-1 requires all unused network interfaces disabled; SMB is not required for IoT device operation",
         "patch": "Disable SMB/CIFS service; block ports 445 and 139 per CLS §5.6-1",
@@ -213,24 +222,24 @@ CLS_PORT_CHECKS: list[dict] = [
 ]
 
 DEFAULT_CREDENTIALS: list[dict] = [
-    {"vendor": "generic",   "username": "admin",  "password": "admin"},
-    {"vendor": "generic",   "username": "admin",  "password": "password"},
-    {"vendor": "generic",   "username": "admin",  "password": "1234"},
-    {"vendor": "generic",   "username": "admin",  "password": ""},
-    {"vendor": "generic",   "username": "root",   "password": "root"},
-    {"vendor": "generic",   "username": "root",   "password": ""},
-    {"vendor": "generic",   "username": "user",   "password": "user"},
-    {"vendor": "tp-link",   "username": "admin",  "password": "admin"},
-    {"vendor": "netgear",   "username": "admin",  "password": "password"},
-    {"vendor": "dlink",     "username": "admin",  "password": ""},
-    {"vendor": "asus",      "username": "admin",  "password": "admin"},
-    {"vendor": "linksys",   "username": "",       "password": "admin"},
-    {"vendor": "belkin",    "username": "",       "password": ""},
-    {"vendor": "huawei",    "username": "admin",  "password": "admin"},
-    {"vendor": "zyxel",     "username": "admin",  "password": "1234"},
-    {"vendor": "hikvision", "username": "admin",  "password": "12345"},
-    {"vendor": "dahua",     "username": "admin",  "password": "admin"},
-    {"vendor": "mikrotik",  "username": "admin",  "password": ""},
+    {"vendor": "generic", "username": "admin", "password": "admin"},
+    {"vendor": "generic", "username": "admin", "password": "password"},
+    {"vendor": "generic", "username": "admin", "password": "1234"},
+    {"vendor": "generic", "username": "admin", "password": ""},
+    {"vendor": "generic", "username": "root", "password": "root"},
+    {"vendor": "generic", "username": "root", "password": ""},
+    {"vendor": "generic", "username": "user", "password": "user"},
+    {"vendor": "tp-link", "username": "admin", "password": "admin"},
+    {"vendor": "netgear", "username": "admin", "password": "password"},
+    {"vendor": "dlink", "username": "admin", "password": ""},
+    {"vendor": "asus", "username": "admin", "password": "admin"},
+    {"vendor": "linksys", "username": "", "password": "admin"},
+    {"vendor": "belkin", "username": "", "password": ""},
+    {"vendor": "huawei", "username": "admin", "password": "admin"},
+    {"vendor": "zyxel", "username": "admin", "password": "1234"},
+    {"vendor": "hikvision", "username": "admin", "password": "12345"},
+    {"vendor": "dahua", "username": "admin", "password": "admin"},
+    {"vendor": "mikrotik", "username": "admin", "password": ""},
 ]
 
 
@@ -244,18 +253,27 @@ class VulnerabilityChecker:
         findings: list[dict] = []
 
         for host in scan_data.get("hosts", []):
-            ip      = host["ip"]
-            ports   = [p["port"] for p in host.get("ports", [])]
+            ip = host["ip"]
+            ports = [p["port"] for p in host.get("ports", [])]
             banners = {
-                p["port"]: " ".join(filter(None, [
-                    p.get("banner",""), p.get("product",""),
-                    p.get("version",""), p.get("extrainfo","")
-                ])).strip()
+                p["port"]: " ".join(
+                    filter(
+                        None,
+                        [
+                            p.get("banner", ""),
+                            p.get("product", ""),
+                            p.get("version", ""),
+                            p.get("extrainfo", ""),
+                        ],
+                    )
+                ).strip()
                 for p in host.get("ports", [])
             }
-            vendor  = " ".join(filter(None, [
-                host.get("vendor",""), host.get("os",{}).get("name","")
-            ])).strip()
+            vendor = " ".join(
+                filter(
+                    None, [host.get("vendor", ""), host.get("os", {}).get("name", "")]
+                )
+            ).strip()
 
             # Gather live HTTP evidence for banner/header enrichment
             http_ev = self._gather_http_evidence(ip, ports)
@@ -267,19 +285,24 @@ class VulnerabilityChecker:
             findings += self._check_info_disclosure(ip, ports, banners, http_ev)
 
         findings = self._deduplicate(findings)
-        conf_order = {"CONFIRMED":0, "PROBABLE":1, "POSSIBLE":2, "LOW":3}
-        findings.sort(key=lambda x: (conf_order.get(x.get("confidence","LOW"),3), -x.get("cvss",0)))
+        conf_order = {"CONFIRMED": 0, "PROBABLE": 1, "POSSIBLE": 2, "LOW": 3}
+        findings.sort(
+            key=lambda x: (
+                conf_order.get(x.get("confidence", "LOW"), 3),
+                -x.get("cvss", 0),
+            )
+        )
 
         return {
-            "findings":   findings,
-            "total":      len(findings),
-            "critical":   sum(1 for f in findings if f["severity"] == "CRITICAL"),
-            "high":       sum(1 for f in findings if f["severity"] == "HIGH"),
-            "medium":     sum(1 for f in findings if f["severity"] == "MEDIUM"),
-            "low":        sum(1 for f in findings if f["severity"] == "LOW"),
-            "confirmed":  sum(1 for f in findings if f.get("confidence") == "CONFIRMED"),
-            "probable":   sum(1 for f in findings if f.get("confidence") == "PROBABLE"),
-            "possible":   sum(1 for f in findings if f.get("confidence") == "POSSIBLE"),
+            "findings": findings,
+            "total": len(findings),
+            "critical": sum(1 for f in findings if f["severity"] == "CRITICAL"),
+            "high": sum(1 for f in findings if f["severity"] == "HIGH"),
+            "medium": sum(1 for f in findings if f["severity"] == "MEDIUM"),
+            "low": sum(1 for f in findings if f["severity"] == "LOW"),
+            "confirmed": sum(1 for f in findings if f.get("confidence") == "CONFIRMED"),
+            "probable": sum(1 for f in findings if f.get("confidence") == "PROBABLE"),
+            "possible": sum(1 for f in findings if f.get("confidence") == "POSSIBLE"),
             "checked_at": datetime.now().isoformat(),
         }
 
@@ -296,9 +319,11 @@ class VulnerabilityChecker:
                 continue
 
             # Collect raw evidence
-            raw_ev = [f"Open port(s): {open_match} — matched CLS provision {chk['cls_provision']}"]
+            raw_ev = [
+                f"Open port(s): {open_match} — matched CLS provision {chk['cls_provision']}"
+            ]
             for port in open_match:
-                b = banners.get(port,"").strip()
+                b = banners.get(port, "").strip()
                 if b:
                     raw_ev.append(f"Port {port} banner: {b[:200]}")
                 ev = http_ev.get(port)
@@ -311,27 +336,29 @@ class VulnerabilityChecker:
                         raw_ev.append(f"Port {port} HTTP status: {ev['status']}")
 
             # Fill in target IP in verification steps
-            vsteps = [s.replace("<ip>", ip) for s in chk.get("verification_steps",[])]
+            vsteps = [s.replace("<ip>", ip) for s in chk.get("verification_steps", [])]
 
-            findings.append({
-                "ip":                ip,
-                "type":              "CLS_MISCONFIGURATION",
-                "cve_id":            chk["finding_id"],
-                "cls_provision":     chk["cls_provision"],
-                "severity":          chk["severity"],
-                "cvss":              chk["cvss"],
-                "confidence":        chk["confidence"],
-                "description":       chk["description"],
-                "affected_products": chk.get("affected_products",""),
-                "nvd_url":           chk.get("nvd_url",""),
-                "patch":             chk["patch"],
-                "match_rationale":   f"CLS §{chk['cls_provision']}: Port(s) {open_match} open on {ip}",
-                "raw_evidence":      raw_ev,
-                "verification_steps":vsteps,
-                "false_positive_note":chk.get("false_positive_note",""),
-                "matched_ports":     open_match,
-                "matched_keywords":  [],
-            })
+            findings.append(
+                {
+                    "ip": ip,
+                    "type": "CLS_MISCONFIGURATION",
+                    "cve_id": chk["finding_id"],
+                    "cls_provision": chk["cls_provision"],
+                    "severity": chk["severity"],
+                    "cvss": chk["cvss"],
+                    "confidence": chk["confidence"],
+                    "description": chk["description"],
+                    "affected_products": chk.get("affected_products", ""),
+                    "nvd_url": chk.get("nvd_url", ""),
+                    "patch": chk["patch"],
+                    "match_rationale": f"CLS §{chk['cls_provision']}: Port(s) {open_match} open on {ip}",
+                    "raw_evidence": raw_ev,
+                    "verification_steps": vsteps,
+                    "false_positive_note": chk.get("false_positive_note", ""),
+                    "matched_ports": open_match,
+                    "matched_keywords": [],
+                }
+            )
         return findings
 
     # ── Default credential test (CLS §5.1-1) ─────────────────────────────────
@@ -341,45 +368,50 @@ class VulnerabilityChecker:
         if not http_ports:
             return findings
 
-        port         = http_ports[0]
+        port = http_ports[0]
         vendor_lower = vendor.lower()
-        creds        = [c for c in DEFAULT_CREDENTIALS
-                        if c["vendor"] == "generic" or c["vendor"] in vendor_lower][:10]
+        creds = [
+            c
+            for c in DEFAULT_CREDENTIALS
+            if c["vendor"] == "generic" or c["vendor"] in vendor_lower
+        ][:10]
 
         for cred in creds:
             r = self._try_http_auth(ip, port, cred["username"], cred["password"])
             if r["success"]:
                 u = cred["username"]
                 p = cred["password"] or "(blank)"
-                findings.append({
-                    "ip":                ip,
-                    "type":              "CLS_DEFAULT_CREDENTIALS",
-                    "cve_id":            "DEFAULT-CRED",
-                    "cls_provision":     "5.1-1",
-                    "severity":          "CRITICAL",
-                    "cvss":              9.5,
-                    "confidence":        "CONFIRMED",
-                    "description":       f"Default credentials accepted on port {port}: {u}:{p} — violates CLS §5.1-1 (no universal default passwords)",
-                    "affected_products": "Device under test",
-                    "nvd_url":           "",
-                    "patch":             "Change default credentials immediately; enforce unique per-device passwords or force change on first boot per CLS §5.1-1",
-                    "match_rationale":   f"HTTP Basic Auth to http://{ip}:{port}/ with {u}:{p} returned HTTP {r['status']} — credentials accepted",
-                    "raw_evidence": [
-                        f"Request: HTTP GET http://{ip}:{port}/ Authorization: Basic (base64 of {u}:{p})",
-                        f"Response: HTTP {r['status']}",
-                        f"Server header: {r['server']}",
-                        f"Response snippet: {r['body'][:150]}",
-                    ],
-                    "verification_steps": [
-                        f"1. Open browser: http://{ip}:{port}/",
-                        f"2. Username: {u}  Password: {cred['password'] or '(leave blank)'}",
-                        "3. Confirm admin panel access — if login succeeds, finding is confirmed",
-                        f"4. curl -u {u}:{cred['password']} http://{ip}:{port}/",
-                    ],
-                    "false_positive_note": "CONFIRMED — HTTP 200 returned with supplied default credentials. This is always a valid finding.",
-                    "matched_ports": [port],
-                    "matched_keywords": [],
-                })
+                findings.append(
+                    {
+                        "ip": ip,
+                        "type": "CLS_DEFAULT_CREDENTIALS",
+                        "cve_id": "DEFAULT-CRED",
+                        "cls_provision": "5.1-1",
+                        "severity": "CRITICAL",
+                        "cvss": 9.5,
+                        "confidence": "CONFIRMED",
+                        "description": f"Default credentials accepted on port {port}: {u}:{p} — violates CLS §5.1-1 (no universal default passwords)",
+                        "affected_products": "Device under test",
+                        "nvd_url": "",
+                        "patch": "Change default credentials immediately; enforce unique per-device passwords or force change on first boot per CLS §5.1-1",
+                        "match_rationale": f"HTTP Basic Auth to http://{ip}:{port}/ with {u}:{p} returned HTTP {r['status']} — credentials accepted",
+                        "raw_evidence": [
+                            f"Request: HTTP GET http://{ip}:{port}/ Authorization: Basic (base64 of {u}:{p})",
+                            f"Response: HTTP {r['status']}",
+                            f"Server header: {r['server']}",
+                            f"Response snippet: {r['body'][:150]}",
+                        ],
+                        "verification_steps": [
+                            f"1. Open browser: http://{ip}:{port}/",
+                            f"2. Username: {u}  Password: {cred['password'] or '(leave blank)'}",
+                            "3. Confirm admin panel access — if login succeeds, finding is confirmed",
+                            f"4. curl -u {u}:{cred['password']} http://{ip}:{port}/",
+                        ],
+                        "false_positive_note": "CONFIRMED — HTTP 200 returned with supplied default credentials. This is always a valid finding.",
+                        "matched_ports": [port],
+                        "matched_keywords": [],
+                    }
+                )
                 break
         return findings
 
@@ -388,110 +420,125 @@ class VulnerabilityChecker:
         findings = []
         tls_ports = [p for p in ports if p in (443, 8443, 8883)]
         DEPRECATED_VERSIONS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.1"}
-        WEAK_CIPHERS = {"RC4","DES","3DES","NULL","EXPORT","MD5","ADH","AECDH"}
+        WEAK_CIPHERS = {"RC4", "DES", "3DES", "NULL", "EXPORT", "MD5", "ADH", "AECDH"}
 
         for port in tls_ports:
             r = self._check_tls(ip, port)
             if not r.get("version"):
                 continue
             version = r["version"]
-            cipher  = r.get("cipher","")
+            cipher = r.get("cipher", "")
 
             if version in DEPRECATED_VERSIONS:
-                findings.append({
-                    "ip": ip, "type": "CLS_TLS_WEAK",
-                    "cve_id": f"TLS-DEPRECATED-{port}",
-                    "cls_provision": "5.1-3",
-                    "severity": "HIGH", "cvss": 7.5,
-                    "confidence": "CONFIRMED",
-                    "description": f"Deprecated TLS version {version} on port {port} — CLS §5.1-3 requires TLS 1.2 or higher with NIST SP 800-52 cipher suites",
-                    "affected_products": f"Service on port {port}",
-                    "nvd_url": "",
-                    "patch": f"Disable {version}; configure TLS 1.2+ with NIST SP 800-52 acceptable cipher suites per CLS §5.1-3",
-                    "match_rationale": f"TLS handshake on port {port} negotiated deprecated version: {version}",
-                    "raw_evidence": [
-                        f"Port {port}: negotiated TLS version = {version}",
-                        f"Port {port}: cipher suite = {cipher}",
-                        "NIST SP 800-52 requires TLS 1.2 or TLS 1.3",
-                    ],
-                    "verification_steps": [
-                        f"1. openssl s_client -connect {ip}:{port} -tls1 — check if connection succeeds (it should fail if patched)",
-                        f"2. nmap -p {port} --script ssl-enum-ciphers {ip}",
-                        f"3. testssl.sh {ip}:{port} — full TLS assessment",
-                    ],
-                    "false_positive_note": "TLS version directly observed from handshake — this is a confirmed finding.",
-                    "matched_ports": [port], "matched_keywords": [],
-                })
+                findings.append(
+                    {
+                        "ip": ip,
+                        "type": "CLS_TLS_WEAK",
+                        "cve_id": f"TLS-DEPRECATED-{port}",
+                        "cls_provision": "5.1-3",
+                        "severity": "HIGH",
+                        "cvss": 7.5,
+                        "confidence": "CONFIRMED",
+                        "description": f"Deprecated TLS version {version} on port {port} — CLS §5.1-3 requires TLS 1.2 or higher with NIST SP 800-52 cipher suites",
+                        "affected_products": f"Service on port {port}",
+                        "nvd_url": "",
+                        "patch": f"Disable {version}; configure TLS 1.2+ with NIST SP 800-52 acceptable cipher suites per CLS §5.1-3",
+                        "match_rationale": f"TLS handshake on port {port} negotiated deprecated version: {version}",
+                        "raw_evidence": [
+                            f"Port {port}: negotiated TLS version = {version}",
+                            f"Port {port}: cipher suite = {cipher}",
+                            "NIST SP 800-52 requires TLS 1.2 or TLS 1.3",
+                        ],
+                        "verification_steps": [
+                            f"1. openssl s_client -connect {ip}:{port} -tls1 — check if connection succeeds (it should fail if patched)",
+                            f"2. nmap -p {port} --script ssl-enum-ciphers {ip}",
+                            f"3. testssl.sh {ip}:{port} — full TLS assessment",
+                        ],
+                        "false_positive_note": "TLS version directly observed from handshake — this is a confirmed finding.",
+                        "matched_ports": [port],
+                        "matched_keywords": [],
+                    }
+                )
             elif cipher and any(w in cipher.upper() for w in WEAK_CIPHERS):
-                findings.append({
-                    "ip": ip, "type": "CLS_TLS_WEAK_CIPHER",
-                    "cve_id": f"TLS-WEAK-CIPHER-{port}",
-                    "cls_provision": "5.1-3",
-                    "severity": "HIGH", "cvss": 7.0,
-                    "confidence": "CONFIRMED",
-                    "description": f"Weak cipher suite {cipher} on port {port} — CLS §5.1-3 and NIST SP 800-52 prohibit this cipher",
-                    "affected_products": f"TLS service on port {port}",
-                    "nvd_url": "",
-                    "patch": f"Remove weak cipher {cipher}; use only NIST SP 800-52 compliant suites (ECDHE-RSA-AES256-GCM-SHA384 etc.) per CLS §5.1-3",
-                    "match_rationale": f"TLS handshake on port {port} negotiated weak cipher: {cipher}",
-                    "raw_evidence": [
-                        f"Port {port}: TLS version = {version}",
-                        f"Port {port}: cipher suite = {cipher} (weak — contains prohibited algorithm)",
-                    ],
-                    "verification_steps": [
-                        f"1. nmap -p {port} --script ssl-enum-ciphers {ip}",
-                        f"2. testssl.sh {ip}:{port}",
-                        f"3. openssl s_client -cipher '{cipher}' -connect {ip}:{port}",
-                    ],
-                    "false_positive_note": "Cipher directly observed — confirmed. Verify with testssl.sh for full cipher inventory.",
-                    "matched_ports": [port], "matched_keywords": [],
-                })
+                findings.append(
+                    {
+                        "ip": ip,
+                        "type": "CLS_TLS_WEAK_CIPHER",
+                        "cve_id": f"TLS-WEAK-CIPHER-{port}",
+                        "cls_provision": "5.1-3",
+                        "severity": "HIGH",
+                        "cvss": 7.0,
+                        "confidence": "CONFIRMED",
+                        "description": f"Weak cipher suite {cipher} on port {port} — CLS §5.1-3 and NIST SP 800-52 prohibit this cipher",
+                        "affected_products": f"TLS service on port {port}",
+                        "nvd_url": "",
+                        "patch": f"Remove weak cipher {cipher}; use only NIST SP 800-52 compliant suites (ECDHE-RSA-AES256-GCM-SHA384 etc.) per CLS §5.1-3",
+                        "match_rationale": f"TLS handshake on port {port} negotiated weak cipher: {cipher}",
+                        "raw_evidence": [
+                            f"Port {port}: TLS version = {version}",
+                            f"Port {port}: cipher suite = {cipher} (weak — contains prohibited algorithm)",
+                        ],
+                        "verification_steps": [
+                            f"1. nmap -p {port} --script ssl-enum-ciphers {ip}",
+                            f"2. testssl.sh {ip}:{port}",
+                            f"3. openssl s_client -cipher '{cipher}' -connect {ip}:{port}",
+                        ],
+                        "false_positive_note": "Cipher directly observed — confirmed. Verify with testssl.sh for full cipher inventory.",
+                        "matched_ports": [port],
+                        "matched_keywords": [],
+                    }
+                )
         return findings
 
     # ── Unauthenticated info disclosure (CLS §5.6-2) ─────────────────────────
     def _check_info_disclosure(self, ip, ports, banners, http_ev) -> list:
         findings = []
         SENSITIVE_PATTERNS = [
-            (r"firmware[\s:v]+[\d.]+",    "firmware version"),
-            (r"(admin|root)\s*:",         "credential hint"),
-            (r"\b10\.\d+\.\d+\.\d+\b",   "internal RFC1918 IP"),
-            (r"\b172\.1[6-9]\.\d+\.\d+\b","internal RFC1918 IP"),
-            (r"\b192\.168\.\d+\.\d+\b",  "internal RFC1918 IP"),
-            (r"serial[\s:_]+\w{4,}",      "serial number"),
+            (r"firmware[\s:v]+[\d.]+", "firmware version"),
+            (r"(admin|root)\s*:", "credential hint"),
+            (r"\b10\.\d+\.\d+\.\d+\b", "internal RFC1918 IP"),
+            (r"\b172\.1[6-9]\.\d+\.\d+\b", "internal RFC1918 IP"),
+            (r"\b192\.168\.\d+\.\d+\b", "internal RFC1918 IP"),
+            (r"serial[\s:_]+\w{4,}", "serial number"),
             (r"([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}", "MAC address"),
-            (r"model[\s:]+[\w-]{3,}",     "model number"),
+            (r"model[\s:]+[\w-]{3,}", "model number"),
         ]
 
         # Check HTTP responses for info leakage
         for port, ev in http_ev.items():
-            body = ev.get("body_snippet","")
+            body = ev.get("body_snippet", "")
             for pattern, label in SENSITIVE_PATTERNS:
                 if re.search(pattern, body, re.IGNORECASE):
                     m = re.search(pattern, body, re.IGNORECASE)
-                    findings.append({
-                        "ip": ip, "type": "CLS_INFO_DISCLOSURE",
-                        "cve_id": "MISC-INFO-HTTP",
-                        "cls_provision": "5.6-2",
-                        "severity": "MEDIUM", "cvss": 5.0,
-                        "confidence": "CONFIRMED",
-                        "description": f"Unauthenticated HTTP response on port {port} discloses {label} — violates CLS §5.6-2",
-                        "affected_products": f"HTTP service on port {port}",
-                        "nvd_url": "",
-                        "patch": "Remove sensitive data from unauthenticated HTTP responses; require authentication before disclosing version/model/serial information per CLS §5.6-2",
-                        "match_rationale": f"Regex pattern for '{label}' matched in unauthenticated HTTP response on port {port}",
-                        "raw_evidence": [
-                            f"Port {port}: unauthenticated HTTP status {ev.get('status','')}",
-                            f"Matched value: {m.group()[:80] if m else 'N/A'}",
-                            f"Server header: {ev.get('server','')}",
-                        ],
-                        "verification_steps": [
-                            f"1. curl -s http://{ip}:{port}/ | grep -iE 'firmware|version|serial|model|admin|root'",
-                            f"2. curl -I http://{ip}:{port}/ — check response headers for version info",
-                            "3. Confirm page is accessible without any authentication",
-                        ],
-                        "false_positive_note": "Verify the page is genuinely unauthenticated (no cookies/session required). Check if a login redirect occurs.",
-                        "matched_ports": [port], "matched_keywords": [],
-                    })
+                    findings.append(
+                        {
+                            "ip": ip,
+                            "type": "CLS_INFO_DISCLOSURE",
+                            "cve_id": "MISC-INFO-HTTP",
+                            "cls_provision": "5.6-2",
+                            "severity": "MEDIUM",
+                            "cvss": 5.0,
+                            "confidence": "CONFIRMED",
+                            "description": f"Unauthenticated HTTP response on port {port} discloses {label} — violates CLS §5.6-2",
+                            "affected_products": f"HTTP service on port {port}",
+                            "nvd_url": "",
+                            "patch": "Remove sensitive data from unauthenticated HTTP responses; require authentication before disclosing version/model/serial information per CLS §5.6-2",
+                            "match_rationale": f"Regex pattern for '{label}' matched in unauthenticated HTTP response on port {port}",
+                            "raw_evidence": [
+                                f"Port {port}: unauthenticated HTTP status {ev.get('status','')}",
+                                f"Matched value: {m.group()[:80] if m else 'N/A'}",
+                                f"Server header: {ev.get('server','')}",
+                            ],
+                            "verification_steps": [
+                                f"1. curl -s http://{ip}:{port}/ | grep -iE 'firmware|version|serial|model|admin|root'",
+                                f"2. curl -I http://{ip}:{port}/ — check response headers for version info",
+                                "3. Confirm page is accessible without any authentication",
+                            ],
+                            "false_positive_note": "Verify the page is genuinely unauthenticated (no cookies/session required). Check if a login redirect occurs.",
+                            "matched_ports": [port],
+                            "matched_keywords": [],
+                        }
+                    )
                     break  # One finding per port per type
 
         # Check service banners for version leakage
@@ -501,62 +548,72 @@ class VulnerabilityChecker:
             for pattern, label in SENSITIVE_PATTERNS:
                 if re.search(pattern, banner, re.IGNORECASE):
                     m = re.search(pattern, banner, re.IGNORECASE)
-                    findings.append({
-                        "ip": ip, "type": "CLS_BANNER_DISCLOSURE",
-                        "cve_id": "MISC-INFO-BANNER",
-                        "cls_provision": "5.6-2",
-                        "severity": "LOW", "cvss": 3.0,
-                        "confidence": "CONFIRMED",
-                        "description": f"Service banner on port {port} discloses {label} without authentication — violates CLS §5.6-2",
-                        "affected_products": f"Service on port {port}",
-                        "nvd_url": "",
-                        "patch": "Suppress or genericise service banners to remove version/model information per CLS §5.6-2",
-                        "match_rationale": f"Service banner on port {port} contains {label}",
-                        "raw_evidence": [f"Port {port} banner: {banner[:300]}",
-                                         f"Matched value: {m.group()[:80] if m else 'N/A'}"],
-                        "verification_steps": [
-                            f"1. nc {ip} {port} — read banner response",
-                            f"2. nmap -p {port} -sV {ip}",
-                        ],
-                        "false_positive_note": "Banner directly observed. Confirm it is the service banner and not payload data.",
-                        "matched_ports": [port], "matched_keywords": [],
-                    })
+                    findings.append(
+                        {
+                            "ip": ip,
+                            "type": "CLS_BANNER_DISCLOSURE",
+                            "cve_id": "MISC-INFO-BANNER",
+                            "cls_provision": "5.6-2",
+                            "severity": "LOW",
+                            "cvss": 3.0,
+                            "confidence": "CONFIRMED",
+                            "description": f"Service banner on port {port} discloses {label} without authentication — violates CLS §5.6-2",
+                            "affected_products": f"Service on port {port}",
+                            "nvd_url": "",
+                            "patch": "Suppress or genericise service banners to remove version/model information per CLS §5.6-2",
+                            "match_rationale": f"Service banner on port {port} contains {label}",
+                            "raw_evidence": [
+                                f"Port {port} banner: {banner[:300]}",
+                                f"Matched value: {m.group()[:80] if m else 'N/A'}",
+                            ],
+                            "verification_steps": [
+                                f"1. nc {ip} {port} — read banner response",
+                                f"2. nmap -p {port} -sV {ip}",
+                            ],
+                            "false_positive_note": "Banner directly observed. Confirm it is the service banner and not payload data.",
+                            "matched_ports": [port],
+                            "matched_keywords": [],
+                        }
+                    )
                     break
         return findings
 
     # ── HTTP evidence gathering ────────────────────────────────────────────────
     def _gather_http_evidence(self, ip: str, ports: list) -> dict:
         evidence = {}
-        for port in [p for p in ports if p in (80,443,8080,8443,8000,8888,7547)]:
-            scheme = "https" if port in (443,8443) else "http"
+        for port in [p for p in ports if p in (80, 443, 8080, 8443, 8000, 8888, 7547)]:
+            scheme = "https" if port in (443, 8443) else "http"
             try:
                 ctx = ssl.create_default_context()
                 ctx.check_hostname = False
-                ctx.verify_mode    = ssl.CERT_NONE
-                req  = urllib.request.Request(
+                ctx.verify_mode = ssl.CERT_NONE
+                req = urllib.request.Request(
                     f"{scheme}://{ip}:{port}/",
-                    headers={"User-Agent": "Mozilla/5.0 (compatible; CLSAuditor/1.0)"}
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; CLSAuditor/1.0)"},
                 )
                 resp = urllib.request.urlopen(
-                    req, timeout=4,
-                    context=ctx if scheme == "https" else None
+                    req, timeout=4, context=ctx if scheme == "https" else None
                 )
                 hdrs = dict(resp.headers)
                 body = resp.read(2048).decode(errors="ignore")
                 evidence[port] = {
-                    "status":       resp.status,
-                    "server":       hdrs.get("Server", hdrs.get("server","")),
-                    "powered":      hdrs.get("X-Powered-By",""),
-                    "title":        self._extract_title(body),
+                    "status": resp.status,
+                    "server": hdrs.get("Server", hdrs.get("server", "")),
+                    "powered": hdrs.get("X-Powered-By", ""),
+                    "title": self._extract_title(body),
                     "body_snippet": body[:500],
                 }
             except urllib.error.HTTPError as e:
                 srv = ""
-                try: srv = e.headers.get("Server","") if e.headers else ""
-                except: pass
+                try:
+                    srv = e.headers.get("Server", "") if e.headers else ""
+                except:
+                    pass
                 evidence[port] = {
-                    "status": e.code, "server": srv,
-                    "powered":"","title":"",
+                    "status": e.code,
+                    "server": srv,
+                    "powered": "",
+                    "title": "",
                     "body_snippet": e.read(256).decode(errors="ignore") if e.fp else "",
                 }
             except Exception:
@@ -566,46 +623,56 @@ class VulnerabilityChecker:
     @staticmethod
     def _extract_title(html: str) -> str:
         import re
-        m = re.search(r"<title[^>]*>(.*?)</title>", html, re.I|re.S)
+
+        m = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
         return m.group(1).strip()[:100] if m else ""
 
     def _check_tls(self, ip: str, port: int) -> dict:
         try:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             ctx.check_hostname = False
-            ctx.verify_mode    = ssl.CERT_NONE
+            ctx.verify_mode = ssl.CERT_NONE
             conn = ctx.wrap_socket(
-                socket.create_connection((ip, port), timeout=4),
-                server_hostname=ip
+                socket.create_connection((ip, port), timeout=4), server_hostname=ip
             )
             version = conn.version()
-            cipher  = conn.cipher()
+            cipher = conn.cipher()
             conn.close()
             return {"version": version, "cipher": cipher[0] if cipher else ""}
         except Exception as e:
             return {"version": None, "cipher": None, "error": str(e)}
 
     def _try_http_auth(self, ip, port, username, password) -> dict:
-        scheme = "https" if port in (443,8443) else "http"
+        scheme = "https" if port in (443, 8443) else "http"
         try:
             creds = base64.b64encode(f"{username}:{password}".encode()).decode()
-            ctx   = ssl.create_default_context()
+            ctx = ssl.create_default_context()
             ctx.check_hostname = False
-            ctx.verify_mode    = ssl.CERT_NONE
-            req   = urllib.request.Request(
+            ctx.verify_mode = ssl.CERT_NONE
+            req = urllib.request.Request(
                 f"{scheme}://{ip}:{port}/",
-                headers={"Authorization": f"Basic {creds}", "User-Agent": "Mozilla/5.0"}
+                headers={
+                    "Authorization": f"Basic {creds}",
+                    "User-Agent": "Mozilla/5.0",
+                },
             )
-            resp  = urllib.request.urlopen(
-                req, timeout=3,
-                context=ctx if scheme=="https" else None
+            resp = urllib.request.urlopen(
+                req, timeout=3, context=ctx if scheme == "https" else None
             )
-            body  = resp.read(256).decode(errors="ignore")
-            return {"success": resp.status==200, "status": resp.status,
-                    "server": resp.headers.get("Server",""), "body": body}
+            body = resp.read(256).decode(errors="ignore")
+            return {
+                "success": resp.status == 200,
+                "status": resp.status,
+                "server": resp.headers.get("Server", ""),
+                "body": body,
+            }
         except urllib.error.HTTPError as e:
-            return {"success": e.code==200, "status": e.code,
-                    "server": e.headers.get("Server","") if e.headers else "", "body": ""}
+            return {
+                "success": e.code == 200,
+                "status": e.code,
+                "server": e.headers.get("Server", "") if e.headers else "",
+                "body": "",
+            }
         except Exception:
             return {"success": False, "status": 0, "server": "", "body": ""}
 
@@ -613,7 +680,7 @@ class VulnerabilityChecker:
     def _deduplicate(findings):
         seen, out = set(), []
         for f in findings:
-            key = (f["ip"], f.get("cve_id",""), f["description"][:60])
+            key = (f["ip"], f.get("cve_id", ""), f["description"][:60])
             if key not in seen:
                 seen.add(key)
                 out.append(f)

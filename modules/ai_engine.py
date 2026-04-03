@@ -12,7 +12,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-OLLAMA_BASE  = "http://localhost:11434"
+OLLAMA_BASE = "http://localhost:11434"
 PREFERRED_MODELS = ["llama3", "mistral", "phi3", "gemma2", "llama2"]
 
 SYSTEM_PROMPT = """You are an expert IoT and router penetration tester and security researcher.
@@ -38,7 +38,7 @@ class AIEngine:
         if self._available is not None:
             return self._available
         try:
-            req  = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
+            req = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
             resp = urllib.request.urlopen(req, timeout=3)
             data = json.loads(resp.read())
             models = [m["name"].split(":")[0] for m in data.get("models", [])]
@@ -60,20 +60,23 @@ class AIEngine:
         return self._model or "N/A"
 
     # ── Core LLM call ─────────────────────────────────────────────────────────
-    def _call_ollama(self, prompt: str, system: str = SYSTEM_PROMPT,
-                     max_tokens: int = 2048) -> str:
-        payload = json.dumps({
-            "model":   self._model,
-            "prompt":  prompt,
-            "system":  system,
-            "stream":  False,
-            "options": {"num_predict": max_tokens, "temperature": 0.3}
-        }).encode()
+    def _call_ollama(
+        self, prompt: str, system: str = SYSTEM_PROMPT, max_tokens: int = 2048
+    ) -> str:
+        payload = json.dumps(
+            {
+                "model": self._model,
+                "prompt": prompt,
+                "system": system,
+                "stream": False,
+                "options": {"num_predict": max_tokens, "temperature": 0.3},
+            }
+        ).encode()
         req = urllib.request.Request(
             f"{OLLAMA_BASE}/api/generate",
             data=payload,
             headers={"Content-Type": "application/json"},
-            method="POST"
+            method="POST",
         )
         resp = urllib.request.urlopen(req, timeout=120)
         data = json.loads(resp.read())
@@ -81,24 +84,24 @@ class AIEngine:
 
     # ── Main analysis ─────────────────────────────────────────────────────────
     def analyze(self, audit_results: dict) -> dict:
-        vulns    = audit_results.get("vulnerabilities", {})
-        scan     = audit_results.get("scan", {})
+        vulns = audit_results.get("vulnerabilities", {})
+        scan = audit_results.get("scan", {})
         findings = vulns.get("findings", [])
-        target   = audit_results.get("target", "unknown")
+        target = audit_results.get("target", "unknown")
 
         # Build rule-based analysis regardless (always returned)
         rule_analysis = self._rule_based_analysis(audit_results)
 
         if not self.is_available() or not findings:
             return {
-                "provider":         "rule-based",
-                "model":            "built-in",
-                "summary":          rule_analysis["summary"],
-                "attack_paths":     rule_analysis["attack_paths"],
-                "risk_score":       rule_analysis["risk_score"],
-                "recommendations":  rule_analysis["recommendations"],
+                "provider": "rule-based",
+                "model": "built-in",
+                "summary": rule_analysis["summary"],
+                "attack_paths": rule_analysis["attack_paths"],
+                "risk_score": rule_analysis["risk_score"],
+                "recommendations": rule_analysis["recommendations"],
                 "compliance_notes": rule_analysis["compliance_notes"],
-                "raw_response":     None,
+                "raw_response": None,
             }
 
         # Construct compact prompt
@@ -112,10 +115,14 @@ class AIEngine:
             for s in audit_results.get("enumeration", {}).get("services", [])[:15]
         )
         host_count = len(scan.get("hosts", []))
-        os_info    = ", ".join(
-            h.get("os", {}).get("name", "unknown")
-            for h in scan.get("hosts", []) if h.get("os")
-        ) or "unknown"
+        os_info = (
+            ", ".join(
+                h.get("os", {}).get("name", "unknown")
+                for h in scan.get("hosts", [])
+                if h.get("os")
+            )
+            or "unknown"
+        )
 
         prompt = f"""## PENTEST AUDIT RESULTS
 Target: {target}
@@ -141,19 +148,23 @@ Provide a professional penetration test analysis with:
         try:
             raw = self._call_ollama(prompt)
             return {
-                "provider":         "ollama",
-                "model":            self._model,
-                "summary":          rule_analysis["summary"],
-                "attack_paths":     rule_analysis["attack_paths"],
-                "risk_score":       rule_analysis["risk_score"],
-                "recommendations":  rule_analysis["recommendations"],
+                "provider": "ollama",
+                "model": self._model,
+                "summary": rule_analysis["summary"],
+                "attack_paths": rule_analysis["attack_paths"],
+                "risk_score": rule_analysis["risk_score"],
+                "recommendations": rule_analysis["recommendations"],
                 "compliance_notes": rule_analysis["compliance_notes"],
-                "raw_response":     raw,
+                "raw_response": raw,
             }
         except Exception as exc:
             logger.error("Ollama call failed: %s", exc)
-            return {**rule_analysis, "provider": "rule-based-fallback",
-                    "model": "built-in", "raw_response": None}
+            return {
+                **rule_analysis,
+                "provider": "rule-based-fallback",
+                "model": "built-in",
+                "raw_response": None,
+            }
 
     # ── Ad-hoc query ──────────────────────────────────────────────────────────
     def query(self, question: str, context: dict | None = None) -> str:
@@ -179,15 +190,15 @@ Provide a professional penetration test analysis with:
         Uses the local Ollama GPU. Falls back to template-based output if unavailable.
         Output is verification/PoC only — not weaponised exploits.
         """
-        cve_id      = finding.get("cve_id", "UNKNOWN")
-        severity    = finding.get("severity", "UNKNOWN")
+        cve_id = finding.get("cve_id", "UNKNOWN")
+        severity = finding.get("severity", "UNKNOWN")
         description = finding.get("description", "")
-        ip          = finding.get("ip", "<target_ip>")
-        ports       = finding.get("matched_ports", [])
-        evidence    = "\n".join(finding.get("raw_evidence", []))
-        affected    = finding.get("affected_products", "")
-        patch       = finding.get("patch", "")
-        provision   = finding.get("cls_provision", "")
+        ip = finding.get("ip", "<target_ip>")
+        ports = finding.get("matched_ports", [])
+        evidence = "\n".join(finding.get("raw_evidence", []))
+        affected = finding.get("affected_products", "")
+        patch = finding.get("patch", "")
+        provision = finding.get("cls_provision", "")
 
         if not self.is_available():
             return self._template_exploit(finding)
@@ -243,25 +254,31 @@ Provide commands to confirm the patch from CLS §{provision} has been applied:
 - Replace placeholder <ip> with {ip} in all output
 """
         try:
-            return self._call_ollama(prompt, system=(
-                "You are an expert IoT penetration tester generating safe, authorised "
-                "verification scripts for CLS(IoT) Level 4 assessments. "
-                "Generate complete, working code. Use proper Python syntax. "
-                "Always include comments and error handling. "
-                "Scripts must be NON-DESTRUCTIVE and for authorised testing only."
-            ), max_tokens=3000)
+            return self._call_ollama(
+                prompt,
+                system=(
+                    "You are an expert IoT penetration tester generating safe, authorised "
+                    "verification scripts for CLS(IoT) Level 4 assessments. "
+                    "Generate complete, working code. Use proper Python syntax. "
+                    "Always include comments and error handling. "
+                    "Scripts must be NON-DESTRUCTIVE and for authorised testing only."
+                ),
+                max_tokens=3000,
+            )
         except Exception as exc:
             logger.error("Exploit generation failed: %s", exc)
-            return self._template_exploit(finding) + f"\n\n[AI generation failed: {exc}]"
+            return (
+                self._template_exploit(finding) + f"\n\n[AI generation failed: {exc}]"
+            )
 
     def _template_exploit(self, finding: dict) -> str:
         """Rule-based fallback exploit template when Ollama is unavailable."""
-        cve_id  = finding.get("cve_id","UNKNOWN")
-        ip      = finding.get("ip","<target_ip>")
-        ports   = finding.get("matched_ports",[])
-        port    = ports[0] if ports else 0
-        desc    = finding.get("description","")
-        prov    = finding.get("cls_provision","")
+        cve_id = finding.get("cve_id", "UNKNOWN")
+        ip = finding.get("ip", "<target_ip>")
+        ports = finding.get("matched_ports", [])
+        port = ports[0] if ports else 0
+        desc = finding.get("description", "")
+        prov = finding.get("cls_provision", "")
 
         templates = {
             "MISC-001": f"""# CLS(IoT) Level 4 — Telnet Verification (CLS §5.1-3)
@@ -311,7 +328,6 @@ if __name__ == "__main__":
 # After disabling Telnet:
 nmap -p 23,2323 {ip}
 # Expected: PORT STATE — closed or filtered""",
-
             "MISC-002": f"""# CLS(IoT) Level 4 — MQTT Anon Auth Verification (CLS §5.5-1)
 # Finding: {desc}
 
@@ -368,7 +384,6 @@ if __name__ == "__main__":
 ## PATCH VERIFICATION
 # After enabling MQTT authentication:
 python3 verify_mqtt.py  # Should show: NOT CONFIRMED / auth required""",
-
             "DEFAULT-CRED": f"""# CLS(IoT) Level 4 — Default Credential Verification (CLS §5.1-1)
 # Finding: {desc}
 
@@ -417,7 +432,6 @@ if __name__ == "__main__":
 ## PATCH VERIFICATION
 # After changing default password:
 # All credential attempts should return HTTP 401 Unauthorized""",
-
             "MISC-005": f"""# CLS(IoT) Level 4 — ADB over TCP Verification (CLS §5.6-4)
 # Finding: {desc}
 
@@ -519,11 +533,11 @@ if __name__ == "__main__":
 
     # ── Rule-based fallback ───────────────────────────────────────────────────
     def _rule_based_analysis(self, audit_results: dict) -> dict:
-        vulns    = audit_results.get("vulnerabilities", {})
+        vulns = audit_results.get("vulnerabilities", {})
         findings = vulns.get("findings", [])
         critical = vulns.get("critical", 0)
-        high     = vulns.get("high", 0)
-        medium   = vulns.get("medium", 0)
+        high = vulns.get("high", 0)
+        medium = vulns.get("medium", 0)
 
         # Risk score
         score = min(100, critical * 20 + high * 10 + medium * 3)
@@ -551,18 +565,24 @@ if __name__ == "__main__":
         cve_ids = {f.get("cve_id", "") for f in findings}
         if "DEFAULT_CREDENTIALS" in types:
             attack_paths.append(
-                "Default credentials → admin panel access → firewall rule modification → full network compromise")
+                "Default credentials → admin panel access → firewall rule modification → full network compromise"
+            )
         if any("telnet" in str(f.get("description", "")).lower() for f in findings):
             attack_paths.append(
-                "Cleartext Telnet → credential sniffing via ARP poisoning → lateral movement")
+                "Cleartext Telnet → credential sniffing via ARP poisoning → lateral movement"
+            )
         if "CVE-2014-9222" in cve_ids:
             attack_paths.append(
-                "Misfortune Cookie (TR-069) → session forgery → router config takeover → DNS hijack")
+                "Misfortune Cookie (TR-069) → session forgery → router config takeover → DNS hijack"
+            )
         if any("UPnP" in str(f.get("description", "")) for f in findings):
             attack_paths.append(
-                "UPnP SSRF → internal port forwarding → bypass NAT → expose internal services")
+                "UPnP SSRF → internal port forwarding → bypass NAT → expose internal services"
+            )
         if not attack_paths:
-            attack_paths.append("No clear attack chain identified; individual vulnerabilities may still be exploitable")
+            attack_paths.append(
+                "No clear attack chain identified; individual vulnerabilities may still be exploitable"
+            )
 
         # Recommendations
         recs = []
@@ -573,17 +593,23 @@ if __name__ == "__main__":
         # Compliance
         compliance = []
         if any(f["type"] == "DEFAULT_CREDENTIALS" for f in findings):
-            compliance.append("OWASP IoT #2: Insecure Network Services — Change default credentials")
+            compliance.append(
+                "OWASP IoT #2: Insecure Network Services — Change default credentials"
+            )
         if any("telnet" in str(f.get("description", "")).lower() for f in findings):
-            compliance.append("OWASP IoT #7: Insecure Data Transfer — Replace cleartext protocols")
+            compliance.append(
+                "OWASP IoT #7: Insecure Data Transfer — Replace cleartext protocols"
+            )
         if any(f["type"] == "MISCONFIGURATION" for f in findings):
-            compliance.append("NIST SP 800-213: IoT device configuration hardening required")
+            compliance.append(
+                "NIST SP 800-213: IoT device configuration hardening required"
+            )
 
         return {
-            "summary":          summary,
-            "attack_paths":     attack_paths,
-            "risk_score":       score,
-            "recommendations":  recs,
+            "summary": summary,
+            "attack_paths": attack_paths,
+            "risk_score": score,
+            "recommendations": recs,
             "compliance_notes": compliance,
         }
 
@@ -591,18 +617,28 @@ if __name__ == "__main__":
     def _rule_based_query(question: str) -> str:
         q = question.lower()
         if "telnet" in q:
-            return ("Telnet transmits all data including credentials in plaintext. "
-                    "Disable it and replace with SSH (port 22). "
-                    "Many routers allow SSH in advanced settings.")
+            return (
+                "Telnet transmits all data including credentials in plaintext. "
+                "Disable it and replace with SSH (port 22). "
+                "Many routers allow SSH in advanced settings."
+            )
         if "mqtt" in q:
-            return ("MQTT without TLS (port 1883) exposes IoT messages to sniffing. "
-                    "Enable TLS on port 8883 and require client certificates or username/password auth.")
+            return (
+                "MQTT without TLS (port 1883) exposes IoT messages to sniffing. "
+                "Enable TLS on port 8883 and require client certificates or username/password auth."
+            )
         if "upnp" in q:
-            return ("UPnP allows devices to automatically open ports — attackers can abuse this "
-                    "to expose internal services. Disable UPnP in your router's WAN settings.")
+            return (
+                "UPnP allows devices to automatically open ports — attackers can abuse this "
+                "to expose internal services. Disable UPnP in your router's WAN settings."
+            )
         if "default" in q or "credential" in q or "password" in q:
-            return ("Default credentials are the #1 IoT attack vector. "
-                    "Always change admin/admin, admin/password, and root/root on first boot. "
-                    "Enable account lockout after failed attempts.")
-        return ("Please install Ollama (https://ollama.ai) and pull a model "
-                "(e.g. `ollama pull llama3`) to enable AI-powered analysis on your RTX 4060 GPU.")
+            return (
+                "Default credentials are the #1 IoT attack vector. "
+                "Always change admin/admin, admin/password, and root/root on first boot. "
+                "Enable account lockout after failed attempts."
+            )
+        return (
+            "Please install Ollama (https://ollama.ai) and pull a model "
+            "(e.g. `ollama pull llama3`) to enable AI-powered analysis on your RTX 4060 GPU."
+        )

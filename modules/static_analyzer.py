@@ -48,101 +48,214 @@ logger = logging.getLogger(__name__)
 # Each entry: (regex_pattern, label, severity, cls_provision)
 HARDCODED_SECRET_PATTERNS: list[tuple] = [
     # Private keys
-    (r"-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----", "PEM private key", "CRITICAL", "5.4-3"),
+    (
+        r"-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----",
+        "PEM private key",
+        "CRITICAL",
+        "5.4-3",
+    ),
     (r"-----BEGIN CERTIFICATE-----", "Embedded X.509 certificate", "HIGH", "5.4-3"),
     # AWS / cloud credentials
     (r"AKIA[0-9A-Z]{16}", "AWS Access Key ID", "CRITICAL", "5.4-3"),
-    (r"(?i)aws_secret_access_key\s*[=:]\s*['\"]?[A-Za-z0-9/+=]{40}", "AWS Secret Key", "CRITICAL", "5.4-3"),
+    (
+        r"(?i)aws_secret_access_key\s*[=:]\s*['\"]?[A-Za-z0-9/+=]{40}",
+        "AWS Secret Key",
+        "CRITICAL",
+        "5.4-3",
+    ),
     # Generic passwords hard-coded in source/config
-    (r'(?i)(password|passwd|pwd)\s*[=:]\s*["\'][^"\']{4,}["\']', "Hard-coded password string", "CRITICAL", "5.4-3"),
-    (r'(?i)(secret|api_?key|token|auth_?key)\s*[=:]\s*["\'][^"\']{8,}["\']', "Hard-coded secret/token", "CRITICAL", "5.4-3"),
+    (
+        r'(?i)(password|passwd|pwd)\s*[=:]\s*["\'][^"\']{4,}["\']',
+        "Hard-coded password string",
+        "CRITICAL",
+        "5.4-3",
+    ),
+    (
+        r'(?i)(secret|api_?key|token|auth_?key)\s*[=:]\s*["\'][^"\']{8,}["\']',
+        "Hard-coded secret/token",
+        "CRITICAL",
+        "5.4-3",
+    ),
     # SSH keys embedded
-    (r"(?i)ssh-rsa AAAA[A-Za-z0-9+/=]{100,}", "Embedded SSH public key (check for paired private)", "MEDIUM", "5.4-3"),
+    (
+        r"(?i)ssh-rsa AAAA[A-Za-z0-9+/=]{100,}",
+        "Embedded SSH public key (check for paired private)",
+        "MEDIUM",
+        "5.4-3",
+    ),
     # Default admin credentials
-    (r'(?i)(admin|root|supervisor)\s*[=:]\s*["\'][^"\']{1,20}["\']', "Potential default credential", "HIGH", "5.1-1"),
+    (
+        r'(?i)(admin|root|supervisor)\s*[=:]\s*["\'][^"\']{1,20}["\']',
+        "Potential default credential",
+        "HIGH",
+        "5.1-1",
+    ),
     # Hard-coded IPs / endpoints that suggest static provisioning
-    (r'\b(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+\b', "Hard-coded private IP address", "MEDIUM", "5.4-3"),
+    (
+        r"\b(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+\b",
+        "Hard-coded private IP address",
+        "MEDIUM",
+        "5.4-3",
+    ),
 ]
 
 # Patterns indicating weak / deprecated crypto in firmware strings
 WEAK_CRYPTO_PATTERNS: list[tuple] = [
-    (r"\bMD5\b",       "MD5 (deprecated hash)", "HIGH"),
+    (r"\bMD5\b", "MD5 (deprecated hash)", "HIGH"),
     (r"\bSHA1\b|\bSHA-1\b", "SHA-1 (deprecated hash)", "HIGH"),
     (r"\bDES\b(?!tination)", "DES (deprecated cipher)", "CRITICAL"),
     (r"\b3DES\b|\bTRIPLE.?DES\b", "3DES (deprecated cipher)", "HIGH"),
-    (r"\bRC4\b",       "RC4 (deprecated stream cipher)", "CRITICAL"),
-    (r"\bSSLv[23]\b",  "SSLv2/3 (deprecated protocol)", "CRITICAL"),
+    (r"\bRC4\b", "RC4 (deprecated stream cipher)", "CRITICAL"),
+    (r"\bSSLv[23]\b", "SSLv2/3 (deprecated protocol)", "CRITICAL"),
     (r"\bTLSv1\b(?!\.2|\.3)", "TLS 1.0/1.1 (deprecated)", "HIGH"),
-    (r"\bECB\b",       "ECB mode (insecure block cipher mode)", "HIGH"),
+    (r"\bECB\b", "ECB mode (insecure block cipher mode)", "HIGH"),
     (r"\bNULL.?CIPHER\b", "NULL cipher suite", "CRITICAL"),
 ]
 
 # Patterns that indicate personal data handling
 PERSONAL_DATA_PATTERNS: list[tuple] = [
-    (r"(?i)\bemail\b",         "Email address handling"),
+    (r"(?i)\bemail\b", "Email address handling"),
     (r"(?i)\bphone\b|\bmobile\b", "Phone number handling"),
     (r"(?i)\bgps\b|\blocation\b|\blatitude\b|\blongitude\b", "Location data handling"),
-    (r"(?i)\bbiometric\b",     "Biometric data handling"),
+    (r"(?i)\bbiometric\b", "Biometric data handling"),
     (r"(?i)\bhealth\b|\bmedical\b", "Health data handling"),
-    (r"(?i)\bcredit.?card\b",  "Payment card data handling"),
+    (r"(?i)\bcredit.?card\b", "Payment card data handling"),
     (r"(?i)\bpassport\b|\bnric\b|\bidentif", "Identity document handling"),
-    (r"(?i)\bsend.*http\b|\bpost.*http\b|\bhttp.*post\b", "HTTP data transmission (may be unencrypted)"),
+    (
+        r"(?i)\bsend.*http\b|\bpost.*http\b|\bhttp.*post\b",
+        "HTTP data transmission (may be unencrypted)",
+    ),
 ]
 
 # Password randomness indicators — patterns that suggest NON-random generation
 SEQUENTIAL_PASSWORD_PATTERNS: list[tuple] = [
-    (r"^(.)\1{3,}$",         "Repeated character pattern"),
-    (r"(?i)^password\d*$",   "Common 'password' base word"),
+    (r"^(.)\1{3,}$", "Repeated character pattern"),
+    (r"(?i)^password\d*$", "Common 'password' base word"),
     (r"^(?:12345|qwerty|abcdef)", "Keyboard/sequential pattern"),
-    (r"^admin\d*$",           "Admin-based password"),
-    (r"^[0-9]{4,8}$",         "Numeric-only PIN (low entropy)"),
+    (r"^admin\d*$", "Admin-based password"),
+    (r"^[0-9]{4,8}$", "Numeric-only PIN (low entropy)"),
 ]
 
 # Known strong PRNG / key generation identifiers
 STRONG_PRNG_KEYWORDS = [
-    "cryptographically secure", "csprng", "random_bytes", "urandom",
-    "getrandom", "randombytes", "crypto.randomBytes", "SecureRandom",
-    "openssl rand", "bcrypt", "scrypt", "argon2", "pbkdf2",
-    "os.urandom", "secrets.token", "hardware rng", "hwrng", "trng",
+    "cryptographically secure",
+    "csprng",
+    "random_bytes",
+    "urandom",
+    "getrandom",
+    "randombytes",
+    "crypto.randomBytes",
+    "SecureRandom",
+    "openssl rand",
+    "bcrypt",
+    "scrypt",
+    "argon2",
+    "pbkdf2",
+    "os.urandom",
+    "secrets.token",
+    "hardware rng",
+    "hwrng",
+    "trng",
 ]
 
 # Strong hash algorithms for stored credentials (NIST SP 800-131A)
 STRONG_HASH_KEYWORDS = [
-    "bcrypt", "scrypt", "argon2", "pbkdf2", "sha256", "sha-256",
-    "sha384", "sha-384", "sha512", "sha-512", "sha3", "sha-3",
+    "bcrypt",
+    "scrypt",
+    "argon2",
+    "pbkdf2",
+    "sha256",
+    "sha-256",
+    "sha384",
+    "sha-384",
+    "sha512",
+    "sha-512",
+    "sha3",
+    "sha-3",
 ]
 
 # Accepted signature algorithms (NIST SP 800-131A)
 STRONG_SIGNATURE_KEYWORDS = [
-    "rsa-4096", "rsa4096", "ecdsa", "ed25519", "rsa-2048", "rsa2048",
-    "rsa-3072", "rsa3072", "sha256withrsa", "sha384withrsa", "sha512withrsa",
-    "rsassa-pkcs1-v1_5", "rsassa-pss", "pkcs#11", "pkcs11",
+    "rsa-4096",
+    "rsa4096",
+    "ecdsa",
+    "ed25519",
+    "rsa-2048",
+    "rsa2048",
+    "rsa-3072",
+    "rsa3072",
+    "sha256withrsa",
+    "sha384withrsa",
+    "sha512withrsa",
+    "rsassa-pkcs1-v1_5",
+    "rsassa-pss",
+    "pkcs#11",
+    "pkcs11",
 ]
 
 # Tamper-resistant storage mechanisms
 TAMPER_RESISTANT_KEYWORDS = [
-    "rom", "efuse", "otp", "one-time programmable", "secure element",
-    "tee", "trusted execution", "trustzone", "se050", "atecc", "tpm",
-    "physically unclonable", "puf", "hsm", "hardware security module",
-    "secure enclave", "keystore", "keyvault", "android keystore",
+    "rom",
+    "efuse",
+    "otp",
+    "one-time programmable",
+    "secure element",
+    "tee",
+    "trusted execution",
+    "trustzone",
+    "se050",
+    "atecc",
+    "tpm",
+    "physically unclonable",
+    "puf",
+    "hsm",
+    "hardware security module",
+    "secure enclave",
+    "keystore",
+    "keyvault",
+    "android keystore",
 ]
 
 # Anti-rollback indicators
 ANTI_ROLLBACK_KEYWORDS = [
-    "anti-rollback", "rollback protection", "version counter", "monotonic counter",
-    "anti_rollback", "rollback_counter", "efuse counter", "fuse bits",
-    "downgrade prevention", "secure boot", "version check", "minimum version",
-    "nvram counter", "replay protection",
+    "anti-rollback",
+    "rollback protection",
+    "version counter",
+    "monotonic counter",
+    "anti_rollback",
+    "rollback_counter",
+    "efuse counter",
+    "fuse bits",
+    "downgrade prevention",
+    "secure boot",
+    "version check",
+    "minimum version",
+    "nvram counter",
+    "replay protection",
 ]
 
 # Digital signature / firmware integrity keywords
 SIGNATURE_VERIFY_KEYWORDS = [
-    "digital signature", "verify signature", "signature verification",
-    "rsa verify", "ecdsa verify", "pkcs7", "cms verify",
-    "firmware signature", "image signature", "secure boot",
-    "code signing", "ssl pinning", "certificate pinning",
-    "public key", "x.509", "x509", "openssl verify",
-    "mbedtls", "wolfssl", "trusted key",
+    "digital signature",
+    "verify signature",
+    "signature verification",
+    "rsa verify",
+    "ecdsa verify",
+    "pkcs7",
+    "cms verify",
+    "firmware signature",
+    "image signature",
+    "secure boot",
+    "code signing",
+    "ssl pinning",
+    "certificate pinning",
+    "public key",
+    "x.509",
+    "x509",
+    "openssl verify",
+    "mbedtls",
+    "wolfssl",
+    "trusted key",
 ]
 
 
@@ -153,9 +266,9 @@ class StaticAnalyzer:
     that are not assessable by network scanning alone.
     """
 
-    def run_all(self,
-                firmware_path: str | None = None,
-                questionnaire: dict | None = None) -> dict:
+    def run_all(
+        self, firmware_path: str | None = None, questionnaire: dict | None = None
+    ) -> dict:
         """
         Entry point.
 
@@ -175,8 +288,11 @@ class StaticAnalyzer:
         # ── Extract strings from firmware if provided ──────────────────────
         if firmware_path and os.path.exists(firmware_path):
             fw_strings, fw_findings = self._analyse_firmware(firmware_path)
-            logger.info("Firmware analysis: %d strings extracted, %d findings",
-                        len(fw_strings), len(fw_findings))
+            logger.info(
+                "Firmware analysis: %d strings extracted, %d findings",
+                len(fw_strings),
+                len(fw_findings),
+            )
         elif firmware_path:
             logger.warning("Firmware path does not exist: %s", firmware_path)
 
@@ -191,23 +307,23 @@ class StaticAnalyzer:
             self._check_5_8_2(q, fw_strings, fw_findings),
         ]
 
-        passed  = sum(1 for p in provisions if p["result"] == "PASS")
-        failed  = sum(1 for p in provisions if p["result"] == "FAIL")
-        manual  = sum(1 for p in provisions if p["result"] == "MANUAL")
+        passed = sum(1 for p in provisions if p["result"] == "PASS")
+        failed = sum(1 for p in provisions if p["result"] == "FAIL")
+        manual = sum(1 for p in provisions if p["result"] == "MANUAL")
         warning = sum(1 for p in provisions if p["result"] == "WARNING")
 
         return {
-            "standard":      "CLS(IoT) CCC SP-151-4 v1.2 — Static Analysis",
-            "analysed_at":   datetime.now().isoformat(),
+            "standard": "CLS(IoT) CCC SP-151-4 v1.2 — Static Analysis",
+            "analysed_at": datetime.now().isoformat(),
             "firmware_path": firmware_path or "Not provided",
-            "fw_findings":   fw_findings,
-            "provisions":    provisions,
+            "fw_findings": fw_findings,
+            "provisions": provisions,
             "summary": {
-                "total":          len(provisions),
-                "passed":         passed,
-                "failed":         failed,
-                "manual":         manual,
-                "warning":        warning,
+                "total": len(provisions),
+                "passed": passed,
+                "failed": failed,
+                "manual": manual,
+                "warning": warning,
                 "compliance_pct": round(passed / max(len(provisions), 1) * 100, 1),
             },
         }
@@ -223,7 +339,7 @@ class StaticAnalyzer:
         reduces the risk of automated attacks (sufficient randomness, no
         predictable patterns).
         """
-        issues   = []
+        issues = []
         evidence = []
 
         # ── Questionnaire checks ──
@@ -236,11 +352,13 @@ class StaticAnalyzer:
         if force_change_on_init is True:
             return {
                 "provision": "5.1-2",
-                "title":     "Pre-loaded Password Generation Randomness",
+                "title": "Pre-loaded Password Generation Randomness",
                 "cls_level": 1,
-                "result":    "PASS",
-                "issues":    [],
-                "evidence":  ["Device forces user to define password on initialisation — provision not applicable per CCC SP-151-4 §5.1-2"],
+                "result": "PASS",
+                "issues": [],
+                "evidence": [
+                    "Device forces user to define password on initialisation — provision not applicable per CCC SP-151-4 §5.1-2"
+                ],
                 "remediation": [],
                 "reference": "CCC SP-151-4 §5.1-2",
             }
@@ -253,21 +371,34 @@ class StaticAnalyzer:
             if strong_prng_found:
                 evidence.append(f"Strong PRNG declared: '{gen_method}' ✓")
             else:
-                issues.append(f"Password generation method '{gen_method}' does not appear to use a cryptographically secure PRNG")
+                issues.append(
+                    f"Password generation method '{gen_method}' does not appear to use a cryptographically secure PRNG"
+                )
 
         # Check generation location
         if generation_location:
-            if any(kw in generation_location for kw in ["factory", "manufacturing", "provisioning", "boot"]):
-                evidence.append(f"Password generation location: '{generation_location}' ✓")
+            if any(
+                kw in generation_location
+                for kw in ["factory", "manufacturing", "provisioning", "boot"]
+            ):
+                evidence.append(
+                    f"Password generation location: '{generation_location}' ✓"
+                )
             else:
-                evidence.append(f"Password generation location declared: '{generation_location}'")
+                evidence.append(
+                    f"Password generation location declared: '{generation_location}'"
+                )
 
         # ── Sample password analysis ──
         if not sample_passwords:
-            issues.append("10 sample pre-loaded passwords not provided — cannot assess randomness")
+            issues.append(
+                "10 sample pre-loaded passwords not provided — cannot assess randomness"
+            )
         else:
             if len(sample_passwords) < 5:
-                issues.append(f"Only {len(sample_passwords)} sample passwords provided — CSA requires at least 10 samples")
+                issues.append(
+                    f"Only {len(sample_passwords)} sample passwords provided — CSA requires at least 10 samples"
+                )
 
             # Check each sample for weak patterns
             weak_samples = []
@@ -278,16 +409,24 @@ class StaticAnalyzer:
                         break
 
             if weak_samples:
-                issues.append(f"Weak password patterns detected in samples: {'; '.join(weak_samples)}")
+                issues.append(
+                    f"Weak password patterns detected in samples: {'; '.join(weak_samples)}"
+                )
             elif sample_passwords:
-                evidence.append(f"Reviewed {len(sample_passwords)} sample passwords — no obvious sequential patterns ✓")
+                evidence.append(
+                    f"Reviewed {len(sample_passwords)} sample passwords — no obvious sequential patterns ✓"
+                )
 
             # Check for relatability to known public info (MAC, serial patterns)
-            public_info_refs = q.get("public_info_references", [])  # e.g. ["MAC", "serial_number"]
+            public_info_refs = q.get(
+                "public_info_references", []
+            )  # e.g. ["MAC", "serial_number"]
             for pw in sample_passwords:
                 for ref in public_info_refs:
                     if str(ref).lower() in pw.lower():
-                        issues.append(f"Sample password appears related to public info ({ref}): '{pw[:6]}***'")
+                        issues.append(
+                            f"Sample password appears related to public info ({ref}): '{pw[:6]}***'"
+                        )
 
             # Entropy estimation
             if sample_passwords:
@@ -295,29 +434,39 @@ class StaticAnalyzer:
                 charset = self._estimate_charset(sample_passwords)
                 entropy_bits = avg_len * math.log2(charset) if charset > 1 else 0
                 if entropy_bits >= 40:
-                    evidence.append(f"Estimated password entropy: {entropy_bits:.1f} bits (charset≈{charset}, avg_len≈{avg_len:.1f}) ✓")
+                    evidence.append(
+                        f"Estimated password entropy: {entropy_bits:.1f} bits (charset≈{charset}, avg_len≈{avg_len:.1f}) ✓"
+                    )
                 else:
-                    issues.append(f"Low estimated entropy: {entropy_bits:.1f} bits — passwords may be too predictable")
+                    issues.append(
+                        f"Low estimated entropy: {entropy_bits:.1f} bits — passwords may be too predictable"
+                    )
 
         # ── Firmware string checks ──
         if fw_strings:
-            sequential_found = self._search_strings(fw_strings, [p for p, _, in SEQUENTIAL_PASSWORD_PATTERNS])
+            sequential_found = self._search_strings(
+                fw_strings, [p for p, _, in SEQUENTIAL_PASSWORD_PATTERNS]
+            )
             if sequential_found:
-                issues.append(f"Firmware contains potential sequential password patterns: {sequential_found[:2]}")
+                issues.append(
+                    f"Firmware contains potential sequential password patterns: {sequential_found[:2]}"
+                )
             else:
-                evidence.append("No obvious sequential password patterns found in firmware strings ✓")
+                evidence.append(
+                    "No obvious sequential password patterns found in firmware strings ✓"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         if not gen_method and not sample_passwords and not fw_strings:
             result = "MANUAL"
 
         return {
-            "provision":   "5.1-2",
-            "title":       "Pre-loaded Password Generation Randomness",
-            "cls_level":   1,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.1-2",
+            "title": "Pre-loaded Password Generation Randomness",
+            "cls_level": 1,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Use a cryptographically secure PRNG (e.g., /dev/urandom, hardware RNG) for all pre-loaded passwords",
                 "Ensure passwords are not derived from publicly available info (MAC, serial, SSID)",
@@ -334,28 +483,38 @@ class StaticAnalyzer:
         Verify device rejects older firmware versions (anti-rollback) and
         rejects modified/unsigned firmware images.
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        has_anti_rollback    = q.get("has_anti_rollback", None)
-        rollback_mechanism   = q.get("rollback_mechanism", "").lower()
-        rejects_modified_fw  = q.get("rejects_modified_firmware", None)
+        has_anti_rollback = q.get("has_anti_rollback", None)
+        rollback_mechanism = q.get("rollback_mechanism", "").lower()
+        rejects_modified_fw = q.get("rejects_modified_firmware", None)
         integrity_check_type = q.get("firmware_integrity_check", "").lower()
         manual_update_tested = q.get("manual_update_rejection_tested", None)
 
         # Anti-rollback
         if has_anti_rollback is True:
-            evidence.append("Developer declares anti-rollback protection is implemented ✓")
+            evidence.append(
+                "Developer declares anti-rollback protection is implemented ✓"
+            )
             if rollback_mechanism:
                 known_mechanisms = ANTI_ROLLBACK_KEYWORDS
                 if any(kw in rollback_mechanism for kw in known_mechanisms):
-                    evidence.append(f"Rollback mechanism declared: '{rollback_mechanism}' — recognised pattern ✓")
+                    evidence.append(
+                        f"Rollback mechanism declared: '{rollback_mechanism}' — recognised pattern ✓"
+                    )
                 else:
-                    evidence.append(f"Rollback mechanism declared: '{rollback_mechanism}' — manual verification needed")
+                    evidence.append(
+                        f"Rollback mechanism declared: '{rollback_mechanism}' — manual verification needed"
+                    )
             else:
-                issues.append("Anti-rollback declared but specific mechanism not described")
+                issues.append(
+                    "Anti-rollback declared but specific mechanism not described"
+                )
         elif has_anti_rollback is False:
-            issues.append("Developer declares NO anti-rollback protection — violates CCC SP-151-4 §5.3-2")
+            issues.append(
+                "Developer declares NO anti-rollback protection — violates CCC SP-151-4 §5.3-2"
+            )
         else:
             issues.append("Anti-rollback capability not declared")
 
@@ -363,41 +522,66 @@ class StaticAnalyzer:
         if rejects_modified_fw is True:
             evidence.append("Developer declares modified firmware is rejected ✓")
             if integrity_check_type:
-                if any(kw in integrity_check_type for kw in SIGNATURE_VERIFY_KEYWORDS + STRONG_SIGNATURE_KEYWORDS):
-                    evidence.append(f"Integrity check method: '{integrity_check_type}' ✓")
+                if any(
+                    kw in integrity_check_type
+                    for kw in SIGNATURE_VERIFY_KEYWORDS + STRONG_SIGNATURE_KEYWORDS
+                ):
+                    evidence.append(
+                        f"Integrity check method: '{integrity_check_type}' ✓"
+                    )
                 else:
-                    issues.append(f"Integrity check method '{integrity_check_type}' is not a recognised strong mechanism")
+                    issues.append(
+                        f"Integrity check method '{integrity_check_type}' is not a recognised strong mechanism"
+                    )
             else:
                 issues.append("Firmware integrity check method not specified")
         elif rejects_modified_fw is False:
-            issues.append("Developer declares modified firmware is NOT rejected — critical violation of §5.3-2")
+            issues.append(
+                "Developer declares modified firmware is NOT rejected — critical violation of §5.3-2"
+            )
         else:
             issues.append("Modified firmware rejection not declared")
 
         # Manual update test evidence
         if manual_update_tested is True:
-            evidence.append("Manual update rejection test performed (older + modified firmware) ✓")
+            evidence.append(
+                "Manual update rejection test performed (older + modified firmware) ✓"
+            )
         elif manual_update_tested is False:
-            issues.append("Manual update rejection not tested — required evidence for §5.3-2")
+            issues.append(
+                "Manual update rejection not tested — required evidence for §5.3-2"
+            )
 
         # Firmware string analysis
         if fw_strings:
-            rollback_found = [s for s in fw_strings if any(kw in s.lower() for kw in ANTI_ROLLBACK_KEYWORDS)]
+            rollback_found = [
+                s
+                for s in fw_strings
+                if any(kw in s.lower() for kw in ANTI_ROLLBACK_KEYWORDS)
+            ]
             if rollback_found:
-                evidence.append(f"Firmware strings contain anti-rollback references: {rollback_found[:3]} ✓")
-            sig_found = [s for s in fw_strings if any(kw in s.lower() for kw in SIGNATURE_VERIFY_KEYWORDS)]
+                evidence.append(
+                    f"Firmware strings contain anti-rollback references: {rollback_found[:3]} ✓"
+                )
+            sig_found = [
+                s
+                for s in fw_strings
+                if any(kw in s.lower() for kw in SIGNATURE_VERIFY_KEYWORDS)
+            ]
             if sig_found:
-                evidence.append(f"Firmware strings contain signature verification references: {sig_found[:3]} ✓")
+                evidence.append(
+                    f"Firmware strings contain signature verification references: {sig_found[:3]} ✓"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.3-2",
-            "title":       "Secure Update Mechanism with Anti-Rollback",
-            "cls_level":   1,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.3-2",
+            "title": "Secure Update Mechanism with Anti-Rollback",
+            "cls_level": 1,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Implement monotonic version counter (e.g., eFuse/OTP) to prevent rollback",
                 "Reject firmware images with version number lower than current",
@@ -414,67 +598,95 @@ class StaticAnalyzer:
         Verify that each firmware update is authenticated via a trust relationship
         (digital signature, key-pair auth, SSL pinning).
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        trust_type     = q.get("update_trust_relationship_type", "").lower()
-        crypto_algo    = q.get("update_crypto_algorithm", "").lower()
-        hub_delegated  = q.get("hub_verifies_update", None)
-        manual_sig     = q.get("manual_update_uses_digital_signature", None)
+        trust_type = q.get("update_trust_relationship_type", "").lower()
+        crypto_algo = q.get("update_crypto_algorithm", "").lower()
+        hub_delegated = q.get("hub_verifies_update", None)
+        manual_sig = q.get("manual_update_uses_digital_signature", None)
 
         # Trust relationship type
         if not trust_type:
-            issues.append("Trust relationship type for update verification not declared")
+            issues.append(
+                "Trust relationship type for update verification not declared"
+            )
         else:
             if any(kw in trust_type for kw in SIGNATURE_VERIFY_KEYWORDS):
                 evidence.append(f"Update trust relationship declared: '{trust_type}' ✓")
             elif "ssl pinning" in trust_type or "certificate pinning" in trust_type:
-                evidence.append(f"SSL/certificate pinning declared for updates: '{trust_type}' ✓")
+                evidence.append(
+                    f"SSL/certificate pinning declared for updates: '{trust_type}' ✓"
+                )
             else:
-                evidence.append(f"Update trust type declared: '{trust_type}' — assessor should verify implementation")
+                evidence.append(
+                    f"Update trust type declared: '{trust_type}' — assessor should verify implementation"
+                )
 
         # Cryptographic algorithm
         if not crypto_algo:
-            issues.append("Cryptographic algorithm for update verification not declared")
+            issues.append(
+                "Cryptographic algorithm for update verification not declared"
+            )
         else:
             # Check against NIST SP 800-131A accepted algorithms
             deprecated = ["md5", "sha1", "sha-1", "rsa-1024", "dsa-1024", "des", "rc4"]
             if any(d in crypto_algo for d in deprecated):
-                issues.append(f"Deprecated/weak cryptographic algorithm declared: '{crypto_algo}' — violates NIST SP 800-131A")
+                issues.append(
+                    f"Deprecated/weak cryptographic algorithm declared: '{crypto_algo}' — violates NIST SP 800-131A"
+                )
             elif any(kw in crypto_algo for kw in STRONG_SIGNATURE_KEYWORDS):
-                evidence.append(f"Strong cryptographic algorithm: '{crypto_algo}' — NIST SP 800-131A compliant ✓")
+                evidence.append(
+                    f"Strong cryptographic algorithm: '{crypto_algo}' — NIST SP 800-131A compliant ✓"
+                )
             else:
-                evidence.append(f"Cryptographic algorithm declared: '{crypto_algo}' — manual verification recommended")
+                evidence.append(
+                    f"Cryptographic algorithm declared: '{crypto_algo}' — manual verification recommended"
+                )
 
         # Hub-delegated verification
         if hub_delegated is True:
-            evidence.append("Hub declared responsible for verifying update authenticity/integrity ✓")
+            evidence.append(
+                "Hub declared responsible for verifying update authenticity/integrity ✓"
+            )
         elif hub_delegated is False:
-            evidence.append("Device directly verifies update authenticity (no hub delegation)")
+            evidence.append(
+                "Device directly verifies update authenticity (no hub delegation)"
+            )
 
         # Manual update signature requirement
         if manual_sig is True:
             evidence.append("Manual updates verified via digital signature ✓")
         elif manual_sig is False:
-            issues.append("Manual updates do NOT use digital signature — required by §5.3-10")
+            issues.append(
+                "Manual updates do NOT use digital signature — required by §5.3-10"
+            )
 
         # Firmware string analysis
         if fw_strings:
-            sig_strings = [s for s in fw_strings if any(kw in s.lower() for kw in SIGNATURE_VERIFY_KEYWORDS)]
+            sig_strings = [
+                s
+                for s in fw_strings
+                if any(kw in s.lower() for kw in SIGNATURE_VERIFY_KEYWORDS)
+            ]
             if sig_strings:
-                evidence.append(f"Firmware strings indicate update verification: {sig_strings[:3]} ✓")
+                evidence.append(
+                    f"Firmware strings indicate update verification: {sig_strings[:3]} ✓"
+                )
             else:
-                evidence.append("No explicit signature verification strings found in firmware — manual code review recommended")
+                evidence.append(
+                    "No explicit signature verification strings found in firmware — manual code review recommended"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.3-10",
-            "title":       "Update Authenticity and Integrity Verification",
-            "cls_level":   1,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.3-10",
+            "title": "Update Authenticity and Integrity Verification",
+            "cls_level": 1,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Sign all firmware images with a strong digital signature (RSA-4096-SHA512 or ECDSA P-384)",
                 "Device must verify signature before applying any update",
@@ -487,59 +699,92 @@ class StaticAnalyzer:
         }
 
     # ── 5.4-1  Sensitive parameters securely stored ───────────────────────────
-    def _check_5_4_1(self, q: dict, fw_strings: list[str], fw_findings: list[dict]) -> dict:
+    def _check_5_4_1(
+        self, q: dict, fw_strings: list[str], fw_findings: list[dict]
+    ) -> dict:
         """
         Verify sensitive security parameters in persistent storage are encrypted
         or stored via a secure mechanism.
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        stores_admin_pw    = q.get("stores_admin_password", None)
-        stores_device_key  = q.get("stores_device_private_key", None)
-        stores_root_key    = q.get("stores_root_encryption_key", None)
-        storage_mechanism  = q.get("sensitive_storage_mechanism", "").lower()
-        hash_algorithm     = q.get("password_hash_algorithm", "").lower()
-        other_params       = q.get("other_sensitive_parameters", [])
+        stores_admin_pw = q.get("stores_admin_password", None)
+        stores_device_key = q.get("stores_device_private_key", None)
+        stores_root_key = q.get("stores_root_encryption_key", None)
+        storage_mechanism = q.get("sensitive_storage_mechanism", "").lower()
+        hash_algorithm = q.get("password_hash_algorithm", "").lower()
+        other_params = q.get("other_sensitive_parameters", [])
 
         # Declared stored parameters
         param_list = []
-        if stores_admin_pw:    param_list.append("admin password")
-        if stores_device_key:  param_list.append("device private key")
-        if stores_root_key:    param_list.append("root encryption key")
+        if stores_admin_pw:
+            param_list.append("admin password")
+        if stores_device_key:
+            param_list.append("device private key")
+        if stores_root_key:
+            param_list.append("root encryption key")
         param_list.extend(other_params)
 
         if param_list:
-            evidence.append(f"Declared sensitive parameters stored: {', '.join(param_list)}")
+            evidence.append(
+                f"Declared sensitive parameters stored: {', '.join(param_list)}"
+            )
         else:
-            issues.append("Developer has not declared which sensitive parameters are stored")
+            issues.append(
+                "Developer has not declared which sensitive parameters are stored"
+            )
 
         # Storage mechanism
         if not storage_mechanism:
             issues.append("Storage mechanism for sensitive parameters not declared")
         else:
             secure_mechanisms = TAMPER_RESISTANT_KEYWORDS + [
-                "encrypted", "aes", "aes-256", "aes-128",
-                "secure storage", "protected storage", "keystore",
+                "encrypted",
+                "aes",
+                "aes-256",
+                "aes-128",
+                "secure storage",
+                "protected storage",
+                "keystore",
             ]
             if any(kw in storage_mechanism for kw in secure_mechanisms):
-                evidence.append(f"Secure storage mechanism declared: '{storage_mechanism}' ✓")
+                evidence.append(
+                    f"Secure storage mechanism declared: '{storage_mechanism}' ✓"
+                )
             else:
-                issues.append(f"Storage mechanism '{storage_mechanism}' does not appear to use secure/encrypted storage")
+                issues.append(
+                    f"Storage mechanism '{storage_mechanism}' does not appear to use secure/encrypted storage"
+                )
 
         # Password hashing
         if stores_admin_pw:
             if not hash_algorithm:
-                issues.append("Password hash algorithm not declared — stored passwords must be hashed per NIST SP 800-131A")
+                issues.append(
+                    "Password hash algorithm not declared — stored passwords must be hashed per NIST SP 800-131A"
+                )
             else:
-                deprecated_hashes = ["md5", "sha1", "sha-1", "unsalted", "plaintext", "plain"]
+                deprecated_hashes = [
+                    "md5",
+                    "sha1",
+                    "sha-1",
+                    "unsalted",
+                    "plaintext",
+                    "plain",
+                ]
                 strong_hashes = STRONG_HASH_KEYWORDS
                 if any(d in hash_algorithm for d in deprecated_hashes):
-                    issues.append(f"Deprecated hash algorithm for stored passwords: '{hash_algorithm}' — violates NIST SP 800-131A")
+                    issues.append(
+                        f"Deprecated hash algorithm for stored passwords: '{hash_algorithm}' — violates NIST SP 800-131A"
+                    )
                 elif any(s in hash_algorithm for s in strong_hashes):
-                    evidence.append(f"Strong password hash algorithm: '{hash_algorithm}' ✓")
+                    evidence.append(
+                        f"Strong password hash algorithm: '{hash_algorithm}' ✓"
+                    )
                 else:
-                    evidence.append(f"Hash algorithm declared: '{hash_algorithm}' — manual verification against NIST SP 800-131A recommended")
+                    evidence.append(
+                        f"Hash algorithm declared: '{hash_algorithm}' — manual verification against NIST SP 800-131A recommended"
+                    )
 
         # Firmware binary analysis
         if fw_findings:
@@ -548,27 +793,34 @@ class StaticAnalyzer:
                 for f in secret_findings:
                     issues.append(f"Firmware binary: {f['description']}")
             else:
-                evidence.append("No plaintext credentials or keys found in firmware binary analysis ✓")
+                evidence.append(
+                    "No plaintext credentials or keys found in firmware binary analysis ✓"
+                )
 
         # Direct string search for plaintext credential indicators
         if fw_strings:
             plaintext_indicators = [
-                r"(?i)etc/shadow", r"(?i)etc/passwd",
-                r"(?i)\.pem", r"(?i)\.key", r"(?i)\.p12",
+                r"(?i)etc/shadow",
+                r"(?i)etc/passwd",
+                r"(?i)\.pem",
+                r"(?i)\.key",
+                r"(?i)\.p12",
             ]
             found = self._search_strings(fw_strings, plaintext_indicators)
             if found:
-                evidence.append(f"Firmware references credential-related paths: {found[:3]} — verify files are properly protected")
+                evidence.append(
+                    f"Firmware references credential-related paths: {found[:3]} — verify files are properly protected"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.4-1",
-            "title":       "Sensitive Security Parameters Securely Stored",
-            "cls_level":   2,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.4-1",
+            "title": "Sensitive Security Parameters Securely Stored",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Encrypt all sensitive parameters with AES-256 or equivalent (NIST SP 800-131A)",
                 "Store encryption keys in a hardware-protected element (TPM, SE, TEE, HSM)",
@@ -585,53 +837,73 @@ class StaticAnalyzer:
         Verify hard-coded unique per-device identifiers are implemented
         in tamper-resistant hardware (ROM, eFuse, etc.).
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        has_hardcoded_ids    = q.get("has_hardcoded_unique_per_device_ids", None)
-        id_types             = q.get("hardcoded_id_types", [])
-        tamper_mechanism     = q.get("hardcoded_id_tamper_mechanism", "").lower()
+        has_hardcoded_ids = q.get("has_hardcoded_unique_per_device_ids", None)
+        id_types = q.get("hardcoded_id_types", [])
+        tamper_mechanism = q.get("hardcoded_id_tamper_mechanism", "").lower()
 
         if has_hardcoded_ids is False:
             return {
-                "provision":   "5.4-2",
-                "title":       "Hard-coded Unique Per-Device Identifiers Resist Tampering",
-                "cls_level":   2,
-                "result":      "PASS",
-                "issues":      [],
-                "evidence":    ["Developer declares no hard-coded unique per-device identifiers are used — provision not applicable"],
+                "provision": "5.4-2",
+                "title": "Hard-coded Unique Per-Device Identifiers Resist Tampering",
+                "cls_level": 2,
+                "result": "PASS",
+                "issues": [],
+                "evidence": [
+                    "Developer declares no hard-coded unique per-device identifiers are used — provision not applicable"
+                ],
                 "remediation": [],
-                "reference":   "CCC SP-151-4 §5.4-2",
+                "reference": "CCC SP-151-4 §5.4-2",
             }
 
         if has_hardcoded_ids is True:
-            evidence.append(f"Developer declares hard-coded unique per-device identifiers are used: {id_types or 'types not specified'}")
+            evidence.append(
+                f"Developer declares hard-coded unique per-device identifiers are used: {id_types or 'types not specified'}"
+            )
             if not tamper_mechanism:
-                issues.append("Tamper-resistance mechanism for hard-coded identifiers not described")
+                issues.append(
+                    "Tamper-resistance mechanism for hard-coded identifiers not described"
+                )
             else:
                 if any(kw in tamper_mechanism for kw in TAMPER_RESISTANT_KEYWORDS):
-                    evidence.append(f"Tamper-resistance mechanism: '{tamper_mechanism}' — recognised secure implementation ✓")
+                    evidence.append(
+                        f"Tamper-resistance mechanism: '{tamper_mechanism}' — recognised secure implementation ✓"
+                    )
                 else:
-                    issues.append(f"Tamper-resistance mechanism '{tamper_mechanism}' not recognised — manual hardware review required")
+                    issues.append(
+                        f"Tamper-resistance mechanism '{tamper_mechanism}' not recognised — manual hardware review required"
+                    )
         else:
-            issues.append("Developer has not declared whether hard-coded unique per-device identifiers exist")
+            issues.append(
+                "Developer has not declared whether hard-coded unique per-device identifiers exist"
+            )
 
         # Firmware string search for ID-related patterns
         if fw_strings:
-            id_patterns = [r"(?i)efuse", r"(?i)otp_?read", r"(?i)rom_?id", r"(?i)device_?uid", r"(?i)chip_?id"]
+            id_patterns = [
+                r"(?i)efuse",
+                r"(?i)otp_?read",
+                r"(?i)rom_?id",
+                r"(?i)device_?uid",
+                r"(?i)chip_?id",
+            ]
             found = self._search_strings(fw_strings, id_patterns)
             if found:
-                evidence.append(f"Firmware references tamper-resistant ID storage: {found[:3]} ✓")
+                evidence.append(
+                    f"Firmware references tamper-resistant ID storage: {found[:3]} ✓"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.4-2",
-            "title":       "Hard-coded Unique Per-Device Identifiers Resist Tampering",
-            "cls_level":   2,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.4-2",
+            "title": "Hard-coded Unique Per-Device Identifiers Resist Tampering",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Store hard-coded unique identifiers in ROM or OTP/eFuse (one-time programmable hardware)",
                 "Do not store unique identifiers in writable flash memory",
@@ -643,57 +915,79 @@ class StaticAnalyzer:
         }
 
     # ── 5.4-3  No hard-coded critical security parameters in source code ───────
-    def _check_5_4_3(self, q: dict, fw_strings: list[str], fw_findings: list[dict]) -> dict:
+    def _check_5_4_3(
+        self, q: dict, fw_strings: list[str], fw_findings: list[dict]
+    ) -> dict:
         """
         Verify no hard-coded critical security parameters exist in device
         software source code, or that any that exist are not used operationally.
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        has_hardcoded_csp     = q.get("has_hardcoded_critical_security_params", None)
-        hardcoded_not_in_use  = q.get("hardcoded_params_not_in_operational_use", None)
+        has_hardcoded_csp = q.get("has_hardcoded_critical_security_params", None)
+        hardcoded_not_in_use = q.get("hardcoded_params_not_in_operational_use", None)
 
         # Developer declaration
         if has_hardcoded_csp is False:
-            evidence.append("Developer declares no hard-coded critical security parameters in source code ✓")
+            evidence.append(
+                "Developer declares no hard-coded critical security parameters in source code ✓"
+            )
         elif has_hardcoded_csp is True:
             if hardcoded_not_in_use is True:
-                evidence.append("Developer declares hard-coded params exist but are replaced/not active in operational phase ✓")
-                issues.append("Hard-coded critical parameters found — verify they are truly inactive in production firmware")
+                evidence.append(
+                    "Developer declares hard-coded params exist but are replaced/not active in operational phase ✓"
+                )
+                issues.append(
+                    "Hard-coded critical parameters found — verify they are truly inactive in production firmware"
+                )
             else:
-                issues.append("Developer declares hard-coded critical security parameters ARE in use — direct violation of §5.4-3")
+                issues.append(
+                    "Developer declares hard-coded critical security parameters ARE in use — direct violation of §5.4-3"
+                )
         else:
-            issues.append("Developer has not declared whether hard-coded critical security parameters exist")
+            issues.append(
+                "Developer has not declared whether hard-coded critical security parameters exist"
+            )
 
         # Firmware binary / string analysis
         if fw_findings:
-            hardcoded_findings = [f for f in fw_findings if f.get("provision") == "5.4-3"]
+            hardcoded_findings = [
+                f for f in fw_findings if f.get("provision") == "5.4-3"
+            ]
             for f in hardcoded_findings:
                 issues.append(f"Binary analysis: {f['description']} [{f['severity']}]")
             if not hardcoded_findings:
-                evidence.append("Binary analysis: no hard-coded private keys or obvious secrets detected ✓")
+                evidence.append(
+                    "Binary analysis: no hard-coded private keys or obvious secrets detected ✓"
+                )
 
         if fw_strings:
             # Search for PEM blocks and known secret patterns
             pem_found = [s for s in fw_strings if "BEGIN" in s and "PRIVATE" in s]
             if pem_found:
-                issues.append(f"Firmware binary contains PEM private key block(s) — {len(pem_found)} occurrence(s)")
+                issues.append(
+                    f"Firmware binary contains PEM private key block(s) — {len(pem_found)} occurrence(s)"
+                )
             aws_found = [s for s in fw_strings if re.search(r"AKIA[0-9A-Z]{16}", s)]
             if aws_found:
-                issues.append(f"Firmware binary contains what appears to be AWS access key ID(s)")
+                issues.append(
+                    f"Firmware binary contains what appears to be AWS access key ID(s)"
+                )
             if not pem_found and not aws_found:
-                evidence.append("No PEM private keys or cloud credentials found in firmware strings ✓")
+                evidence.append(
+                    "No PEM private keys or cloud credentials found in firmware strings ✓"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.4-3",
-            "title":       "No Hard-coded Critical Security Parameters in Source Code",
-            "cls_level":   2,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.4-3",
+            "title": "No Hard-coded Critical Security Parameters in Source Code",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Remove all hard-coded passwords, API keys, private keys from source code",
                 "Use environment variables or secure provisioning services for runtime secrets",
@@ -711,65 +1005,101 @@ class StaticAnalyzer:
         and service communication are unique per device and generated with
         a mechanism that resists automated class-level attacks.
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        unique_per_device   = q.get("critical_params_unique_per_device", None)
-        generation_method   = q.get("critical_params_generation_method", "").lower()
-        uses_shared_key     = q.get("uses_shared_class_key", None)
-        sample_key_hashes   = q.get("sample_key_hashes", [])  # hashes of keys from different units
+        unique_per_device = q.get("critical_params_unique_per_device", None)
+        generation_method = q.get("critical_params_generation_method", "").lower()
+        uses_shared_key = q.get("uses_shared_class_key", None)
+        sample_key_hashes = q.get(
+            "sample_key_hashes", []
+        )  # hashes of keys from different units
 
         # Uniqueness declaration
         if unique_per_device is True:
-            evidence.append("Developer declares critical security parameters are unique per device ✓")
+            evidence.append(
+                "Developer declares critical security parameters are unique per device ✓"
+            )
         elif unique_per_device is False:
-            issues.append("Developer declares critical parameters are NOT unique per device — violates §5.4-4")
+            issues.append(
+                "Developer declares critical parameters are NOT unique per device — violates §5.4-4"
+            )
         else:
-            issues.append("Uniqueness of critical security parameters per device not declared")
+            issues.append(
+                "Uniqueness of critical security parameters per device not declared"
+            )
 
         # Shared class key check
         if uses_shared_key is True:
-            issues.append("Device uses a shared class-level key — all devices of the same model share a key, enabling class-level attacks")
+            issues.append(
+                "Device uses a shared class-level key — all devices of the same model share a key, enabling class-level attacks"
+            )
         elif uses_shared_key is False:
             evidence.append("Developer confirms no shared class-level keys are used ✓")
 
         # Generation method
         if not generation_method:
-            issues.append("Generation method for critical security parameters not declared")
+            issues.append(
+                "Generation method for critical security parameters not declared"
+            )
         else:
-            if any(kw in generation_method for kw in STRONG_PRNG_KEYWORDS + ["hsm", "hardware", "provisioning service", "pki"]):
-                evidence.append(f"Strong generation method declared: '{generation_method}' ✓")
+            if any(
+                kw in generation_method
+                for kw in STRONG_PRNG_KEYWORDS
+                + ["hsm", "hardware", "provisioning service", "pki"]
+            ):
+                evidence.append(
+                    f"Strong generation method declared: '{generation_method}' ✓"
+                )
             else:
-                issues.append(f"Generation method '{generation_method}' does not clearly use a secure mechanism")
+                issues.append(
+                    f"Generation method '{generation_method}' does not clearly use a secure mechanism"
+                )
 
         # Sample key hash analysis (verify uniqueness across samples)
         if sample_key_hashes and len(sample_key_hashes) >= 2:
             unique_hashes = len(set(sample_key_hashes))
             if unique_hashes == len(sample_key_hashes):
-                evidence.append(f"All {len(sample_key_hashes)} sample key hashes are unique across devices ✓")
+                evidence.append(
+                    f"All {len(sample_key_hashes)} sample key hashes are unique across devices ✓"
+                )
             else:
-                issues.append(f"Duplicate key hashes found across {len(sample_key_hashes)} samples — keys may not be unique per device")
+                issues.append(
+                    f"Duplicate key hashes found across {len(sample_key_hashes)} samples — keys may not be unique per device"
+                )
         elif sample_key_hashes:
-            evidence.append("Sample key hash provided — provide hashes from multiple devices to demonstrate uniqueness")
+            evidence.append(
+                "Sample key hash provided — provide hashes from multiple devices to demonstrate uniqueness"
+            )
         else:
-            issues.append("No sample key hashes provided — cannot verify per-device uniqueness")
+            issues.append(
+                "No sample key hashes provided — cannot verify per-device uniqueness"
+            )
 
         # Firmware string check
         if fw_strings:
-            provisioning_keywords = [r"(?i)provisioning", r"(?i)device_key", r"(?i)per.device", r"(?i)unique_key", r"(?i)pki"]
+            provisioning_keywords = [
+                r"(?i)provisioning",
+                r"(?i)device_key",
+                r"(?i)per.device",
+                r"(?i)unique_key",
+                r"(?i)pki",
+            ]
             found = self._search_strings(fw_strings, provisioning_keywords)
             if found:
-                evidence.append(f"Firmware references per-device key provisioning: {found[:3]} ✓")
+                evidence.append(
+                    f"Firmware references per-device key provisioning: {found[:3]} ✓"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.4-4",
-            "title":       "Critical Security Parameters Unique Per Device",
-            "cls_level":   2,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.4-4",
+            "title": "Critical Security Parameters Unique Per Device",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Generate a unique key pair per device during manufacturing",
                 "Use a PKI infrastructure or secure provisioning service (e.g., AWS IoT, Azure DPS)",
@@ -782,110 +1112,161 @@ class StaticAnalyzer:
         }
 
     # ── 5.8-2  Sensitive personal data transmission protected ─────────────────
-    def _check_5_8_2(self, q: dict, fw_strings: list[str], fw_findings: list[dict]) -> dict:
+    def _check_5_8_2(
+        self, q: dict, fw_strings: list[str], fw_findings: list[dict]
+    ) -> dict:
         """
         Verify confidentiality of sensitive personal data communicated between
         device and associated services is protected (TLS 1.2+ with NIST ciphers).
         """
-        issues   = []
+        issues = []
         evidence = []
 
-        personal_data_types      = q.get("personal_data_transmitted", [])
-        transmission_channels    = q.get("personal_data_transmission_channels", [])
-        tls_used                 = q.get("personal_data_uses_tls", None)
-        tls_version              = q.get("personal_data_tls_version", "").lower()
-        cipher_suite             = q.get("personal_data_cipher_suite", "").lower()
-        no_personal_data         = q.get("device_transmits_no_personal_data", None)
-        encryption_algorithm     = q.get("personal_data_encryption_algorithm", "").lower()
+        personal_data_types = q.get("personal_data_transmitted", [])
+        transmission_channels = q.get("personal_data_transmission_channels", [])
+        tls_used = q.get("personal_data_uses_tls", None)
+        tls_version = q.get("personal_data_tls_version", "").lower()
+        cipher_suite = q.get("personal_data_cipher_suite", "").lower()
+        no_personal_data = q.get("device_transmits_no_personal_data", None)
+        encryption_algorithm = q.get("personal_data_encryption_algorithm", "").lower()
 
         # Device may not transmit personal data at all
         if no_personal_data is True:
             return {
-                "provision":   "5.8-2",
-                "title":       "Sensitive Personal Data Transmission Protected",
-                "cls_level":   2,
-                "result":      "PASS",
-                "issues":      [],
-                "evidence":    ["Developer declares device does not transmit sensitive personal data — provision not applicable"],
+                "provision": "5.8-2",
+                "title": "Sensitive Personal Data Transmission Protected",
+                "cls_level": 2,
+                "result": "PASS",
+                "issues": [],
+                "evidence": [
+                    "Developer declares device does not transmit sensitive personal data — provision not applicable"
+                ],
                 "remediation": [],
-                "reference":   "CCC SP-151-4 §5.8-2 | NIST SP 800-52",
+                "reference": "CCC SP-151-4 §5.8-2 | NIST SP 800-52",
             }
 
         # Personal data inventory
         if not personal_data_types:
             issues.append("Types of personal data transmitted by device not declared")
         else:
-            evidence.append(f"Personal data types transmitted: {', '.join(personal_data_types)} — declared by developer ✓")
+            evidence.append(
+                f"Personal data types transmitted: {', '.join(personal_data_types)} — declared by developer ✓"
+            )
 
         # Transmission channels
         if not transmission_channels:
             issues.append("Personal data transmission channels not declared")
         else:
-            evidence.append(f"Transmission channels declared: {', '.join(transmission_channels)}")
+            evidence.append(
+                f"Transmission channels declared: {', '.join(transmission_channels)}"
+            )
 
         # TLS usage
         if tls_used is True:
-            evidence.append("Developer declares TLS is used for personal data transmission ✓")
+            evidence.append(
+                "Developer declares TLS is used for personal data transmission ✓"
+            )
             # Version check
             if tls_version:
-                deprecated_tls = ["tls 1.0", "tls 1.1", "tlsv1.0", "tlsv1.1", "ssl", "sslv2", "sslv3"]
+                deprecated_tls = [
+                    "tls 1.0",
+                    "tls 1.1",
+                    "tlsv1.0",
+                    "tlsv1.1",
+                    "ssl",
+                    "sslv2",
+                    "sslv3",
+                ]
                 if any(d in tls_version for d in deprecated_tls):
-                    issues.append(f"Deprecated TLS version for personal data: '{tls_version}' — must be TLS 1.2 or higher")
-                elif any(v in tls_version for v in ["1.2", "1.3", "tlsv1.2", "tlsv1.3"]):
-                    evidence.append(f"TLS version for personal data: '{tls_version}' — compliant ✓")
+                    issues.append(
+                        f"Deprecated TLS version for personal data: '{tls_version}' — must be TLS 1.2 or higher"
+                    )
+                elif any(
+                    v in tls_version for v in ["1.2", "1.3", "tlsv1.2", "tlsv1.3"]
+                ):
+                    evidence.append(
+                        f"TLS version for personal data: '{tls_version}' — compliant ✓"
+                    )
                 else:
-                    evidence.append(f"TLS version declared: '{tls_version}' — manual verification against NIST SP 800-52 required")
+                    evidence.append(
+                        f"TLS version declared: '{tls_version}' — manual verification against NIST SP 800-52 required"
+                    )
             else:
-                issues.append("TLS version not specified — must be TLS 1.2 or higher per §5.8-2")
+                issues.append(
+                    "TLS version not specified — must be TLS 1.2 or higher per §5.8-2"
+                )
             # Cipher suite check
             if cipher_suite:
                 weak_ciphers = ["rc4", "des", "3des", "null", "export", "md5", "anon"]
                 if any(w in cipher_suite for w in weak_ciphers):
-                    issues.append(f"Weak cipher suite for personal data: '{cipher_suite}' — violates NIST SP 800-52")
+                    issues.append(
+                        f"Weak cipher suite for personal data: '{cipher_suite}' — violates NIST SP 800-52"
+                    )
                 else:
                     evidence.append(f"Cipher suite: '{cipher_suite}' — acceptable ✓")
             else:
-                issues.append("Cipher suite for personal data transmission not declared")
+                issues.append(
+                    "Cipher suite for personal data transmission not declared"
+                )
         elif tls_used is False:
-            issues.append("Developer declares TLS is NOT used for personal data transmission — critical violation of §5.8-2")
+            issues.append(
+                "Developer declares TLS is NOT used for personal data transmission — critical violation of §5.8-2"
+            )
         else:
             issues.append("TLS usage for personal data transmission not declared")
 
         # Additional encryption
         if encryption_algorithm:
-            if any(kw in encryption_algorithm for kw in ["aes-256", "aes256", "aes-128", "chacha20"]):
-                evidence.append(f"Additional encryption for personal data: '{encryption_algorithm}' ✓")
+            if any(
+                kw in encryption_algorithm
+                for kw in ["aes-256", "aes256", "aes-128", "chacha20"]
+            ):
+                evidence.append(
+                    f"Additional encryption for personal data: '{encryption_algorithm}' ✓"
+                )
 
         # Firmware string analysis for personal data patterns
         if fw_strings:
             pd_found = []
             for pattern, label in PERSONAL_DATA_PATTERNS:
-                matches = [s for s in fw_strings if re.search(pattern, s, re.IGNORECASE)]
+                matches = [
+                    s for s in fw_strings if re.search(pattern, s, re.IGNORECASE)
+                ]
                 if matches:
                     pd_found.append(label)
             if pd_found:
-                evidence.append(f"Firmware handles personal data types: {', '.join(pd_found)} — ensure all are transmitted over TLS")
+                evidence.append(
+                    f"Firmware handles personal data types: {', '.join(pd_found)} — ensure all are transmitted over TLS"
+                )
             # Check for plain HTTP transmission patterns
-            http_plain = [s for s in fw_strings if re.search(r"http://", s, re.IGNORECASE)
-                          and not re.search(r"https://", s, re.IGNORECASE)]
+            http_plain = [
+                s
+                for s in fw_strings
+                if re.search(r"http://", s, re.IGNORECASE)
+                and not re.search(r"https://", s, re.IGNORECASE)
+            ]
             if http_plain:
-                issues.append(f"Firmware contains plain HTTP URLs ({len(http_plain)} found) — personal data may be transmitted unencrypted")
+                issues.append(
+                    f"Firmware contains plain HTTP URLs ({len(http_plain)} found) — personal data may be transmitted unencrypted"
+                )
 
         # Firmware findings for crypto issues
         if fw_findings:
-            crypto_issues = [f for f in fw_findings if f.get("provision") in ("5.8-2", "5.5-1")]
+            crypto_issues = [
+                f for f in fw_findings if f.get("provision") in ("5.8-2", "5.5-1")
+            ]
             for f in crypto_issues:
                 issues.append(f"Firmware: {f['description']}")
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
         return {
-            "provision":   "5.8-2",
-            "title":       "Sensitive Personal Data Transmission Protected",
-            "cls_level":   2,
-            "result":      result,
-            "issues":      issues,
-            "evidence":    evidence,
+            "provision": "5.8-2",
+            "title": "Sensitive Personal Data Transmission Protected",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
             "remediation": [
                 "Use TLS 1.2 or higher for ALL transmission of personal data",
                 "Use only NIST SP 800-52 compliant cipher suites (ECDHE-RSA-AES256-GCM-SHA384, etc.)",
@@ -910,7 +1291,7 @@ class StaticAnalyzer:
             (strings_list, findings_list)
         """
         strings_list: list[str] = []
-        findings:     list[dict] = []
+        findings: list[dict] = []
 
         if os.path.isdir(path):
             strings_list = self._extract_strings_from_dir(path)
@@ -930,11 +1311,12 @@ class StaticAnalyzer:
         try:
             # Try system 'strings' command first (faster, handles more formats)
             result = subprocess.run(
-                ["strings", "-n", "6", path],
-                capture_output=True, text=True, timeout=60
+                ["strings", "-n", "6", path], capture_output=True, text=True, timeout=60
             )
             if result.returncode == 0:
-                strings = [s.strip() for s in result.stdout.splitlines() if len(s.strip()) >= 6]
+                strings = [
+                    s.strip() for s in result.stdout.splitlines() if len(s.strip()) >= 6
+                ]
                 logger.info("strings command: %d strings from %s", len(strings), path)
                 return strings[:50000]  # Cap at 50k strings
         except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -954,7 +1336,9 @@ class StaticAnalyzer:
                     current = []
             if len(current) >= 6:
                 strings.append("".join(current))
-            logger.info("Python string extraction: %d strings from %s", len(strings), path)
+            logger.info(
+                "Python string extraction: %d strings from %s", len(strings), path
+            )
         except Exception as exc:
             logger.warning("Failed to extract strings from %s: %s", path, exc)
 
@@ -964,9 +1348,25 @@ class StaticAnalyzer:
         """Walk a directory (extracted filesystem) and extract strings from files."""
         all_strings: list[str] = []
         # File types to analyse
-        text_exts = {".conf", ".cfg", ".sh", ".py", ".js", ".lua", ".json",
-                     ".xml", ".ini", ".env", ".txt", ".pem", ".crt", ".key",
-                     ".config", ".yaml", ".yml"}
+        text_exts = {
+            ".conf",
+            ".cfg",
+            ".sh",
+            ".py",
+            ".js",
+            ".lua",
+            ".json",
+            ".xml",
+            ".ini",
+            ".env",
+            ".txt",
+            ".pem",
+            ".crt",
+            ".key",
+            ".config",
+            ".yaml",
+            ".yml",
+        }
         binary_exts = {".bin", ".so", ".elf", "", ".ko", ".img"}
 
         count = 0
@@ -982,7 +1382,9 @@ class StaticAnalyzer:
                     if ext in text_exts:
                         with open(fpath, "r", errors="ignore") as f:
                             lines = f.readlines()
-                        all_strings.extend(line.strip() for line in lines if line.strip())
+                        all_strings.extend(
+                            line.strip() for line in lines if line.strip()
+                        )
                         count += 1
                     elif ext in binary_exts or not ext:
                         strings = self._extract_strings_from_binary(fpath)
@@ -1006,14 +1408,16 @@ class StaticAnalyzer:
                     if key in seen:
                         continue
                     seen.add(key)
-                    findings.append({
-                        "provision":   provision,
-                        "source":      os.path.basename(source),
-                        "description": f"Hard-coded {label} found in firmware",
-                        "severity":    severity,
-                        "evidence":    s[:120] + ("…" if len(s) > 120 else ""),
-                        "type":        "HARDCODED_SECRET",
-                    })
+                    findings.append(
+                        {
+                            "provision": provision,
+                            "source": os.path.basename(source),
+                            "description": f"Hard-coded {label} found in firmware",
+                            "severity": severity,
+                            "evidence": s[:120] + ("…" if len(s) > 120 else ""),
+                            "type": "HARDCODED_SECRET",
+                        }
+                    )
         return findings
 
     def _scan_weak_crypto(self, strings: list[str], source: str) -> list[dict]:
@@ -1027,32 +1431,39 @@ class StaticAnalyzer:
                     if key in seen:
                         continue
                     seen.add(key)
-                    findings.append({
-                        "provision":   "5.4-1",
-                        "source":      os.path.basename(source),
-                        "description": f"Deprecated/weak cryptographic algorithm reference: {label}",
-                        "severity":    severity,
-                        "evidence":    s[:120] + ("…" if len(s) > 120 else ""),
-                        "type":        "WEAK_CRYPTO",
-                    })
+                    findings.append(
+                        {
+                            "provision": "5.4-1",
+                            "source": os.path.basename(source),
+                            "description": f"Deprecated/weak cryptographic algorithm reference: {label}",
+                            "severity": severity,
+                            "evidence": s[:120] + ("…" if len(s) > 120 else ""),
+                            "type": "WEAK_CRYPTO",
+                        }
+                    )
         return findings
 
     def _scan_personal_data_http(self, strings: list[str], source: str) -> list[dict]:
         """Detect plain HTTP URLs that may be used to transmit personal data."""
         findings = []
-        http_urls = [s for s in strings
-                     if re.search(r"\bhttp://", s, re.IGNORECASE)
-                     and not re.search(r"\bhttps://", s, re.IGNORECASE)
-                     and len(s) < 300]
+        http_urls = [
+            s
+            for s in strings
+            if re.search(r"\bhttp://", s, re.IGNORECASE)
+            and not re.search(r"\bhttps://", s, re.IGNORECASE)
+            and len(s) < 300
+        ]
         if http_urls:
-            findings.append({
-                "provision":   "5.8-2",
-                "source":      os.path.basename(source),
-                "description": f"Plain HTTP URL(s) found in firmware — personal data may be transmitted unencrypted ({len(http_urls)} instance(s))",
-                "severity":    "HIGH",
-                "evidence":    "; ".join(http_urls[:3]),
-                "type":        "PLAINTEXT_TRANSMISSION",
-            })
+            findings.append(
+                {
+                    "provision": "5.8-2",
+                    "source": os.path.basename(source),
+                    "description": f"Plain HTTP URL(s) found in firmware — personal data may be transmitted unencrypted ({len(http_urls)} instance(s))",
+                    "severity": "HIGH",
+                    "evidence": "; ".join(http_urls[:3]),
+                    "type": "PLAINTEXT_TRANSMISSION",
+                }
+            )
         return findings
 
     # =========================================================================
@@ -1075,8 +1486,12 @@ class StaticAnalyzer:
         """Estimate effective charset size from sample passwords."""
         charset = 0
         combined = "".join(passwords)
-        if re.search(r"[a-z]", combined): charset += 26
-        if re.search(r"[A-Z]", combined): charset += 26
-        if re.search(r"[0-9]", combined): charset += 10
-        if re.search(r"[^a-zA-Z0-9]", combined): charset += 32
+        if re.search(r"[a-z]", combined):
+            charset += 26
+        if re.search(r"[A-Z]", combined):
+            charset += 26
+        if re.search(r"[0-9]", combined):
+            charset += 10
+        if re.search(r"[^a-zA-Z0-9]", combined):
+            charset += 32
         return max(charset, 2)

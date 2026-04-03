@@ -32,13 +32,12 @@ VERSION = "0.1.0"
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
 logger = logging.getLogger(__name__)
 
 # ── App Setup ─────────────────────────────────────────────────────────────────
-BASE_DIR   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 
 app = Flask(__name__)
@@ -47,12 +46,12 @@ CORS(app, origins="*")
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
 # ── Module Instances ──────────────────────────────────────────────────────────
-scanner         = NetworkScanner()
-vuln_checker    = VulnerabilityChecker()
-ai_engine       = AIEngine()
-reporter        = ReportGenerator(REPORT_DIR)
-exploit         = ExploitTester()
-cls_checker     = CLSChecker()
+scanner = NetworkScanner()
+vuln_checker = VulnerabilityChecker()
+ai_engine = AIEngine()
+reporter = ReportGenerator(REPORT_DIR)
+exploit = ExploitTester()
+cls_checker = CLSChecker()
 static_analyzer = StaticAnalyzer()
 
 """
@@ -92,7 +91,7 @@ if reports_path.is_dir():
         logger.debug(f"Found saved report for job ID: {job_id}")
         with open(item.absolute(), "r") as file:
             content = json.loads(file.read())
-            job =  {
+            job = {
                 "job_id": job_id,
                 "target": content.get("target", "Unknown"),
                 "created_at": content.get("created_at", "Unknown"),
@@ -103,18 +102,22 @@ if reports_path.is_dir():
             job["results"] = content
             jobs[job_id] = job
 
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Helper
 # ─────────────────────────────────────────────────────────────────────────────
 def emit_progress(job_id: str, stage: str, message: str, progress: int):
-    time.sleep(0.2) # Add some delay for observable sequential progress
-    socketio.emit("progress", {
-        "job_id": job_id,
-        "stage": stage,
-        "message": message,
-        "progress": progress,
-        "timestamp": datetime.now().isoformat()
-    })
+    time.sleep(0.2)  # Add some delay for observable sequential progress
+    socketio.emit(
+        "progress",
+        {
+            "job_id": job_id,
+            "stage": stage,
+            "message": message,
+            "progress": progress,
+            "timestamp": datetime.now().isoformat(),
+        },
+    )
 
 
 def run_audit(job_id: str, target: str, options: dict):
@@ -129,7 +132,9 @@ def run_audit(job_id: str, target: str, options: dict):
         emit_progress(job_id, "scan", "Starting network scan...", 5)
         scan_data = scanner.scan(target, options.get("scan_type", "full"))
         results["scan"] = scan_data
-        emit_progress(job_id, "scan", f"Discovered {len(scan_data.get('hosts', []))} host(s)", 20)
+        emit_progress(
+            job_id, "scan", f"Discovered {len(scan_data.get('hosts', []))} host(s)", 20
+        )
 
         # ── 2. Service & Banner Grab ──────────────────────────────────────
         emit_progress(job_id, "enum", "Enumerating services & banners...", 25)
@@ -141,7 +146,12 @@ def run_audit(job_id: str, target: str, options: dict):
         emit_progress(job_id, "vuln", "Checking vulnerability databases...", 42)
         vuln_data = vuln_checker.check(scan_data, enum_data)
         results["vulnerabilities"] = vuln_data
-        emit_progress(job_id, "vuln", f"Found {vuln_data.get('total', 0)} potential vulnerability/ies", 60)
+        emit_progress(
+            job_id,
+            "vuln",
+            f"Found {vuln_data.get('total', 0)} potential vulnerability/ies",
+            60,
+        )
 
         # ── 4. Exploit Testing (safe / non-destructive) ───────────────────
         if options.get("test_exploits", False):
@@ -151,30 +161,42 @@ def run_audit(job_id: str, target: str, options: dict):
             emit_progress(job_id, "exploit", "Exploit testing complete", 68)
 
         # ── 5. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
-        emit_progress(job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks...", 70)
+        emit_progress(
+            job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks...", 70
+        )
         vendor_info = {"vendor_url": options.get("vendor_url", "")}
         cls_data = cls_checker.run_all(scan_data, enum_data, vendor_info)
         results["cls_compliance"] = cls_data
         summary = cls_data.get("summary", {})
-        emit_progress(job_id, "cls",
-                      f"CLS check: {summary.get('passed',0)} passed, "
-                      f"{summary.get('failed',0)} failed, "
-                      f"{summary.get('manual',0)} require manual review", 75)
+        emit_progress(
+            job_id,
+            "cls",
+            f"CLS check: {summary.get('passed',0)} passed, "
+            f"{summary.get('failed',0)} failed, "
+            f"{summary.get('manual',0)} require manual review",
+            75,
+        )
 
         # ── 6. Static / Evidence-Based Analysis (8 non-network provisions) ─
-        emit_progress(job_id, "static", "Running static analysis & evidence checks...", 76)
-        firmware_path  = options.get("firmware_path", "") or None
-        questionnaire  = options.get("questionnaire") or {}
-        static_data    = static_analyzer.run_all(
+        emit_progress(
+            job_id, "static", "Running static analysis & evidence checks...", 76
+        )
+        firmware_path = options.get("firmware_path", "") or None
+        questionnaire = options.get("questionnaire") or {}
+        static_data = static_analyzer.run_all(
             firmware_path=firmware_path,
             questionnaire=questionnaire,
         )
         results["static_analysis"] = static_data
         s_summary = static_data.get("summary", {})
-        emit_progress(job_id, "static",
-                      f"Static analysis: {s_summary.get('passed',0)} passed, "
-                      f"{s_summary.get('failed',0)} failed, "
-                      f"{s_summary.get('manual',0)} require manual review", 78)
+        emit_progress(
+            job_id,
+            "static",
+            f"Static analysis: {s_summary.get('passed',0)} passed, "
+            f"{s_summary.get('failed',0)} failed, "
+            f"{s_summary.get('manual',0)} require manual review",
+            78,
+        )
 
         # ── 6. AI Analysis ────────────────────────────────────────────────
         emit_progress(job_id, "ai", "Running AI analysis & patch recommendations…", 80)
@@ -187,7 +209,7 @@ def run_audit(job_id: str, target: str, options: dict):
         jobs[job_id]["completed_at"] = datetime.now().isoformat()
         jobs[job_id].update({"status": "completed", "results": results})
         reporter.generate(job_id, jobs[job_id])
-        
+
         emit_progress(job_id, "done", "Audit complete!", 100)
         socketio.emit("audit_complete", jobs[job_id])
 
@@ -205,29 +227,30 @@ def run_audit(job_id: str, target: str, options: dict):
 def index():
     return "<p>Verity API</p>"
 
+
 @app.route("/api/discover", methods=["POST"])
 def discover():
     """Quick local-network discovery — returns live hosts."""
-    data   = request.json or {}
+    data = request.json or {}
     subnet = data.get("subnet", scanner.detect_local_subnet())
-    hosts  = scanner.discover_hosts(subnet)
+    hosts = scanner.discover_hosts(subnet)
     return jsonify({"subnet": subnet, "hosts": hosts})
 
 
 @app.route("/api/audit", methods=["POST"])
 def start_audit():
     """Kick off a full audit job."""
-    data   = request.json or {}
+    data = request.json or {}
     target = data.get("target", "").strip()
     if not target:
         return jsonify({"error": "target IP or range is required"}), 400
 
     job_id = str(uuid.uuid4())
     options = {
-        "scan_type":     data.get("scan_type", "full"),
+        "scan_type": data.get("scan_type", "full"),
         "test_exploits": data.get("test_exploits", False),
-        "aggressive":    data.get("aggressive", False),
-        "vendor_url":    data.get("vendor_url", ""),
+        "aggressive": data.get("aggressive", False),
+        "vendor_url": data.get("vendor_url", ""),
         "firmware_path": data.get("firmware_path", ""),
         "questionnaire": data.get("questionnaire", {}),
     }
@@ -238,8 +261,9 @@ def start_audit():
         "created_at": datetime.now().isoformat(),
     }
 
-    thread = threading.Thread(target=run_audit,
-                              args=(job_id, target, options), daemon=True)
+    thread = threading.Thread(
+        target=run_audit, args=(job_id, target, options), daemon=True
+    )
     thread.start()
     return jsonify(jobs[job_id])
 
@@ -261,14 +285,18 @@ def get_audit(job_id):
         return jsonify({"error": "Job not found"}), 404
     return jsonify(job)
 
+
 @app.route("/api/jobs", methods=["GET"])
 def list_jobs():
-    summary = [{
-        "job_id": job_id,
-        "target": job["target"],
-        "status": job["status"],
-        "created_at": job["created_at"],
-    } for job_id, job in jobs.items()]
+    summary = [
+        {
+            "job_id": job_id,
+            "target": job["target"],
+            "status": job["status"],
+            "created_at": job["created_at"],
+        }
+        for job_id, job in jobs.items()
+    ]
     return jsonify(sorted(summary, key=lambda x: x["created_at"], reverse=True))
 
 
@@ -281,19 +309,18 @@ def get_report(job_id):
     if fmt == "html":
         path = os.path.join(REPORT_DIR, f"report_{job_id}.html")
         if os.path.exists(path):
-            return send_from_directory(os.path.dirname(path),
-                                       os.path.basename(path))
+            return send_from_directory(os.path.dirname(path), os.path.basename(path))
     return jsonify(job.get("results", {}))
 
 
 @app.route("/api/ai/query", methods=["POST"])
 def ai_query():
     """Ad-hoc AI chat about a specific job or a free question."""
-    data     = request.json or {}
+    data = request.json or {}
     question = data.get("question", "")
-    job_id   = data.get("job_id")
-    context  = jobs.get(job_id, {}).get("results") if job_id else None
-    answer   = ai_engine.query(question, context)
+    job_id = data.get("job_id")
+    context = jobs.get(job_id, {}).get("results") if job_id else None
+    answer = ai_engine.query(question, context)
     return jsonify({"answer": answer})
 
 
@@ -304,9 +331,9 @@ def ai_exploit():
     Uses the local Ollama GPU model. Safe — generates verification scripts only,
     not weaponised payloads. Output is for authorised pen-testing use only.
     """
-    data    = request.json or {}
+    data = request.json or {}
     finding = data.get("finding", {})
-    job_id  = data.get("job_id")
+    job_id = data.get("job_id")
 
     if not finding:
         return jsonify({"error": "No finding data provided"}), 400
@@ -317,13 +344,15 @@ def ai_exploit():
 
 @app.route("/api/status", methods=["GET"])
 def status():
-    return jsonify({
-        "online": True,
-        "ai_available":  ai_engine.is_available(),
-        "nmap_available": scanner.nmap_available(),
-        "version": VERSION,
-        "timestamp": datetime.now().isoformat()
-    })
+    return jsonify(
+        {
+            "online": True,
+            "ai_available": ai_engine.is_available(),
+            "nmap_available": scanner.nmap_available(),
+            "version": VERSION,
+            "timestamp": datetime.now().isoformat(),
+        }
+    )
 
 
 @app.route("/api/static/analyse", methods=["POST"])
@@ -333,7 +362,7 @@ def static_analyse():
     Accepts a questionnaire dict and optional firmware_path.
     Returns structured CLS results for the 8 non-network provisions.
     """
-    data          = request.json or {}
+    data = request.json or {}
     firmware_path = data.get("firmware_path", "") or None
     questionnaire = data.get("questionnaire", {})
 
@@ -362,7 +391,16 @@ def questionnaire_schema():
     """Return the full questionnaire schema with field descriptions."""
     schema = {
         "description": "CLS(IoT) SP-151-4 Static Analysis Questionnaire — covers 8 non-network provisions",
-        "provisions_covered": ["5.1-2", "5.3-2", "5.3-10", "5.4-1", "5.4-2", "5.4-3", "5.4-4", "5.8-2"],
+        "provisions_covered": [
+            "5.1-2",
+            "5.3-2",
+            "5.3-10",
+            "5.4-1",
+            "5.4-2",
+            "5.4-3",
+            "5.4-4",
+            "5.8-2",
+        ],
         "fields": {
             "5.1-2 — Password Generation Randomness": {
                 "force_password_change_on_init": "bool — True if device forces user to set password at first boot (provision N/A if True)",
@@ -416,9 +454,10 @@ def questionnaire_schema():
                 "personal_data_cipher_suite": "str — e.g. 'ECDHE-RSA-AES256-GCM-SHA384'",
                 "personal_data_encryption_algorithm": "str — e.g. 'AES-256-GCM' (for data-at-rest encryption)",
             },
-        }
+        },
     }
     return jsonify(schema)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # WebSocket
@@ -432,8 +471,7 @@ def on_connect():
 def on_subscribe(data):
     job_id = data.get("job_id")
     if job_id and job_id in jobs:
-        emit("subscribed", {"job_id": job_id,
-                            "status": jobs[job_id]["status"]})
+        emit("subscribed", {"job_id": job_id, "status": jobs[job_id]["status"]})
 
 
 if __name__ == "__main__":
