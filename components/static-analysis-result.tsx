@@ -106,7 +106,7 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
             </thead>
             <tbody>
               {fwf.map((_finding) => (
-                <tr>
+                <tr key={_finding.provision}>
                   <td>
                     <span
                       className={

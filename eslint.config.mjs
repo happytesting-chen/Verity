@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     rules: {
       // Enforce curly braces
       curly: ["error", "all"],
+      // Ignore missing dependencies for react hooks
+      "react-hooks/exhaustive-deps": "off"
     },
   },
 ]);

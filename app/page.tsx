@@ -65,6 +65,7 @@ export default function Home() {
 
   const unloadDisplayedJob = (job: AuditJob) => {
     setDisplayedJobs((_prevState) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { [job.job_id]: _, ..._newState } = _prevState
       return _newState
     })
@@ -224,7 +225,9 @@ export default function Home() {
     document.body.style.overflow = 'hidden'
   }
   function closeExploitModal(event: React.MouseEvent): void {
-    if (event && event.target !== document.getElementById('xmodal-backdrop')) return
+    if (event && event.target !== document.getElementById('xmodal-backdrop')) {
+      return
+    }
     const backdrop = document.getElementById('xmodal-backdrop')!
     backdrop.classList.add('hidden')
     backdrop.classList.remove('flex')
@@ -233,7 +236,9 @@ export default function Home() {
 
   function copyExploitOutput(): void {
     const text = document.getElementById('xmodal-pre')!.textContent
-    if (!text) return
+    if (!text) {
+      return
+    }
     navigator.clipboard
       .writeText(text)
       .then(() => {

@@ -36,7 +36,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
   // ── Tabs ───────────────────────────────────────────────────────────────────
   function switchTab(jobId: string, name: string): void {
     const panel = document.getElementById(`results-${jobId}`)
-    if (!panel) return
+    if (!panel) {
+      return
+    }
     const names = ['findings', 'cls', 'static', 'ai', 'exploits', 'chat'].filter((n) =>
       document.getElementById(`tab-${n}-${jobId}`)
     )
@@ -45,19 +47,25 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
       .forEach((t, i) => t.classList.toggle('active', names[i] === name))
     names.forEach((n) => {
       const el = document.getElementById(`tab-${n}-${jobId}`)
-      if (el) el.classList.toggle('active', n === name)
+      if (el) {
+        el.classList.toggle('active', n === name)
+      }
     })
   }
 
   // ── Toggle evidence drawer ─────────────────────────────────────────────────
   function toggleDetail(id: string): void {
     const el = document.getElementById(id)
-    if (!el) return
+    if (!el) {
+      return
+    }
     el.classList.toggle('hidden')
     const idx = id.split('-').pop()
     const jid = id.split('-').slice(1, -1).join('-')
     const btn = document.getElementById(`evbtn-${jid}-${idx}`)
-    if (btn) btn.textContent = el.classList.contains('hidden') ? '▼ Evidence' : '▲ Hide'
+    if (btn) {
+      btn.textContent = el.classList.contains('hidden') ? '▼ Evidence' : '▲ Hide'
+    }
   }
 
   async function genExploit(finding: Finding, idx: number): Promise<void> {
@@ -87,7 +95,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
     if (detail?.classList.contains('hidden')) {
       detail.classList.remove('hidden')
       const evBtn = document.getElementById(`evbtn-${jobId}-${idx}`)
-      if (evBtn) evBtn.textContent = '▲ Hide'
+      if (evBtn) {
+        evBtn.textContent = '▲ Hide'
+      }
     }
 
     try {
@@ -121,7 +131,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         btn.disabled = false
         btn.textContent = '🔥 Generate Exploit'
       }
-      if (spin) spin.style.display = 'none'
+      if (spin) {
+        spin.style.display = 'none'
+      }
     }
   }
 
@@ -130,7 +142,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
     const inp = document.getElementById(`chat-input-${jobId}`) as HTMLInputElement
     const msgs = document.getElementById(`chat-msgs-${jobId}`)!
     const q = inp.value.trim()
-    if (!q) return
+    if (!q) {
+      return
+    }
     const um = document.createElement('div')
     um.className =
       'px-[13px] py-2.25 rounded-md font-mono text-[0.81em] leading-[1.6] bg-accent/[0.08] border border-accent/[0.15] text-accent'
@@ -587,7 +601,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
             </div>
             <ul className="pl-4">
               {(ai.compliance_notes || []).map((c) => (
-                <li className="my-1.5 font-mono text-[0.84em]">{esc(c)}</li>
+                <li key={c} className="my-1.5 font-mono text-[0.84em]">
+                  {esc(c)}
+                </li>
               ))}
             </ul>
           </div>
@@ -619,7 +635,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
                 <th>Result</th>
               </tr>
               {exploits.tests.map((t) => (
-                <tr>
+                <tr key={t.test}>
                   <td className="font-mono">
                     {t.confirmed ? '✅' : '❌'} ${esc(t.test)}
                   </td>
@@ -653,7 +669,9 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
               id={`chat-input-${jobId}`}
               placeholder="Ask about this audit…"
               onKeyDown={(e) => {
-                if (e.key === 'Enter') sendChat(jobId)
+                if (e.key === 'Enter') {
+                  sendChat(jobId)
+                }
               }}
             />
             <button
