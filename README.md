@@ -1,13 +1,13 @@
 # ⚡ IoT PenTest Tool — AI Security Auditor
 
-A portable, AI-powered penetration testing tool for IoT devices and routers.
-Runs locally on Windows 11 with GPU acceleration via your RTX 4060.
+A portable, AI-powered penetration testing tool for IoT devices.
+Runs locally on Linux with GPU acceleration via your RTX 4060.
 
 ---
 
 ## Features
 
-- **Network Discovery** — Auto-scan your local subnet for IoT devices and routers
+- **Network Discovery** — Auto-scan your local subnet for IoT devices
 - **Port & Service Scanning** — Full IoT port coverage via nmap (fallback: socket scanner)
 - **CVE Database** — 11+ known IoT/router CVEs matched against scan results
 - **Vulnerability Detection** — Misconfigurations, weak protocols, default credentials
@@ -22,15 +22,25 @@ Runs locally on Windows 11 with GPU acceleration via your RTX 4060.
 ## Requirements
 
 ### Required
-- **Python 3.11+** — https://python.org
-- **Windows 11** (also works on Linux/macOS)
+- Linux (e.g. Ubuntu LTS)
+- [Node.js](https://nodejs.org/en/download/): for frontend development
+- [Python 3.11+](https://python.org): for backend development
+
+### For frontend development
+
+- The frontend is a [Next.js](https://nextjs.org) project which requires [Node.js](https://nodejs.org/en/download/) to run
+- Download and install [Node.js](https://nodejs.org/en/download/) (which comes with **nvm** and **npm** tools), based on the following selections:
+  - Get Node.js **v24.14.1 (LTS)** (or latest LTS version)
+  - for **Linux** (or other platforms)
+  - using **nvm**
+  - with **npm**
 
 ### Strongly Recommended
 - **nmap** — https://nmap.org/download.html  
   Install with "Add to PATH" checked. Enables OS detection, version scanning, scripts.  
   *(Without nmap, a basic socket scanner is used as fallback)*
 
-  If encountered privilege issue when running `nmap` on Linux, you can grant specific Linux capabilities to the `nmap` executable:
+  If encountered privilege issue when running `nmap`, you can grant specific Linux capabilities to the `nmap` executable:
 
   ```
   sudo setcap cap_net_raw,cap_net_admin,cap_net_bind_service+eip /usr/bin/nmap
@@ -56,25 +66,34 @@ Runs locally on Windows 11 with GPU acceleration via your RTX 4060.
 
 ## Installation & Launch
 
-### Windows (Quickstart)
-```
-1. Unzip the tool folder
-2. Double-click start.bat
-3. Browser opens at http://localhost:5000
-```
+### Install dependencies
 
-### Manual (any OS)
 ```bash
-cd iot-pentester
-pip install -r requirements.txt
+# Install npm dependencies
+npm ci
 
-# Start Ollama (in a separate terminal)
-ollama serve
-
-cd backend
-python app.py
+# Install Python3 dependencies
+pip3 install -r requirements.txt
 ```
-Then open: http://localhost:5000
+
+### Configure Environment Variables
+
+Open `.env` file and update following variables:
+- `NEXT_PUBLIC_API_SERVER` - it should point to the VM or host running the backend python code
+
+### Start Ollama (in a separate terminal)
+```bash
+ollama serve
+```
+
+### Launch frontend and backend
+```bash
+npm run dev
+```
+
+### View the web app
+
+Navigate browser to `http://<app>:3000`
 
 ---
 

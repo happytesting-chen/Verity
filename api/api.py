@@ -27,6 +27,8 @@ from modules.exploit_tester import ExploitTester
 from modules.cls_checker import CLSChecker
 from modules.static_analyzer import StaticAnalyzer
 
+VERSION = "0.1.0"
+
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging.basicConfig(
     level=logging.INFO,
@@ -36,10 +38,9 @@ logger = logging.getLogger(__name__)
 
 # ── App Setup ─────────────────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATIC_DIR = os.path.join(BASE_DIR, "frontend")
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 
-app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="")
+app = Flask(__name__)
 app.config["SECRET_KEY"] = os.urandom(24).hex()
 CORS(app, origins="*")
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
@@ -58,6 +59,7 @@ In-memory job store
 
 jobs = {
     <job_id>: {
+        job_id,
         target,
         created_at,
         started_at,
@@ -82,7 +84,7 @@ jobs = {}
 reports_path = pathlib.Path(REPORT_DIR)
 if reports_path.is_dir():
     for item in reports_path.iterdir():
-        match = re.match("^report_([a-z0-9-]+)\.json$", item.name)
+        match = re.match("^report_([a-z0-9-]+)\\.json$", item.name)
         if not match:
             continue
         job_id = match.group(1)
@@ -90,6 +92,7 @@ if reports_path.is_dir():
         with open(item.absolute(), "r") as file:
             content = json.loads(file.read())
             job =  {
+                "job_id": job_id,
                 "target": content.get("target", "Unknown"),
                 "created_at": content.get("created_at", "Unknown"),
                 "started_at": content.get("started_at", "Unknown"),
@@ -184,7 +187,7 @@ def run_audit(job_id: str, target: str, options: dict):
         reporter.generate(job_id, jobs[job_id])
         
         emit_progress(job_id, "done", "Audit complete!", 100)
-        socketio.emit("audit_complete", {"job_id": job_id, "results": results})
+        socketio.emit("audit_complete", jobs[job_id])
 
     except Exception as exc:
         logger.exception("Audit %s failed", job_id)
@@ -196,10 +199,9 @@ def run_audit(job_id: str, target: str, options: dict):
 # ─────────────────────────────────────────────────────────────────────────────
 # Routes
 # ─────────────────────────────────────────────────────────────────────────────
-@app.route("/")
+@app.route("/api/")
 def index():
-    return send_from_directory(STATIC_DIR, "index.html")
-
+    return "<p>Verity API</p>"
 
 @app.route("/api/discover", methods=["POST"])
 def discover():
@@ -227,13 +229,17 @@ def start_audit():
         "firmware_path": data.get("firmware_path", ""),
         "questionnaire": data.get("questionnaire", {}),
     }
-    jobs[job_id] = {"status": "queued", "target": target,
-                    "created_at": datetime.now().isoformat()}
+    jobs[job_id] = {
+        "job_id": job_id,
+        "status": "queued",
+        "target": target,
+        "created_at": datetime.now().isoformat(),
+    }
 
     thread = threading.Thread(target=run_audit,
                               args=(job_id, target, options), daemon=True)
     thread.start()
-    return jsonify({"job_id": job_id, "status": "queued"})
+    return jsonify(jobs[job_id])
 
 
 @app.route("/api/cls/<job_id>", methods=["GET"])
@@ -253,19 +259,15 @@ def get_audit(job_id):
         return jsonify({"error": "Job not found"}), 404
     return jsonify(job)
 
-
 @app.route("/api/jobs", methods=["GET"])
 def list_jobs():
-    summary = []
-    for job_id, job in jobs.items():
-        job_results = job.get("results", job) # compatible across old and new results
-        summary.append({
-            "job_id": job_id,
-            "target": job["target"],
-            "status": job["status"],
-            "started_at": job_results.get("started_at", job_results.get("created_at", "Unknown"))
-        })
-    return jsonify(sorted(summary, key=lambda x: x["started_at"], reverse=True))
+    summary = [{
+        "job_id": job_id,
+        "target": job["target"],
+        "status": job["status"],
+        "created_at": job["created_at"],
+    } for job_id, job in jobs.items()]
+    return jsonify(sorted(summary, key=lambda x: x["created_at"], reverse=True))
 
 
 @app.route("/api/report/<job_id>", methods=["GET"])
@@ -314,10 +316,10 @@ def ai_exploit():
 @app.route("/api/status", methods=["GET"])
 def status():
     return jsonify({
-        "status": "online",
+        "online": True,
         "ai_available":  ai_engine.is_available(),
         "nmap_available": scanner.nmap_available(),
-        "version": "1.0.0",
+        "version": VERSION,
         "timestamp": datetime.now().isoformat()
     })
 
@@ -416,7 +418,6 @@ def questionnaire_schema():
     }
     return jsonify(schema)
 
-
 # ─────────────────────────────────────────────────────────────────────────────
 # WebSocket
 # ─────────────────────────────────────────────────────────────────────────────
@@ -433,8 +434,7 @@ def on_subscribe(data):
                             "status": jobs[job_id]["status"]})
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
     logger.info("Starting IoT PenTest Tool on http://localhost:5000")
-    socketio.run(app, host="0.0.0.0", port=5000, debug=False)
+    socketio.run(app, host="0.0.0.0", port=5000, debug=True, allow_unsafe_werkzeug=True)
