@@ -474,4 +474,6 @@ def on_subscribe(data):
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
     logger.info(f"Starting IoT PenTest Tool on http://localhost:{LISTEN_PORT}")
-    socketio.run(app, host=LISTEN_HOST, port=LISTEN_PORT, debug=True, allow_unsafe_werkzeug=True)
+    socketio.run(
+        app, host=LISTEN_HOST, port=LISTEN_PORT, debug=True, allow_unsafe_werkzeug=True
+    )
