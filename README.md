@@ -22,63 +22,68 @@ Runs locally on Linux with GPU acceleration via your RTX 4060.
 ## Requirements
 
 ### Required
-- Linux (e.g. Ubuntu LTS)
-- [Node.js](https://nodejs.org/en/download/): for frontend development
-- [Python 3.11+](https://python.org): for backend development
+- Linux (e.g. Ubuntu LTS) - recommended for code development and deployment
+- [Node.js](https://nodejs.org/en/download/) - for frontend development
+- [Python 3.11+](https://python.org) - for backend development
+- [nmap](https://nmap.org/download.html) - for network scanning
+- [Ollama](https://ollama.ai) - for AI analysis
 
-### For frontend development
+### Setup Node.js for frontend development
 
-- The frontend is a [Next.js](https://nextjs.org) project which requires [Node.js](https://nodejs.org/en/download/) to run
-- Download and install [Node.js](https://nodejs.org/en/download/) (which comes with **nvm** and **npm** tools), based on the following selections:
-  - Get Node.js **v24.14.1 (LTS)** (or latest LTS version)
-  - for **Linux** (or other platforms)
-  - using **nvm**
-  - with **npm**
+The frontend is a [Next.js](https://nextjs.org) project which requires the installation of [Node.js](https://nodejs.org/en/download/).
 
-### Strongly Recommended
-- **nmap** — https://nmap.org/download.html  
-  Install with "Add to PATH" checked. Enables OS detection, version scanning, scripts.  
-  *(Without nmap, a basic socket scanner is used as fallback)*
+Download and install [Node.js](https://nodejs.org/en/download/) (which comes with **nvm** and **npm** tools) using the following selections:
+- Get Node.js **v24.14.1 (LTS)** (or latest LTS version)
+- for **Linux** (or other platforms)
+- using **nvm**
+- with **npm**
 
-  If encountered privilege issue when running `nmap`, you can grant specific Linux capabilities to the `nmap` executable:
+### Install nmap for network scanning
 
-  ```
-  sudo setcap cap_net_raw,cap_net_admin,cap_net_bind_service+eip /usr/bin/nmap
-  ```
+> Note: Without nmap, a basic socket scanner will be used as fallback (not recommended)
 
-  Then inform `nmap` to use the capabilities by setting the environment variable:
+Install [**nmap**](https://nmap.org/download.html) with "Add to PATH" checked. Enables OS detection, version scanning, scripts.  
 
-  ```
-  export NMAP_PRIVILEGED=true
-  ```
+If encounter privilege issue when running `nmap`, you can grant specific Linux capabilities to the `nmap` executable:
 
-### For AI Analysis (RTX 4060 GPU)
-- **Ollama** — https://ollama.ai  
-  After installing, pull a model:
-  ```
-  ollama pull llama3        ← Best for analysis (~4.7GB)
-  ollama pull mistral       ← Faster, still very capable (~4.1GB)
-  ollama pull phi3          ← Smallest, good for low VRAM (~2.4GB)
-  ```
-  Ollama automatically uses your RTX 4060 GPU for fast inference.
+```bash
+sudo setcap cap_net_raw,cap_net_admin,cap_net_bind_service+eip /usr/bin/nmap
+```
+
+Then inform `nmap` to use the capabilities by setting the environment variable:
+
+```bash
+export NMAP_PRIVILEGED=true
+```
+
+### Use Ollama for AI Analysis
+
+Install [**Ollama**](https://ollama.ai) and pull a model for usage:
+```bash
+ollama pull llama3        ← Best for analysis (~4.7GB)
+ollama pull mistral       ← Faster, still very capable (~4.1GB)
+ollama pull phi3          ← Smallest, good for low VRAM (~2.4GB)
+```
+
+Ollama will automatically use your GPU for fast inference.
 
 ---
 
 ## Installation & Launch
 
-### Install dependencies
+### Install dependencies automatically
 
 ```bash
-# Install npm dependencies
+# Install npm dependencies for frontend codes
 npm ci
 
-# Install Python3 dependencies
+# Install Python3 dependencies for backend codes
 pip3 install -r requirements.txt
 ```
 
 ### Configure Environment Variables
 
-Open `.env` file and update following variables:
+Open `.env` file and update the following variables:
 - `NEXT_PUBLIC_API_SERVER` - it should point to the VM or host running the backend python code
 
 ### Start Ollama (in a separate terminal)
@@ -86,9 +91,21 @@ Open `.env` file and update following variables:
 ollama serve
 ```
 
-### Launch frontend and backend
+### Launch api and app servers (in separate terminal(s))
+
 ```bash
+# Launch both api server (flask) and app server (nextjs)
 npm run dev
+```
+
+Alternatively, the api server and app server can be launched separately using following commands:
+
+```bash
+# Launch api server (flask)
+npm run flask-dev
+
+# Launch app server (nextjs)
+npm run next-dev
 ```
 
 ### View the web app
@@ -123,37 +140,34 @@ After the audit:
 
 ---
 
-## Project Structure
+## Backend modules
 
 ```
-iot-pentester/
-├── start.bat                   ← Windows launcher
-├── requirements.txt
-├── backend/
-│   └── app.py                  ← Flask REST API + WebSocket server
-├── frontend/
-│   └── index.html              ← Web UI (served by Flask)
-├── modules/
+verity/
+├── ...
+├── modules/                    ← backend modules
 │   ├── scanner.py              ← nmap/socket network scanner
+│   ├── cls_checker.py          ← CLS test requirement checks
 │   ├── vuln_checker.py         ← CVE DB + misconfig + default cred checks
 │   ├── ai_engine.py            ← Ollama LLM integration
 │   ├── exploit_tester.py       ← Safe exploit validation
+│   ├── static_analyzer.py      ← Static / evidence-based analyzer
 │   └── reporter.py             ← HTML/JSON report generator
-└── reports/                    ← Generated reports saved here
+└── ...
 ```
 
 ---
 
 ## Scanned Vulnerability Categories
 
-| Category | Examples |
-|---|---|
-| CVE Matches | Misfortune Cookie, CallStranger, Shellshock, Log4Shell, Hikvision RCE |
-| Cleartext Protocols | Telnet (23, 2323), FTP (21), plain MQTT (1883) |
-| Exposed Services | TR-069/CWMP (7547), ADB (5555), UPnP (1900) |
-| Weak TLS | SSLv3, TLSv1.0, TLSv1.1 |
-| Default Credentials | admin/admin, root/root, and vendor-specific defaults |
-| Dangerous HTTP Methods | PUT, DELETE, TRACE |
+| Category               | Examples                                                              |
+|------------------------|-----------------------------------------------------------------------|
+| CVE Matches            | Misfortune Cookie, CallStranger, Shellshock, Log4Shell, Hikvision RCE |
+| Cleartext Protocols    | Telnet (23, 2323), FTP (21), plain MQTT (1883)                        |
+| Exposed Services       | TR-069/CWMP (7547), ADB (5555), UPnP (1900)                           |
+| Weak TLS               | SSLv3, TLSv1.0, TLSv1.1                                               |
+| Default Credentials    | admin/admin, root/root, and vendor-specific defaults                  |
+| Dangerous HTTP Methods | PUT, DELETE, TRACE                                                    |
 
 ---
 
@@ -167,11 +181,11 @@ Unauthorized scanning may violate computer crime laws.
 
 ## AI Model Recommendations for RTX 4060 (8GB VRAM)
 
-| Model | VRAM | Speed | Quality |
-|---|---|---|---|
-| llama3:8b | ~5GB | Fast | ⭐⭐⭐⭐ |
-| mistral:7b | ~4GB | Fast | ⭐⭐⭐⭐ |
-| phi3:mini | ~2.5GB | Very fast | ⭐⭐⭐ |
-| llama3:70b (Q4) | ~35GB | Slow | ⭐⭐⭐⭐⭐ |
+| Model           | VRAM   | Speed     | Quality      |
+|-----------------|--------|-----------|--------------|
+| llama3:8b       | ~5GB   | Fast      | ⭐⭐⭐⭐   |
+| mistral:7b      | ~4GB   | Fast      | ⭐⭐⭐⭐   |
+| phi3:mini       | ~2.5GB | Very fast | ⭐⭐⭐      |
+| llama3:70b (Q4) | ~35GB  | Slow      | ⭐⭐⭐⭐⭐ |
 
-For your RTX 4060 8GB, `llama3:8b` or `mistral:7b` are the best choices.
+For RTX 4060 8GB, `llama3:8b` or `mistral:7b` are the best choices.
