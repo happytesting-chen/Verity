@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import json
+import time
 import uuid
 import logging
 import pathlib
@@ -106,6 +107,7 @@ if reports_path.is_dir():
 # Helper
 # ─────────────────────────────────────────────────────────────────────────────
 def emit_progress(job_id: str, stage: str, message: str, progress: int):
+    time.sleep(0.2) # Add some delay for observable sequential progress
     socketio.emit("progress", {
         "job_id": job_id,
         "stage": stage,
