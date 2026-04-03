@@ -6,7 +6,6 @@ Generates HTML and JSON pentest reports.
 import os
 import json
 import logging
-from datetime import datetime
 
 logger = logging.getLogger(__name__)
 

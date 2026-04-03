@@ -35,12 +35,9 @@ questionnaire fills the gaps that binary analysis cannot determine.
 import os
 import re
 import math
-import hashlib
 import logging
 import subprocess
-import struct
 from datetime import datetime
-from typing import Any
 
 logger = logging.getLogger(__name__)
 

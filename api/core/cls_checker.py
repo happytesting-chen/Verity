@@ -27,9 +27,7 @@ import ssl
 import urllib.request
 import urllib.error
 import urllib.parse
-import json
 import re
-import math
 import logging
 from datetime import datetime
 

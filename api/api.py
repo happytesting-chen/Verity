@@ -20,15 +20,15 @@ from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from flask_socketio import SocketIO, emit
 
-from modules.scanner import NetworkScanner
-from modules.vuln_checker import VulnerabilityChecker
-from modules.ai_engine import AIEngine
-from modules.reporter import ReportGenerator
-from modules.exploit_tester import ExploitTester
-from modules.cls_checker import CLSChecker
-from modules.static_analyzer import StaticAnalyzer
+from api.core import NetworkScanner
+from api.core import VulnerabilityChecker
+from api.core import AIEngine
+from api.core import ReportGenerator
+from api.core import ExploitTester
+from api.core import CLSChecker
+from api.core import StaticAnalyzer
 
-VERSION = "0.1.0"
+from api.constants import LISTEN_HOST, LISTEN_PORT, REPORT_DIR, VERSION
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -37,9 +37,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # ── App Setup ─────────────────────────────────────────────────────────────────
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPORT_DIR = os.path.join(BASE_DIR, "reports")
-
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.urandom(24).hex()
 CORS(app, origins="*")
@@ -476,5 +473,5 @@ def on_subscribe(data):
 
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
-    logger.info("Starting IoT PenTest Tool on http://localhost:5000")
-    socketio.run(app, host="0.0.0.0", port=5000, debug=True, allow_unsafe_werkzeug=True)
+    logger.info(f"Starting IoT PenTest Tool on http://localhost:{LISTEN_PORT}")
+    socketio.run(app, host=LISTEN_HOST, port=LISTEN_PORT, debug=True, allow_unsafe_werkzeug=True)
