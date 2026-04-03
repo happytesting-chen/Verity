@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "flask-dev": "FLASK_DEBUG=1 python3 api/api.py",
-    "next-dev": "next dev",
-    "dev": "npm run flask-dev & npm run next-dev",
+    "dev:backend": "FLASK_DEBUG=1 python3 api/api.py",
+    "dev:frontend": "next dev",
+    "dev": "npm run dev:backend & npm run dev:frontend",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

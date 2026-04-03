@@ -101,11 +101,11 @@ npm run dev
 Alternatively, the api server and app server can be launched separately using following commands:
 
 ```bash
-# Launch api server (flask)
-npm run flask-dev
+# Launch (development) api server (powered by flask)
+npm run dev:backend
 
-# Launch app server (nextjs)
-npm run next-dev
+# Launch (development) app server (powered by nextjs)
+npm run dev:frontend
 ```
 
 ### View the web app
