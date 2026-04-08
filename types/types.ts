@@ -9,6 +9,7 @@ export interface Host {
 export interface SystemStatus {
   online: boolean
   ai_available?: boolean
+  ai_provider?: string
   nmap_available?: boolean
   version?: string
   timestamp: Date

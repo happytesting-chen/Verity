@@ -46,9 +46,7 @@ export const Header = ({
             {'AI: '}
             {status == undefined
               ? 'Checking…'
-              : status.ai_available
-                ? 'GPU Ready'
-                : 'Install Ollama'}
+              : status.ai_provider?.toUpperCase() || 'None'}
           </span>
         </div>
       </div>
