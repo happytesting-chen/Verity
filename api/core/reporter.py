@@ -43,6 +43,8 @@ class ReportGenerator:
         ai = results.get("ai_analysis", {})
         scan = results.get("scan", {})
         exploits = results.get("exploits", {})
+        cls = results.get("cls_compliance", {})
+        static = results.get("static_analysis", {})
 
         findings = vulns.get("findings", [])
         hosts = scan.get("hosts", [])
@@ -78,8 +80,8 @@ class ReportGenerator:
 
         # Exploit rows
         exploit_rows = ""
-        for ex in exploits.get("tests", []):
-            icon = "✅" if ex["confirmed"] else "❌"
+        for ex in (exploits or {}).get("tests", []):
+            icon = "&#x2705;" if ex["confirmed"] else "&#x274C;"
             color = SEVERITY_COLORS.get(ex.get("severity", "INFO"), "#636e72")
             exploit_rows += f"""
             <tr>
@@ -102,6 +104,20 @@ class ReportGenerator:
         compliance_html = "".join(
             f"<li>{c}</li>" for c in ai.get("compliance_notes", [])
         )
+
+        # CLS Compliance provisions
+        cls_provisions_html = self._build_provisions_html(
+            cls.get("provisions", []), cls.get("summary", {})
+        )
+
+        # Static Analysis provisions
+        static_provisions_html = self._build_provisions_html(
+            static.get("provisions", []) if static else [],
+            static.get("summary", {}) if static else {},
+        )
+
+        # SP-151-5 test results
+        sp151_html = self._build_sp151_html(results)
 
         return f"""<!DOCTYPE html>
 <html lang="en">
@@ -128,6 +144,7 @@ class ReportGenerator:
   td{{padding:8px 10px;border-bottom:1px solid #21262d;vertical-align:top}}
   tr:hover td{{background:#1c2128}}
   .badge{{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.75em;font-weight:bold;color:#fff}}
+  .badge-pass{{background:#238636}} .badge-fail{{background:#da3633}} .badge-warn{{background:#d29922}} .badge-manual{{background:#636e72}}
   code{{background:#0d1117;padding:2px 6px;border-radius:3px;color:#79c0ff;font-size:.85em}}
   .patch-cell{{color:#3fb950;font-size:.82em}}
   .ai-raw{{background:#0d1117;padding:20px;border-radius:6px;white-space:pre-wrap;word-break:break-word;color:#c9d1d9;font-size:.82em;max-height:600px;overflow-y:auto}}
@@ -136,12 +153,22 @@ class ReportGenerator:
   .risk-meter{{text-align:center;padding:20px}}
   .risk-num{{font-size:4em;font-weight:bold;color:{risk_color}}}
   .footer{{text-align:center;padding:30px;color:#484f58;font-size:.8em}}
+  .prov-row{{background:#161b22;border:1px solid #30363d;border-radius:6px;margin:8px 0;padding:12px 16px}}
+  .prov-header{{display:flex;align-items:center;gap:10px;margin-bottom:6px}}
+  .prov-id{{color:#58a6ff;font-weight:bold;min-width:60px;font-size:.85em}}
+  .prov-title{{flex:1;font-weight:600;font-size:.88em}}
+  .prov-detail{{font-size:.8em;color:#8b949e;margin:4px 0 4px 70px}}
+  .prov-detail strong{{color:#c9d1d9}}
+  .summary-bar{{display:flex;gap:15px;margin:15px 0;flex-wrap:wrap}}
+  .summary-item{{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px 16px;text-align:center;min-width:80px}}
+  .summary-item .val{{font-size:1.8em;font-weight:bold}} .summary-item .lbl{{font-size:.7em;color:#8b949e}}
+  .group-header{{color:#58a6ff;font-size:.95em;font-weight:bold;margin:20px 0 8px;padding:8px 0;border-bottom:1px solid #30363d}}
   @media(max-width:768px){{.score-card{{flex-direction:column}}}}
 </style>
 </head>
 <body>
 <div class="header">
-  <h1>⚡ IoT/ROUTER PENETRATION TEST REPORT</h1>
+  <h1>&#9889; CSA CLS(IoT) LEVEL 4 ASSESSMENT REPORT</h1>
   <div class="meta">
     Target: <strong>{target}</strong> &nbsp;|&nbsp;
     Job: <code>{job_id[:8]}</code> &nbsp;|&nbsp;
@@ -179,9 +206,33 @@ class ReportGenerator:
     </div>
   </div>
 
+  <!-- CLS Network Compliance (SP-151-4) -->
+  <div class="section">
+    <div class="section-header"><h2>&#x1F6E1; CLS(IoT) SP-151-4 NETWORK COMPLIANCE</h2></div>
+    <div class="section-body">
+      {cls_provisions_html or '<p style="color:#8b949e">No CLS compliance data available.</p>'}
+    </div>
+  </div>
+
+  <!-- Static Analysis (SP-151-4 non-network provisions) -->
+  <div class="section">
+    <div class="section-header"><h2>&#x1F50D; CLS(IoT) SP-151-4 STATIC / EVIDENCE-BASED ANALYSIS</h2></div>
+    <div class="section-body">
+      {static_provisions_html or '<p style="color:#8b949e">No static analysis data available.</p>'}
+    </div>
+  </div>
+
+  <!-- SP-151-5 Penetration Test Results -->
+  <div class="section">
+    <div class="section-header"><h2>&#x1F9EA; SP-151-5 PENETRATION TEST RESULTS</h2></div>
+    <div class="section-body">
+      {sp151_html or '<p style="color:#8b949e">No SP-151-5 test data available.</p>'}
+    </div>
+  </div>
+
   <!-- AI Summary -->
   <div class="section">
-    <div class="section-header"><h2>🤖 AI SECURITY ASSESSMENT</h2></div>
+    <div class="section-header"><h2>&#x1F916; AI SECURITY ASSESSMENT</h2></div>
     <div class="section-body">
       <p style="margin-bottom:15px;color:#e6edf3">{summary}</p>
       <h3 style="color:#58a6ff;margin:15px 0 8px">Attack Paths</h3>
@@ -196,18 +247,18 @@ class ReportGenerator:
 
   <!-- Vulnerabilities -->
   <div class="section">
-    <div class="section-header"><h2>🔴 VULNERABILITY FINDINGS ({vulns.get('total',0)})</h2></div>
+    <div class="section-header"><h2>&#x1F534; VULNERABILITY FINDINGS ({vulns.get('total',0)})</h2></div>
     <div class="section-body">
       <table>
         <tr><th>Severity</th><th>CVE / ID</th><th>Host</th><th>Description</th><th>CVSS</th><th>Remediation</th></tr>
-        {finding_rows or '<tr><td colspan="6" style="text-align:center;color:#3fb950">✅ No vulnerabilities detected</td></tr>'}
+        {finding_rows or '<tr><td colspan="6" style="text-align:center;color:#3fb950">&#x2705; No vulnerabilities detected</td></tr>'}
       </table>
     </div>
   </div>
 
   <!-- Exploit Tests -->
   {f'''<div class="section">
-    <div class="section-header"><h2>🧪 EXPLOIT VALIDATION TESTS ({exploits.get("confirmed",0)}/{exploits.get("total",0)} confirmed)</h2></div>
+    <div class="section-header"><h2>&#x1F9EA; EXPLOIT VALIDATION TESTS ({(exploits or {{}}).get("confirmed",0)}/{(exploits or {{}}).get("total",0)} confirmed)</h2></div>
     <div class="section-body">
       <table>
         <tr><th>Test</th><th>Target</th><th>Severity</th><th>Result</th></tr>
@@ -218,7 +269,7 @@ class ReportGenerator:
 
   <!-- Hosts -->
   <div class="section">
-    <div class="section-header"><h2>🖥️ DISCOVERED HOSTS ({len(hosts)})</h2></div>
+    <div class="section-header"><h2>&#x1F5A5; DISCOVERED HOSTS ({len(hosts)})</h2></div>
     <div class="section-body">
       <table>
         <tr><th>IP Address</th><th>Hostname</th><th>Vendor</th><th>OS</th><th>Open Ports</th></tr>
@@ -229,8 +280,143 @@ class ReportGenerator:
 </div>
 
 <div class="footer">
-  IoT PenTest Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
+  Verity — CSA CLS(IoT) Level 4 Assessment Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
   Report ID: {job_id} &nbsp;|&nbsp; {timestamp}
 </div>
 </body>
 </html>"""
+
+    @staticmethod
+    def _result_badge(result: str) -> str:
+        """Return an HTML badge span for a provision result."""
+        cls_map = {"PASS": "badge-pass", "FAIL": "badge-fail", "WARNING": "badge-warn", "MANUAL": "badge-manual"}
+        css = cls_map.get(result, "badge-manual")
+        return f'<span class="badge {css}">{result}</span>'
+
+    def _build_provisions_html(self, provisions: list, summary: dict) -> str:
+        """Build HTML for a list of CLS provisions with summary bar."""
+        if not provisions:
+            return ""
+        total = summary.get("total", len(provisions))
+        passed = summary.get("passed", 0)
+        failed = summary.get("failed", 0)
+        warning = summary.get("warning", 0)
+        manual = summary.get("manual", 0)
+        pct = summary.get("compliance_pct", 0)
+        pct_color = "#3fb950" if pct >= 80 else "#d29922" if pct >= 50 else "#da3633"
+
+        html = f"""
+        <div class="summary-bar">
+          <div class="summary-item"><div class="val" style="color:{pct_color}">{pct}%</div><div class="lbl">COMPLIANCE</div></div>
+          <div class="summary-item"><div class="val" style="color:#3fb950">{passed}</div><div class="lbl">PASSED</div></div>
+          <div class="summary-item"><div class="val" style="color:#da3633">{failed}</div><div class="lbl">FAILED</div></div>
+          <div class="summary-item"><div class="val" style="color:#d29922">{warning}</div><div class="lbl">WARNING</div></div>
+          <div class="summary-item"><div class="val" style="color:#636e72">{manual}</div><div class="lbl">MANUAL</div></div>
+          <div class="summary-item"><div class="val" style="color:#58a6ff">{total}</div><div class="lbl">TOTAL</div></div>
+        </div>"""
+
+        # Sort: FAIL first, then WARNING, MANUAL, PASS
+        priority = {"FAIL": 0, "WARNING": 1, "MANUAL": 2, "PASS": 3}
+        sorted_provs = sorted(provisions, key=lambda p: priority.get(p.get("result", ""), 9))
+
+        for p in sorted_provs:
+            badge = self._result_badge(p.get("result", "MANUAL"))
+            issues_html = ""
+            for issue in p.get("issues", []):
+                issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {issue}</div>'
+            evidence_html = ""
+            for ev in p.get("evidence", []):
+                evidence_html += f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
+            remediation_html = ""
+            for rem in p.get("remediation", []):
+                remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {rem}</div>'
+            ref = p.get("reference", "")
+            ref_html = f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>' if ref else ""
+
+            html += f"""
+            <div class="prov-row">
+              <div class="prov-header">
+                <span class="prov-id">{p.get('provision','')}</span>
+                <span class="prov-title">{p.get('title','')}</span>
+                {badge}
+              </div>
+              {issues_html}{evidence_html}{remediation_html}{ref_html}
+            </div>"""
+
+        return html
+
+    def _build_sp151_html(self, results: dict) -> str:
+        """Build HTML for SP-151-5 penetration test results."""
+        groups = [
+            ("Port & Service Tests (§2.2 / §2.8)", ["ps2", "ps3", "ps4"]),
+            ("Firmware Analysis (§2.3)", ["fw2", "fw3"]),
+            ("Firmware Update (§2.4)", ["fu1", "fu2", "fu3", "fu4", "fu5"]),
+            ("Communications (§2.5)", ["co1", "co2", "co3", "co4_co5"]),
+            ("Portal / Web Interface (§2.6)", ["cp1", "cp2", "cp3_cp4", "cp5", "cp6", "cp7"]),
+            ("Authentication (§2.8 / §2.10)", ["au1", "au2_au3_au4", "au5", "au6"]),
+            ("Mobile Application (§2.7)", ["ma1", "ma2", "ma3", "ma4", "ma5", "ma6"]),
+            ("Other Attacks — Physical / Hardware (§2.9)", ["oa1", "oa2", "oa3", "oa4", "oa5"]),
+        ]
+
+        all_checks = []
+        for _, keys in groups:
+            for k in keys:
+                check = results.get(k)
+                if check:
+                    all_checks.append(check)
+
+        if not all_checks:
+            return ""
+
+        # Summary
+        counts = {"PASS": 0, "FAIL": 0, "WARNING": 0, "MANUAL": 0}
+        for c in all_checks:
+            r = c.get("result", "MANUAL")
+            counts[r] = counts.get(r, 0) + 1
+        total = len(all_checks)
+        passed = counts["PASS"]
+        pct = round(passed / max(total, 1) * 100)
+        pct_color = "#3fb950" if pct >= 80 else "#d29922" if pct >= 50 else "#da3633"
+
+        html = f"""
+        <div class="summary-bar">
+          <div class="summary-item"><div class="val" style="color:{pct_color}">{pct}%</div><div class="lbl">PASS RATE</div></div>
+          <div class="summary-item"><div class="val" style="color:#3fb950">{counts['PASS']}</div><div class="lbl">PASSED</div></div>
+          <div class="summary-item"><div class="val" style="color:#da3633">{counts['FAIL']}</div><div class="lbl">FAILED</div></div>
+          <div class="summary-item"><div class="val" style="color:#d29922">{counts['WARNING']}</div><div class="lbl">WARNING</div></div>
+          <div class="summary-item"><div class="val" style="color:#636e72">{counts['MANUAL']}</div><div class="lbl">MANUAL</div></div>
+          <div class="summary-item"><div class="val" style="color:#58a6ff">{total}</div><div class="lbl">TOTAL</div></div>
+        </div>"""
+
+        for group_label, keys in groups:
+            checks = [results.get(k) for k in keys if results.get(k)]
+            if not checks:
+                continue
+            html += f'<div class="group-header">{group_label}</div>'
+            for c in checks:
+                badge = self._result_badge(c.get("result", "MANUAL"))
+                test_id = c.get("test_id", "")
+                title = c.get("title", "")
+                issues_html = ""
+                for issue in c.get("issues", []):
+                    issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {issue}</div>'
+                evidence_html = ""
+                for ev in c.get("evidence", []):
+                    evidence_html += f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
+                remediation_html = ""
+                for rem in c.get("remediation", []):
+                    remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {rem}</div>'
+                ref = c.get("reference", "")
+                ref_html = f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>' if ref else ""
+
+                html += f"""
+                <div class="prov-row">
+                  <div class="prov-header">
+                    <span class="prov-id">{test_id}</span>
+                    <span class="prov-title">{title}</span>
+                    {badge}
+                  </div>
+                  {issues_html}{evidence_html}{remediation_html}{ref_html}
+                </div>"""
+
+        return html

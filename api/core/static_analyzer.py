@@ -2,18 +2,27 @@
 modules/static_analyzer.py
 CLS(IoT) CCC SP-151-4 v1.2 — Static / Evidence-Based Analysis Module
 
-Covers the 8 provisions that cannot be assessed purely via network scanning
+Covers the provisions that cannot be assessed purely via network scanning
 and require firmware binary analysis, developer-supplied evidence, and/or
 structured questionnaire input:
 
   5.1-2  Password generation randomness / resistance to automated attacks
+  5.1-4  Mechanism for user to change authentication value
   5.3-2  Anti-rollback + modified-firmware rejection
+  5.3-3  Updates shall not modify user-configured preferences
+  5.3-8  Device checks update support period after init
   5.3-10 Update authenticity / integrity via trust relationship (digital sig)
+  5.3-13 Published end-of-life / support period
+  5.3-16 Model designation as recognisable element
   5.4-1  Sensitive security parameters encrypted in persistent storage
   5.4-2  Hard-coded unique per-device identifiers resist tampering
   5.4-3  No hard-coded critical security parameters in source code
   5.4-4  Critical security parameters unique per device, resist automation
+  5.5-8  Secure management of security parameters over lifecycle
   5.8-2  Sensitive personal data transmission protected
+  5.8-3  Clear-text data transmission justification
+  5.11-1 Telemetry data necessary and proportionate
+  6.x    Lifecycle documentation checklist (CK-LP-01 through CK-LP-08)
 
 Each check returns a standardised result dict matching the format used by
 CLSChecker so results integrate seamlessly into the existing compliance report.
@@ -295,13 +304,22 @@ class StaticAnalyzer:
 
         provisions = [
             self._check_5_1_2(q, fw_strings),
+            self._check_5_1_4(q),
             self._check_5_3_2(q, fw_strings),
+            self._check_5_3_3(q),
+            self._check_5_3_8(q),
             self._check_5_3_10(q, fw_strings),
+            self._check_5_3_13(q),
+            self._check_5_3_16(q),
             self._check_5_4_1(q, fw_strings, fw_findings),
             self._check_5_4_2(q, fw_strings),
             self._check_5_4_3(q, fw_strings, fw_findings),
             self._check_5_4_4(q, fw_strings),
+            self._check_5_5_8(q),
             self._check_5_8_2(q, fw_strings, fw_findings),
+            self._check_5_8_3(q),
+            self._check_5_11_1(q),
+            *self._check_lifecycle(q),
         ]
 
         passed = sum(1 for p in provisions if p["result"] == "PASS")
@@ -1462,6 +1480,312 @@ class StaticAnalyzer:
                 }
             )
         return findings
+
+    # ── 5.1-4  Mechanism for user to change authentication value ────────────
+    def _check_5_1_4(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        has_change_mechanism = q.get("has_password_change_mechanism", None)
+        change_method = q.get("password_change_method", "")
+
+        if has_change_mechanism is True:
+            evidence.append(f"Password change mechanism declared: {change_method or 'yes'} ✓")
+        elif has_change_mechanism is False:
+            issues.append("Device does not provide a mechanism for users to change authentication values")
+        else:
+            issues.append("Password change mechanism not declared — manual verification required")
+
+        result = "FAIL" if (has_change_mechanism is False) else ("PASS" if has_change_mechanism else "MANUAL")
+        return {
+            "provision": "5.1-4",
+            "title": "Mechanism to Change Authentication Value",
+            "cls_level": 1,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Provide a simple mechanism (e.g. web UI, app, CLI) for users to change passwords/credentials",
+                "Mechanism must be accessible without specialised tools",
+            ],
+            "reference": "CCC SP-151-4 §5.1-4",
+        }
+
+    # ── 5.3-3  Updates shall not modify user-configured preferences ──────
+    def _check_5_3_3(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        preserves_config = q.get("update_preserves_user_config", None)
+        if preserves_config is True:
+            evidence.append("Developer declares updates preserve user-configured preferences ✓")
+        elif preserves_config is False:
+            issues.append("Updates may overwrite user-configured preferences without consent")
+        else:
+            issues.append("Not declared whether updates preserve user-configured preferences")
+
+        result = "FAIL" if (preserves_config is False) else ("PASS" if preserves_config else "MANUAL")
+        return {
+            "provision": "5.3-3",
+            "title": "Updates Preserve User-Configured Preferences",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Ensure firmware/software updates do not reset or overwrite user-configured preferences",
+                "If a reset is required, notify the user before applying the update",
+            ],
+            "reference": "CCC SP-151-4 §5.3-3",
+        }
+
+    # ── 5.3-8  Device checks update support period after initialisation ──
+    def _check_5_3_8(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        checks_support = q.get("checks_update_support_period", None)
+        notifies_user = q.get("notifies_end_of_support", None)
+
+        if checks_support is True:
+            evidence.append("Device checks for update support period after initialisation ✓")
+        elif checks_support is False:
+            issues.append("Device does not check update support period")
+        else:
+            issues.append("Update support period check not declared")
+
+        if notifies_user is True:
+            evidence.append("Device notifies user when support period ends or changes ✓")
+        elif notifies_user is False:
+            issues.append("No user notification when support period ends")
+
+        result = "FAIL" if (checks_support is False) else ("PASS" if (checks_support and notifies_user) else "MANUAL")
+        return {
+            "provision": "5.3-8",
+            "title": "Update Support Period Check & User Notification",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Device should query support status after network initialisation",
+                "Notify user clearly when the defined support period ends or changes",
+            ],
+            "reference": "CCC SP-151-4 §5.3-8",
+        }
+
+    # ── 5.3-13  Published end-of-life / support period ───────────────────
+    def _check_5_3_13(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        published = q.get("support_period_published", None)
+        support_url = q.get("support_period_url", "")
+
+        if published is True:
+            evidence.append("Support period is published ✓")
+            if support_url:
+                evidence.append(f"Support period URL: {support_url}")
+        elif published is False:
+            issues.append("Support / end-of-life period not publicly published")
+        else:
+            issues.append("Support period publication status not declared")
+
+        result = "FAIL" if (published is False) else ("PASS" if published else "MANUAL")
+        return {
+            "provision": "5.3-13",
+            "title": "Published Support Period / End-of-Life Policy",
+            "cls_level": 1,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Publish the defined support period on the product page, packaging, or support site",
+                "Include minimum duration of security updates and end-of-life date",
+            ],
+            "reference": "CCC SP-151-4 §5.3-13",
+        }
+
+    # ── 5.3-16  Model designation as recognisable element ────────────────
+    def _check_5_3_16(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        has_model = q.get("has_model_designation", None)
+        model_location = q.get("model_designation_location", "")
+
+        if has_model is True:
+            evidence.append(f"Model designation present: {model_location or 'confirmed'} ✓")
+        elif has_model is False:
+            issues.append("No clearly identifiable model designation on the device")
+        else:
+            issues.append("Model designation not declared — verify physically")
+
+        result = "FAIL" if (has_model is False) else ("PASS" if has_model else "MANUAL")
+        return {
+            "provision": "5.3-16",
+            "title": "Model Designation as Recognisable Element",
+            "cls_level": 1,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Ensure the device has a clearly identifiable model designation (label, UI, or firmware version string)",
+            ],
+            "reference": "CCC SP-151-4 §5.3-16",
+        }
+
+    # ── 5.5-8  Secure management of security parameters over lifecycle ───
+    def _check_5_5_8(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        secure_mgmt = q.get("secure_parameter_management", None)
+        mgmt_method = q.get("parameter_management_method", "")
+
+        if secure_mgmt is True:
+            evidence.append(f"Secure parameter management declared: {mgmt_method or 'yes'} ✓")
+        elif secure_mgmt is False:
+            issues.append("Security parameters are not securely managed over the device lifecycle")
+        else:
+            issues.append("Secure parameter lifecycle management not declared")
+
+        result = "FAIL" if (secure_mgmt is False) else ("PASS" if secure_mgmt else "MANUAL")
+        return {
+            "provision": "5.5-8",
+            "title": "Secure Management of Security Parameters",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Implement secure provisioning, rotation, and revocation of security parameters",
+                "Ensure parameters are protected during manufacture, deployment, and decommission",
+            ],
+            "reference": "CCC SP-151-4 §5.5-8",
+        }
+
+    # ── 5.8-3  Clear-text data transmission justification ────────────────
+    def _check_5_8_3(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        has_cleartext = q.get("transmits_cleartext_data", None)
+        justification = q.get("cleartext_justification", "")
+
+        if has_cleartext is False:
+            evidence.append("No clear-text personal data transmission declared ✓")
+        elif has_cleartext is True:
+            if justification:
+                evidence.append(f"Clear-text transmission justification provided: {justification}")
+            else:
+                issues.append("Clear-text personal data transmission declared but no justification provided")
+        else:
+            issues.append("Clear-text data transmission status not declared")
+
+        result = "PASS" if (has_cleartext is False) else ("WARNING" if justification else "MANUAL")
+        return {
+            "provision": "5.8-3",
+            "title": "Clear-Text Personal Data Transmission Justification",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Encrypt all personal data in transit (TLS 1.2+ minimum)",
+                "If clear-text is unavoidable, document the justification and risk mitigation",
+            ],
+            "reference": "CCC SP-151-4 §5.8-3",
+        }
+
+    # ── 5.11-1  Telemetry data necessary and proportionate ───────────────
+    def _check_5_11_1(self, q: dict) -> dict:
+        issues = []
+        evidence = []
+
+        telemetry_declared = q.get("telemetry_data_declared", None)
+        telemetry_justified = q.get("telemetry_justified", None)
+        user_opt_out = q.get("telemetry_user_opt_out", None)
+
+        if telemetry_declared is True:
+            evidence.append("Telemetry data collection declared ✓")
+            if telemetry_justified:
+                evidence.append("Telemetry justified as necessary and proportionate ✓")
+            else:
+                issues.append("Telemetry collected but necessity/proportionality not justified")
+            if user_opt_out is True:
+                evidence.append("User opt-out mechanism available ✓")
+            elif user_opt_out is False:
+                issues.append("No user opt-out mechanism for telemetry")
+        elif telemetry_declared is False:
+            evidence.append("No telemetry data collected ✓")
+        else:
+            issues.append("Telemetry data collection not declared — manual verification required")
+
+        has_issues = any("not justified" in i or "No user opt-out" in i for i in issues)
+        result = "FAIL" if has_issues else ("PASS" if telemetry_declared is not None and not issues else "MANUAL")
+        return {
+            "provision": "5.11-1",
+            "title": "Telemetry Data Necessary and Proportionate",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "remediation": [
+                "Document all telemetry data collected and justify its necessity",
+                "Provide a user-accessible opt-out mechanism for non-essential telemetry",
+                "Ensure telemetry data is proportionate to the service provided",
+            ],
+            "reference": "CCC SP-151-4 §5.11-1",
+        }
+
+    # ── §6 Lifecycle Documentation Checklist (CK-LP-01 through CK-LP-08) ─
+    def _check_lifecycle(self, q: dict) -> list[dict]:
+        """Returns a list of provision dicts for the 8 lifecycle checklist items."""
+        items = [
+            ("CK-LP-01", "Threat Model / Risk Assessment", "threat_model_available",
+             "Provide a threat model or risk assessment document for the product"),
+            ("CK-LP-02", "Secure Development Lifecycle Documentation", "sdl_documentation",
+             "Provide evidence of a secure development lifecycle (SDL) process"),
+            ("CK-LP-03", "Vulnerability Management Process", "vuln_management_process",
+             "Document the vulnerability management and triage process"),
+            ("CK-LP-04", "Security Update Delivery Process", "update_delivery_process",
+             "Document the process for delivering security updates to deployed devices"),
+            ("CK-LP-05", "End-of-Life / Decommission Process", "eol_process",
+             "Document the end-of-life and secure decommission process"),
+            ("CK-LP-06", "Supply Chain Security Documentation", "supply_chain_security",
+             "Document supply chain security measures and third-party component management"),
+            ("CK-LP-07", "Incident Response Plan", "incident_response_plan",
+             "Provide an incident response plan covering security breaches and vulnerability disclosures"),
+            ("CK-LP-08", "User Security Guidance", "user_security_guidance",
+             "Provide user-facing security guidance (setup, maintenance, decommission)"),
+        ]
+        results = []
+        for provision, title, q_key, remediation in items:
+            declared = q.get(q_key, None)
+            if declared is True:
+                result = "PASS"
+                issues = []
+                evidence = [f"{title} provided ✓"]
+            elif declared is False:
+                result = "FAIL"
+                issues = [f"{title} not available"]
+                evidence = []
+            else:
+                result = "MANUAL"
+                issues = [f"{title} not declared — manual verification required"]
+                evidence = []
+            results.append({
+                "provision": provision,
+                "title": title,
+                "cls_level": 3,
+                "result": result,
+                "issues": issues,
+                "evidence": evidence,
+                "remediation": [remediation],
+                "reference": f"CCC SP-151-4 §6 — {provision}",
+            })
+        return results
 
     # =========================================================================
     # HELPERS

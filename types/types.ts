@@ -144,6 +144,24 @@ export interface StaticAnalysis {
   analysed_at?: string
 }
 
+// SP-151-5 test result — shared shape for all new checks
+export interface SP151Check {
+  test_id: string
+  title: string
+  cls_provision?: string
+  result: RESULT
+  issues?: string[]
+  evidence?: string[]
+  remediation?: string[]
+  reference?: string
+  checked_at?: string
+  // Extra fields specific to some checks
+  accounts_found?: unknown[]
+  endpoints_discovered?: string[]
+  entropy_summary?: Record<string, unknown>
+  connections_analysed?: number
+}
+
 export interface AuditResults {
   scan?: { hosts?: unknown[] }
   enumeration?: unknown
@@ -152,6 +170,49 @@ export interface AuditResults {
   static_analysis?: StaticAnalysis | null
   ai_analysis?: AiAnalysis
   exploits?: ExploitResults | null
+  // SP-151-5 §4 Port / Service
+  ps2?: SP151Check
+  ps3?: SP151Check
+  ps4?: SP151Check
+  // SP-151-5 §5 Firmware
+  fw2?: SP151Check
+  fw3?: SP151Check
+  // SP-151-5 §6 Firmware Update
+  fu1?: SP151Check
+  fu2?: SP151Check
+  fu3?: SP151Check
+  fu4?: SP151Check
+  fu5?: SP151Check
+  // SP-151-5 §7 Communications
+  co1?: SP151Check
+  co2?: SP151Check
+  co3?: SP151Check
+  co4_co5?: SP151Check
+  // SP-151-5 §8 Portal / Web Interface
+  cp1?: SP151Check
+  cp2?: SP151Check
+  cp3_cp4?: SP151Check
+  cp5?: SP151Check
+  cp6?: SP151Check
+  cp7?: SP151Check
+  // SP-151-5 §9 Authentication
+  au1?: SP151Check
+  au2_au3_au4?: SP151Check
+  au5?: SP151Check
+  au6?: SP151Check
+  // SP-151-5 §2.7 Mobile Application
+  ma1?: SP151Check
+  ma2?: SP151Check
+  ma3?: SP151Check
+  ma4?: SP151Check
+  ma5?: SP151Check
+  ma6?: SP151Check
+  // SP-151-5 §2.9 Other Attacks
+  oa1?: SP151Check
+  oa2?: SP151Check
+  oa3?: SP151Check
+  oa4?: SP151Check
+  oa5?: SP151Check
 }
 
 export interface AuditJobProgress {

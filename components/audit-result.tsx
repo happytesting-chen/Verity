@@ -12,6 +12,7 @@ import {
 import { AuditJob, Finding, StoredFinding } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
 import { StaticAnalysisResult } from '@/components/static-analysis-result'
+import { Sp151Result } from '@/components/sp151-result'
 
 interface AuditResultProps {
   job: AuditJob
@@ -33,13 +34,26 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
   const riskScore = ai.risk_score || 0
   const riskColor = riskScore >= 70 ? 'red' : riskScore >= 40 ? 'orange' : 'green'
 
+  // SP-151-5 checks — present if the corresponding options were provided
+  const sp151Keys = [
+    'ps2', 'ps3', 'ps4',
+    'fw2', 'fw3',
+    'fu1', 'fu2', 'fu3', 'fu4', 'fu5',
+    'co1', 'co2', 'co3', 'co4_co5',
+    'cp1', 'cp2', 'cp3_cp4', 'cp5', 'cp6', 'cp7',
+    'au1', 'au2_au3_au4', 'au5', 'au6',
+    'ma1', 'ma2', 'ma3', 'ma4', 'ma5', 'ma6',
+    'oa1', 'oa2', 'oa3', 'oa4', 'oa5',
+  ] as const
+  const hasSp151 = job.results && sp151Keys.some((k) => k in job.results!)
+
   // ── Tabs ───────────────────────────────────────────────────────────────────
   function switchTab(jobId: string, name: string): void {
     const panel = document.getElementById(`results-${jobId}`)
     if (!panel) {
       return
     }
-    const names = ['findings', 'cls', 'static', 'ai', 'exploits', 'chat'].filter((n) =>
+    const names = ['findings', 'cls', 'static', 'sp151', 'ai', 'exploits', 'chat'].filter((n) =>
       document.getElementById(`tab-${n}-${jobId}`)
     )
     panel
@@ -226,6 +240,11 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
           {staticData && (
             <div className="tab" onClick={() => switchTab(jobId, 'static')}>
               CLS Static (8 Provisions) ★
+            </div>
+          )}
+          {hasSp151 && (
+            <div className="tab" onClick={() => switchTab(jobId, 'sp151')}>
+              SP-151-5 Tests ★
             </div>
           )}
           <div className="tab" onClick={() => switchTab(jobId, 'ai')}>
@@ -555,6 +574,12 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
             ) : (
               <div className="text-muted">No results.</div>
             )}
+          </div>
+        )}
+
+        {hasSp151 && job.results && (
+          <div className="tab-panel" id={`tab-sp151-${jobId}`}>
+            <Sp151Result results={job.results} />
           </div>
         )}
 
