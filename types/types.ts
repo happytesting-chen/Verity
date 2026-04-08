@@ -57,7 +57,6 @@ export interface StoredFinding {
   cls_provision: string
 }
 
-
 export interface ExploitTest {
   confirmed: boolean
   test: string

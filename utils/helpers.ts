@@ -6,8 +6,12 @@ export const esc = (s: unknown): string =>
 
 export function boolVal(id: string): boolean | undefined {
   const v = (document.getElementById(id) as HTMLSelectElement | null)?.value
-  if (v === 'true') {return true}
-  if (v === 'false') {return false}
+  if (v === 'true') {
+    return true
+  }
+  if (v === 'false') {
+    return false
+  }
   return undefined
 }
 
@@ -16,17 +20,14 @@ export function checkedVal(id: string): boolean {
 }
 
 export function strVal(id: string): string {
-  return (
-    (document.getElementById(id) as HTMLInputElement | null)?.value?.trim() ||
-    ''
-  )
+  return (document.getElementById(id) as HTMLInputElement | null)?.value?.trim() || ''
 }
 
 export function csvList(id: string): string[] {
-  const v = (
-    document.getElementById(id) as HTMLInputElement | null
-  )?.value?.trim()
-  if (!v) {return []}
+  const v = (document.getElementById(id) as HTMLInputElement | null)?.value?.trim()
+  if (!v) {
+    return []
+  }
   return v
     .split(',')
     .map((s) => s.trim())
@@ -36,7 +37,9 @@ export function csvList(id: string): string[] {
 export function toggleProv(id: string): void {
   const normalized = id.replace(/\./g, '_')
   const el = document.getElementById(`prov-${normalized}`)
-  if (el) {el.classList.toggle('open')}
+  if (el) {
+    el.classList.toggle('open')
+  }
 }
 
 export const confidenceClassName = {

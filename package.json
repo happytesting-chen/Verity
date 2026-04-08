@@ -9,8 +9,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "format:backend": "python3 -m black api/ modules/",
-    "format:frontend": "prettier --write \"{app,components}/**/*.{css,js,ts,tsx,mdx}\"",
+    "format:backend": "python3 -m black api/",
+    "format:frontend": "prettier --write \"{app,components,types,utils}/**/*.{css,js,ts,tsx,mdx}\"",
     "format": "npm run format:backend & npm run format:frontend"
   },
   "dependencies": {
