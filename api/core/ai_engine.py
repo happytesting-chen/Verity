@@ -4,81 +4,25 @@ AI analysis using Ollama (local GPU) with fallback to rule-based analysis.
 Supports: llama3, mistral, phi3, codellama, etc.
 """
 
-import json
 import logging
-import urllib.request
+
+from api.core.ai_services import ServiceManager
 
 logger = logging.getLogger(__name__)
-
-OLLAMA_BASE = "http://localhost:11434"
-PREFERRED_MODELS = ["llama3", "mistral", "phi3", "gemma2", "llama2"]
-
-SYSTEM_PROMPT = """You are an expert IoT and router penetration tester and security researcher.
-You analyze network scan results and vulnerability findings and provide:
-1. Clear, actionable security assessments
-2. Severity-ranked vulnerability explanations
-3. Specific, practical patch and remediation steps
-4. Attack path analysis (how an attacker could chain vulnerabilities)
-5. Compliance notes (e.g., NIST, OWASP IoT Top 10)
-
-Always structure your responses with clear sections. Be technical but practical.
-For each finding, explain: WHY it's dangerous, HOW it can be exploited, and HOW to fix it.
-"""
 
 
 class AIEngine:
     def __init__(self):
-        self._model = None
-        self._available = None
+        self._service_manager = ServiceManager()
+        logger.info(f"\n{self._service_manager.status()}")
 
     # ── Availability ──────────────────────────────────────────────────────────
     def is_available(self) -> bool:
-        if self._available is not None:
-            return self._available
-        try:
-            req = urllib.request.Request(f"{OLLAMA_BASE}/api/tags")
-            resp = urllib.request.urlopen(req, timeout=3)
-            data = json.loads(resp.read())
-            models = [m["name"].split(":")[0] for m in data.get("models", [])]
-            for preferred in PREFERRED_MODELS:
-                if preferred in models:
-                    self._model = preferred
-                    break
-            if not self._model and models:
-                self._model = models[0]
-            self._available = bool(self._model)
-            logger.info("Ollama available, using model: %s", self._model)
-        except Exception as exc:
-            logger.warning("Ollama not available: %s", exc)
-            self._available = False
-        return self._available
+        return self._service_manager.is_available
 
-    def get_model(self) -> str:
-        self.is_available()
-        return self._model or "N/A"
-
-    # ── Core LLM call ─────────────────────────────────────────────────────────
-    def _call_ollama(
-        self, prompt: str, system: str = SYSTEM_PROMPT, max_tokens: int = 2048
-    ) -> str:
-        payload = json.dumps(
-            {
-                "model": self._model,
-                "prompt": prompt,
-                "system": system,
-                "stream": False,
-                "options": {"num_predict": max_tokens, "temperature": 0.3},
-            }
-        ).encode()
-        req = urllib.request.Request(
-            f"{OLLAMA_BASE}/api/generate",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        resp = urllib.request.urlopen(req, timeout=120)
-        data = json.loads(resp.read())
-        return data.get("response", "")
+    # ── Active Provider ───────────────────────────────────────────────────────
+    def active_provider(self) -> str:
+        return self._service_manager.active_provider
 
     # ── Main analysis ─────────────────────────────────────────────────────────
     def analyze(self, audit_results: dict) -> dict:
@@ -144,16 +88,16 @@ Provide a professional penetration test analysis with:
 6. **Overall Risk Score** (0-100) with justification
 """
         try:
-            raw = self._call_ollama(prompt)
+            ai_response = self._service_manager.chat(prompt)
             return {
-                "provider": "ollama",
-                "model": self._model,
+                "provider": ai_response.provider,
+                "model": ai_response.model,
                 "summary": rule_analysis["summary"],
                 "attack_paths": rule_analysis["attack_paths"],
                 "risk_score": rule_analysis["risk_score"],
                 "recommendations": rule_analysis["recommendations"],
                 "compliance_notes": rule_analysis["compliance_notes"],
-                "raw_response": raw,
+                "raw_response": ai_response,
             }
         except Exception as exc:
             logger.error("Ollama call failed: %s", exc)
@@ -177,15 +121,15 @@ Provide a professional penetration test analysis with:
                 f"(Critical: {vulns.get('critical', 0)})"
             )
         try:
-            return self._call_ollama(question + ctx_str)
+            ai_response = self._service_manager.chat(question + ctx_str)
+            return ai_response.content
         except Exception as exc:
             return f"AI query failed: {exc}"
 
     # ── AI Exploit Generator ──────────────────────────────────────────────────
     def generate_exploit(self, finding: dict) -> str:
         """
-        Generate a safe proof-of-concept verification script for a finding.
-        Uses the local Ollama GPU. Falls back to template-based output if unavailable.
+        Generate a safe proof-of-concept verification script using AI for a finding.
         Output is verification/PoC only — not weaponised exploits.
         """
         cve_id = finding.get("cve_id", "UNKNOWN")
@@ -252,7 +196,7 @@ Provide commands to confirm the patch from CLS §{provision} has been applied:
 - Replace placeholder <ip> with {ip} in all output
 """
         try:
-            return self._call_ollama(
+            ai_response = self._service_manager.chat(
                 prompt,
                 system=(
                     "You are an expert IoT penetration tester generating safe, authorised "
@@ -263,6 +207,7 @@ Provide commands to confirm the patch from CLS §{provision} has been applied:
                 ),
                 max_tokens=3000,
             )
+            return ai_response.content
         except Exception as exc:
             logger.error("Exploit generation failed: %s", exc)
             return (

@@ -5,3 +5,5 @@ python-nmap>=0.7.1
 eventlet>=0.35.0
 requests>=2.31.0
 black>=26.3.1
+python-dotenv>=1.2.2
+anthropic==0.89.0

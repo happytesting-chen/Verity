@@ -42,8 +42,11 @@ from api.core import (
 from api.constants import LISTEN_HOST, LISTEN_PORT, REPORT_DIR, VERSION
 
 # ── Logging ──────────────────────────────────────────────────────────────────
+# Turn off the default Werkzeug logger
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
+
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] in %(module)s: %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -524,6 +527,7 @@ def status():
         {
             "online": True,
             "ai_available": ai_engine.is_available(),
+            "ai_provider": ai_engine.active_provider(),
             "nmap_available": scanner.nmap_available(),
             "version": VERSION,
             "timestamp": datetime.now().isoformat(),
