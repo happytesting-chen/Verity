@@ -80,7 +80,9 @@ class NetworkScanner:
 
     def _nmap_discover(self, subnet: str) -> list[dict]:
         nm = nmap.PortScanner()
-        nm.scan(hosts=subnet, arguments="-sn --min-rate 1000")
+        args = "-sn --min-rate 1000"
+        logger.debug("[CMD] nmap %s %s", args, subnet)
+        nm.scan(hosts=subnet, arguments=args)
         hosts = []
         for host in nm.all_hosts():
             info = nm[host]
@@ -101,6 +103,7 @@ class NetworkScanner:
 
     def _socket_discover(self, subnet: str) -> list[dict]:
         """TCP socket fallback — checks port 80 to infer host liveness."""
+        logger.debug("[PROBE] Socket discovery on %s (nmap unavailable)", subnet)
         hosts = []
         try:
             network = ipaddress.ip_network(subnet, strict=False)
@@ -144,6 +147,7 @@ class NetworkScanner:
         args = f"-sV -O --script=banner -p {ports} --min-rate 500"
         if scan_type == "aggressive":
             args = f"-A -p {ports} --min-rate 1000"
+        logger.debug("[CMD] nmap %s %s", args, target)
         nm.scan(hosts=target, arguments=args)
 
         hosts = []
@@ -185,6 +189,7 @@ class NetworkScanner:
         """Pure-socket fallback scanner."""
         ports_str = FULL_PORTS if scan_type == "full" else QUICK_PORTS
         port_list = [int(p) for p in ports_str.split(",")]
+        logger.debug("[PROBE] Socket scan %s → ports %s (nmap unavailable)", target, ports_str)
         open_ports = []
         for port in port_list:
             try:

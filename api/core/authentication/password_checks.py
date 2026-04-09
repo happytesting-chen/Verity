@@ -84,7 +84,7 @@ class PasswordPolicyChecker:
             current_password: Same as password (used when testing default creds).
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         issues = []

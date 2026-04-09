@@ -3,6 +3,7 @@ IoT/Router AI-Powered Penetration Testing Tool
 Backend - Flask REST API
 """
 
+import argparse
 import os
 import re
 import sys
@@ -42,13 +43,26 @@ from api.core import (
 from api.constants import LISTEN_HOST, LISTEN_PORT, REPORT_DIR, VERSION
 
 # ── Logging ──────────────────────────────────────────────────────────────────
-# Turn off the default Werkzeug logger
-logging.getLogger("werkzeug").setLevel(logging.WARNING)
+# Parse --debug flag (or DEBUG_AUDIT env var) before anything else so log level
+# is set before any module-level code runs.
+_parser = argparse.ArgumentParser(add_help=False)
+_parser.add_argument("--debug", action="store_true", default=False,
+                     help="Enable debug logging (shows every command / probe executed)")
+_args, _ = _parser.parse_known_args()
+
+DEBUG_AUDIT = _args.debug or os.environ.get("DEBUG_AUDIT", "").lower() in ("1", "true", "yes")
 
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] in %(module)s: %(message)s"
+    level=logging.DEBUG if DEBUG_AUDIT else logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+# Silence noisy third-party loggers even in debug mode
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
+logging.getLogger("urllib3").setLevel(logging.WARNING)
+
 logger = logging.getLogger(__name__)
+if DEBUG_AUDIT:
+    logger.info("=== DEBUG MODE ENABLED — all commands and probes will be logged ===")
 
 # ── App Setup ─────────────────────────────────────────────────────────────────
 app = Flask(__name__)
@@ -175,8 +189,11 @@ def run_audit(job_id: str, target: str, options: dict):
 
         results = {}
 
+        logger.debug("[AUDIT] Starting job %s | target=%s | options=%s", job_id[:8], target, options)
+
         # ── 1. Network Scan ───────────────────────────────────────────────
         emit_progress(job_id, "scan", "Starting network scan...", 5)
+        logger.debug("[STAGE] Network scan → target=%s scan_type=%s", target, options.get("scan_type", "full"))
         scan_data = scanner.scan(target, options.get("scan_type", "full"))
         results["scan"] = scan_data
         emit_progress(
@@ -185,12 +202,14 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 2. Service & Banner Grab ──────────────────────────────────────
         emit_progress(job_id, "enum", "Enumerating services & banners...", 25)
+        logger.debug("[STAGE] Service enumeration on %d host(s)", len(scan_data.get("hosts", [])))
         enum_data = scanner.enumerate_services(scan_data)
         results["enumeration"] = enum_data
         emit_progress(job_id, "enum", "Service enumeration complete", 40)
 
         # ── 3. Vulnerability Check ────────────────────────────────────────
         emit_progress(job_id, "vuln", "Checking vulnerability databases...", 42)
+        logger.debug("[STAGE] Vulnerability check against local CVE database")
         vuln_data = vuln_checker.check(scan_data, enum_data)
         results["vulnerabilities"] = vuln_data
         emit_progress(
@@ -212,6 +231,7 @@ def run_audit(job_id: str, target: str, options: dict):
             job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks...", 70
         )
         vendor_info = {"vendor_url": options.get("vendor_url", "")}
+        logger.debug("[STAGE] CLS compliance checks | vendor_url=%s", vendor_info.get("vendor_url") or "(none)")
         cls_data = cls_checker.run_all(scan_data, enum_data, vendor_info)
         results["cls_compliance"] = cls_data
         summary = cls_data.get("summary", {})
@@ -230,6 +250,8 @@ def run_audit(job_id: str, target: str, options: dict):
         )
         firmware_path = options.get("firmware_path", "") or None
         questionnaire = options.get("questionnaire") or {}
+        logger.debug("[STAGE] Static analysis | firmware_path=%s questionnaire_keys=%s",
+                     firmware_path or "(none)", list(questionnaire.keys()) or "(none)")
         static_data = static_analyzer.run_all(
             firmware_path=firmware_path,
             questionnaire=questionnaire,
@@ -247,6 +269,7 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 7. SP-151-5 §2.2 / §2.8 Port / Service Checks ────────────────
         emit_progress(job_id, "ports", "Running §2.8.2 / §2.2.2 / §2.2.1 service checks...", 79)
+        logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
         results["ps2"] = svc_checker.run_2_8_2(scan_data)
         results["ps3"] = svc_checker.run_2_2_2(scan_data)
         results["ps4"] = disabled_svc_checker.run_2_2_1(scan_data)
@@ -254,6 +277,7 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 8. SP-151-5 §2.2 / §2.5 Communications / TLS Checks ──────────
         emit_progress(job_id, "comms", "Running §2.2.1 / §2.5.2 / §2.5.3 TLS checks...", 82)
+        logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
         results["co1"] = tls_checker.run_2_2_1(scan_data)
         results["co2"] = tls_checker.run_2_5_2(scan_data)
         results["co3"] = tls_checker.run_2_5_3(scan_data)
@@ -264,6 +288,8 @@ def run_audit(job_id: str, target: str, options: dict):
         fw_raw = options.get("firmware_path", "") or None
         update_url = options.get("update_url", "") or None
         emit_progress(job_id, "firmware", "Running §2.3 / §2.4 firmware checks...", 84)
+        logger.debug("[STAGE] SP-151-5 §2.3/§2.4 firmware | firmware_dir=%s fw_raw=%s update_url=%s",
+                     firmware_dir or "(none)", fw_raw or "(none)", update_url or "(none)")
         if firmware_dir:
             results["fw2"] = account_auditor.run_2_3_2(firmware_dir)
             results["fw3"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
@@ -820,7 +846,9 @@ def on_subscribe(data):
 
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
-    logger.info(f"Starting IoT PenTest Tool on http://localhost:{LISTEN_PORT}")
+    logger.info("Starting Verity on http://localhost:%d (debug=%s)", LISTEN_PORT, DEBUG_AUDIT)
+    if not DEBUG_AUDIT:
+        logger.info("Tip: run with --debug or set DEBUG_AUDIT=1 to log all commands and probes")
     socketio.run(
-        app, host=LISTEN_HOST, port=LISTEN_PORT, debug=True, allow_unsafe_werkzeug=True
+        app, host=LISTEN_HOST, port=LISTEN_PORT, debug=False, allow_unsafe_werkzeug=True
     )

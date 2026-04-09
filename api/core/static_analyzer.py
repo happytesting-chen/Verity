@@ -22,7 +22,6 @@ structured questionnaire input:
   5.8-2  Sensitive personal data transmission protected
   5.8-3  Clear-text data transmission justification
   5.11-1 Telemetry data necessary and proportionate
-  6.x    Lifecycle documentation checklist (CK-LP-01 through CK-LP-08)
 
 Each check returns a standardised result dict matching the format used by
 CLSChecker so results integrate seamlessly into the existing compliance report.
@@ -319,7 +318,6 @@ class StaticAnalyzer:
             self._check_5_8_2(q, fw_strings, fw_findings),
             self._check_5_8_3(q),
             self._check_5_11_1(q),
-            *self._check_lifecycle(q),
         ]
 
         passed = sum(1 for p in provisions if p["result"] == "PASS")
@@ -1325,8 +1323,10 @@ class StaticAnalyzer:
         strings = []
         try:
             # Try system 'strings' command first (faster, handles more formats)
+            cmd = ["strings", "-n", "6", path]
+            logger.debug("[CMD] %s", " ".join(cmd))
             result = subprocess.run(
-                ["strings", "-n", "6", path], capture_output=True, text=True, timeout=60
+                cmd, capture_output=True, text=True, timeout=60
             )
             if result.returncode == 0:
                 strings = [
@@ -1738,54 +1738,6 @@ class StaticAnalyzer:
             ],
             "reference": "CCC SP-151-4 §5.11-1",
         }
-
-    # ── §6 Lifecycle Documentation Checklist (CK-LP-01 through CK-LP-08) ─
-    def _check_lifecycle(self, q: dict) -> list[dict]:
-        """Returns a list of provision dicts for the 8 lifecycle checklist items."""
-        items = [
-            ("CK-LP-01", "Threat Model / Risk Assessment", "threat_model_available",
-             "Provide a threat model or risk assessment document for the product"),
-            ("CK-LP-02", "Secure Development Lifecycle Documentation", "sdl_documentation",
-             "Provide evidence of a secure development lifecycle (SDL) process"),
-            ("CK-LP-03", "Vulnerability Management Process", "vuln_management_process",
-             "Document the vulnerability management and triage process"),
-            ("CK-LP-04", "Security Update Delivery Process", "update_delivery_process",
-             "Document the process for delivering security updates to deployed devices"),
-            ("CK-LP-05", "End-of-Life / Decommission Process", "eol_process",
-             "Document the end-of-life and secure decommission process"),
-            ("CK-LP-06", "Supply Chain Security Documentation", "supply_chain_security",
-             "Document supply chain security measures and third-party component management"),
-            ("CK-LP-07", "Incident Response Plan", "incident_response_plan",
-             "Provide an incident response plan covering security breaches and vulnerability disclosures"),
-            ("CK-LP-08", "User Security Guidance", "user_security_guidance",
-             "Provide user-facing security guidance (setup, maintenance, decommission)"),
-        ]
-        results = []
-        for provision, title, q_key, remediation in items:
-            declared = q.get(q_key, None)
-            if declared is True:
-                result = "PASS"
-                issues = []
-                evidence = [f"{title} provided ✓"]
-            elif declared is False:
-                result = "FAIL"
-                issues = [f"{title} not available"]
-                evidence = []
-            else:
-                result = "MANUAL"
-                issues = [f"{title} not declared — manual verification required"]
-                evidence = []
-            results.append({
-                "provision": provision,
-                "title": title,
-                "cls_level": 3,
-                "result": result,
-                "issues": issues,
-                "evidence": evidence,
-                "remediation": [remediation],
-                "reference": f"CCC SP-151-4 §6 — {provision}",
-            })
-        return results
 
     # =========================================================================
     # HELPERS
