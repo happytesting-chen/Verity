@@ -18,6 +18,8 @@ import logging
 import re
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Number of rapid attempts before expecting lockout
@@ -67,6 +69,7 @@ class BruteForceTester:
             ssh_ip: IP of the SSH service for SSH lockout testing.
             ssh_port: SSH port (default 22).
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -94,6 +97,7 @@ class BruteForceTester:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Implement account lockout after 5–10 failed attempts (minimum)",
                 "Add progressive delays between failed attempts (exponential backoff)",
@@ -206,7 +210,7 @@ class BruteForceTester:
 
     def _test_http_lockout(self, portal_url: str) -> tuple[list, list]:
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         issues = []
@@ -245,6 +249,10 @@ class BruteForceTester:
                     timeout=4, verify=False, allow_redirects=True,
                 )
                 responses.append((i + 1, r.status_code, r.text.lower(), r.headers))
+                step(
+                    f"POST {login_action} [attempt {i+1}: {user}:{pwd}]",
+                    f"HTTP {r.status_code}",
+                )
             except Exception as exc:
                 evidence.append(f"HTTP lockout test attempt {i + 1} failed: {exc}")
                 break
@@ -285,6 +293,11 @@ class BruteForceTester:
                 issues.append(
                     f"No lockout or rate limiting detected after {len(responses)} rapid failed "
                     "login attempts — device does not implement brute-force protection on HTTP"
+                )
+                step(
+                    f"Brute-force summary — {len(responses)} attempts",
+                    "No lockout or rate-limit response observed",
+                    "FAIL — no brute-force protection",
                 )
             else:
                 evidence.append(
@@ -330,6 +343,7 @@ class BruteForceTester:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "remediation": [
                 "Provide portal_url to test HTTP login brute-force protection",
                 "Provide ssh_ip to test SSH connection rate limiting",

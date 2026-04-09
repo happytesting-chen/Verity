@@ -22,6 +22,8 @@ import urllib.request
 import urllib.error
 import urllib.parse
 import re
+
+from api.core.evidence import step_begin, step, step_end
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -70,13 +72,14 @@ class FirmwareUploadTester:
             upload_path: Path of the firmware upload endpoint (common paths tried
                          automatically if not provided).
         """
+        step_begin()
         if not portal_url:
             return self._manual_result(
                 "portal_url not provided — provide the device admin portal URL"
             )
 
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         issues = []
@@ -99,6 +102,7 @@ class FirmwareUploadTester:
                 "evidence": evidence + [
                     "Could not locate firmware upload endpoint — manual testing required"
                 ],
+                "test_steps": step_end(),
                 "remediation": self._remediation(),
                 "reference": "CCC SP-151-5 §2.4.2",
                 "checked_at": datetime.now().isoformat(),
@@ -144,6 +148,7 @@ class FirmwareUploadTester:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": self._remediation(),
             "reference": "CCC SP-151-5 §2.4.2",
             "checked_at": datetime.now().isoformat(),
@@ -199,17 +204,20 @@ class FirmwareUploadTester:
                 evidence.append(
                     f"Unauthenticated upload correctly rejected: HTTP {r.status_code} ✓"
                 )
+                step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP {r.status_code}", "PASS — auth required")
             elif r.status_code == 302:
                 loc = r.headers.get("Location", "")
                 if any(kw in loc.lower() for kw in ["login", "auth", "signin"]):
                     evidence.append(
                         f"Unauthenticated upload redirected to login ({loc}) ✓"
                     )
+                    step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP 302 → {loc}", "PASS — redirects to login")
                 else:
                     issues.append(
                         f"Unauthenticated upload redirected to {loc} — "
                         "verify this is a login redirect, not silent acceptance"
                     )
+                    step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP 302 → {loc}", "WARNING — verify redirect target")
             elif r.status_code == 200:
                 body = r.text.lower()
                 if any(ind in body for ind in ACCEPTED_INDICATORS):
@@ -217,16 +225,19 @@ class FirmwareUploadTester:
                         f"Unauthenticated firmware upload appears ACCEPTED (HTTP 200) — "
                         "firmware upload endpoint must require authentication"
                     )
+                    step(f"POST {upload_url} [no auth, dummy firmware]", "HTTP 200 — acceptance indicators in response", "FAIL — upload accepted without auth")
                 else:
                     evidence.append(
                         f"Unauthenticated upload returned HTTP 200 but body does not "
                         "indicate acceptance — manual verification recommended"
                     )
+                    step(f"POST {upload_url} [no auth, dummy firmware]", "HTTP 200 — no acceptance indicators", "INCONCLUSIVE")
             else:
                 evidence.append(
                     f"Unauthenticated upload returned HTTP {r.status_code} — "
                     "manual verification required"
                 )
+                step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP {r.status_code}", "INCONCLUSIVE")
         except Exception as exc:
             evidence.append(f"Unauthenticated upload test inconclusive: {exc}")
 
@@ -386,6 +397,7 @@ class FirmwareUploadTester:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "remediation": [
                 "Provide portal_url of the device admin interface",
                 "Optionally provide username/password for authenticated rejection testing",

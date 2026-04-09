@@ -10,7 +10,6 @@ export interface SystemStatus {
   online: boolean
   ai_available?: boolean
   ai_provider?: string
-  nmap_available?: boolean
   version?: string
   timestamp: Date
 }
@@ -100,6 +99,7 @@ export interface CLSProvision {
   result: RESULT
   issues?: string[]
   evidence?: string[]
+  test_steps?: TestStep[]
   remediation?: string[]
   reference?: string
 }
@@ -132,6 +132,7 @@ export interface StaticProvision {
   result: RESULT
   issues?: string[]
   evidence?: string[]
+  test_steps?: TestStep[]
   remediation?: string[]
   reference?: string
 }
@@ -145,6 +146,15 @@ export interface StaticAnalysis {
   analysed_at?: string
 }
 
+export interface TestStep {
+  /** What was sent / attempted (e.g. "GET http://192.168.1.1/HNAP1/") */
+  action: string
+  /** What came back (e.g. "HTTP 200 OK — body: 64 bytes") */
+  response: string
+  /** Short conclusion drawn from this step (optional) */
+  verdict?: string
+}
+
 // SP-151-5 test result — shared shape for all new checks
 export interface SP151Check {
   test_id: string
@@ -153,6 +163,8 @@ export interface SP151Check {
   result: RESULT
   issues?: string[]
   evidence?: string[]
+  /** Machine-verifiable steps: what was run and what came back */
+  test_steps?: TestStep[]
   remediation?: string[]
   reference?: string
   checked_at?: string

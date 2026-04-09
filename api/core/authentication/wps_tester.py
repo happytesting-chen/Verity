@@ -17,6 +17,8 @@ import socket
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # WPS Information Element (IE) in beacon frames — requires wireless capture
@@ -63,6 +65,7 @@ class WPSTester:
             username: Admin credentials for authenticated WPS page inspection.
             password: Admin credentials for authenticated WPS page inspection.
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -80,7 +83,7 @@ class WPSTester:
 
         if portal_url:
             import requests
-            from requests.packages.urllib3.exceptions import InsecureRequestWarning
+            from urllib3.exceptions import InsecureRequestWarning
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
             base = portal_url.rstrip("/")
@@ -118,6 +121,7 @@ class WPSTester:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Disable WPS entirely — WPS PIN attacks (Pixie Dust, Reaver) are well-established",
                 "If WPS must be enabled, implement WPS 2.0 lockout after 3 PIN failures",
@@ -216,6 +220,7 @@ class WPSTester:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "remediation": [
                 "Disable WPS to eliminate WPS PIN attack surface",
                 "If WPS is enabled, test with reaver to verify lockout after 3 PIN failures",

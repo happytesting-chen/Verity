@@ -14,6 +14,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Auth bypass query-string parameters to inject
@@ -80,9 +82,10 @@ class AuthBypassChecker:
                              (from CP-1 discovery). Falls back to defaults.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -123,6 +126,7 @@ class AuthBypassChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Validate session token server-side for every protected request",
                 "Do not trust X-Forwarded-For or similar headers for access control",
@@ -168,11 +172,17 @@ class AuthBypassChecker:
                         f"Auth bypass via query param '{param}' on {url} — "
                         f"received HTTP 200 with admin content"
                     )
+                    step(
+                        f"GET {test_url}",
+                        f"HTTP {r.status_code} — admin content detected without auth",
+                        "FAIL — auth bypass via query param",
+                    )
                     break
             except Exception:
                 pass
 
         if not issues:
+            step(f"Param bypass sweep — {url}", f"Tested {len(BYPASS_PARAMS)} params", "PASS — no bypass")
             evidence.append(f"Param injection bypass: no bypass on {url} ✓")
         return issues, evidence
 
@@ -192,11 +202,17 @@ class AuthBypassChecker:
                         f"Auth bypass via spoofed header '{header_name}: 127.0.0.1' on {url} — "
                         "device trusts X-Forwarded-For for access control"
                     )
+                    step(
+                        f"GET {url} [{header_name}: 127.0.0.1]",
+                        f"HTTP {r.status_code} — admin content without auth",
+                        f"FAIL — bypass via {header_name}",
+                    )
                     break
             except Exception:
                 pass
 
         if not issues:
+            step(f"Header bypass sweep — {url}", f"Tested {len(BYPASS_HEADERS)} IP-spoof headers", "PASS — no bypass")
             evidence.append(f"Header bypass: no bypass via IP spoofing on {url} ✓")
         return issues, evidence
 
@@ -215,11 +231,17 @@ class AuthBypassChecker:
                         f"Auth bypass via forged cookie {cookie} on {url} — "
                         "device trusts client-supplied cookie values without validation"
                     )
+                    step(
+                        f"GET {url} [Cookie: {cookie}]",
+                        f"HTTP {r.status_code} — admin content without real session",
+                        f"FAIL — bypass via forged cookie {cookie}",
+                    )
                     break
             except Exception:
                 pass
 
         if not issues:
+            step(f"Cookie bypass sweep — {url}", f"Tested {len(FORGED_COOKIES)} forged cookie sets", "PASS — no bypass")
             evidence.append(f"Cookie bypass: no bypass via forged cookies on {url} ✓")
         return issues, evidence
 
@@ -242,9 +264,16 @@ class AuthBypassChecker:
                         f"HTTP method override bypass on {url} — "
                         "POST with _method=GET returned admin content"
                     )
+                    step(
+                        f"POST {url} [_method=GET, X-HTTP-Method-Override: GET]",
+                        f"HTTP 200 — admin content detected",
+                        "FAIL — method override bypass",
+                    )
                 else:
+                    step(f"POST {url} [_method=GET]", f"HTTP 200 — login page (no bypass)", "PASS")
                     evidence.append(f"Method override returned 200 but appears to be login page on {url}")
             else:
+                step(f"POST {url} [_method=GET]", f"HTTP {r.status_code}", "PASS — override rejected")
                 evidence.append(f"HTTP method override rejected (HTTP {r.status_code}) on {url} ✓")
         except Exception:
             pass

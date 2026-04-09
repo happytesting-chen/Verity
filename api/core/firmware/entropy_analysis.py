@@ -25,6 +25,8 @@ import logging
 from datetime import datetime
 from typing import Iterator
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # ── Filesystem / container signatures ──────────────────────────────────────────
@@ -85,6 +87,7 @@ class EntropyAnalyzer:
         Args:
             firmware_path: Path to the raw firmware file (e.g. firmware.bin).
         """
+        step_begin()
         if not firmware_path or not os.path.isfile(firmware_path):
             return self._manual_result(
                 f"firmware_path not provided or not found: {firmware_path}"
@@ -93,6 +96,7 @@ class EntropyAnalyzer:
         issues = []
         evidence = []
         file_size = os.path.getsize(firmware_path)
+        step(f"Open firmware binary: {os.path.basename(firmware_path)}", f"File size: {file_size:,} bytes")
         evidence.append(f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)")
 
         # 1. Container format detection
@@ -154,6 +158,12 @@ class EntropyAnalyzer:
                 f"{len(suspect_blocks)} moderate-entropy block(s) — may be compressed headers"
             )
 
+        step(
+            f"Entropy analysis — {os.path.basename(firmware_path)}",
+            f"Mean entropy: {overall_entropy:.4f} bits/byte | Low-entropy blocks: {len(low_entropy_blocks)} | Suspect: {len(suspect_blocks)}",
+            "PASS" if overall_entropy >= ENTROPY_ENCRYPTED_MIN else f"FAIL — entropy {overall_entropy:.3f} below threshold",
+        )
+
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.4.5",
@@ -162,6 +172,7 @@ class EntropyAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "entropy_summary": {
                 "mean_entropy": round(overall_entropy, 4),
                 "low_entropy_blocks": len(low_entropy_blocks),
@@ -265,6 +276,7 @@ class EntropyAnalyzer:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "entropy_summary": {},
             "remediation": [
                 "Download firmware binary from vendor site or extract via UART/JTAG",

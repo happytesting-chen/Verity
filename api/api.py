@@ -59,6 +59,7 @@ logging.basicConfig(
 # Silence noisy third-party loggers even in debug mode
 logging.getLogger("werkzeug").setLevel(logging.WARNING)
 logging.getLogger("urllib3").setLevel(logging.WARNING)
+logging.getLogger("charset_normalizer").setLevel(logging.WARNING)
 
 logger = logging.getLogger(__name__)
 if DEBUG_AUDIT:
@@ -193,8 +194,8 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 1. Network Scan ───────────────────────────────────────────────
         emit_progress(job_id, "scan", "Starting network scan...", 5)
-        logger.debug("[STAGE] Network scan → target=%s scan_type=%s", target, options.get("scan_type", "full"))
-        scan_data = scanner.scan(target, options.get("scan_type", "full"))
+        logger.debug("[STAGE] Network scan → target=%s (all 65535 ports)", target)
+        scan_data = scanner.scan(target)
         results["scan"] = scan_data
         emit_progress(
             job_id, "scan", f"Discovered {len(scan_data.get('hosts', []))} host(s)", 20
@@ -443,9 +444,7 @@ def start_audit():
 
     job_id = str(uuid.uuid4())
     options = {
-        "scan_type": data.get("scan_type", "full"),
         "test_exploits": data.get("test_exploits", False),
-        "aggressive": data.get("aggressive", False),
         "vendor_url": data.get("vendor_url", ""),
         "firmware_path": data.get("firmware_path", ""),
         "firmware_dir": data.get("firmware_dir", ""),
@@ -554,7 +553,6 @@ def status():
             "online": True,
             "ai_available": ai_engine.is_available(),
             "ai_provider": ai_engine.active_provider(),
-            "nmap_available": scanner.nmap_available(),
             "version": VERSION,
             "timestamp": datetime.now().isoformat(),
         }

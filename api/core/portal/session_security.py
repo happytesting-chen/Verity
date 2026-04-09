@@ -14,6 +14,8 @@ import time
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Cookie flag patterns in Set-Cookie header
@@ -56,9 +58,10 @@ class SessionSecurityChecker:
             password: Admin credentials for login-based tests.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -101,6 +104,7 @@ class SessionSecurityChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Set Secure flag on all session cookies",
                 "Set HttpOnly flag to prevent JavaScript access to session cookies",
@@ -123,6 +127,7 @@ class SessionSecurityChecker:
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
             all_cookies = r.headers.get("Set-Cookie", "")
+            step(f"GET {base}/", f"HTTP {r.status_code} | Set-Cookie: {all_cookies[:120] or '(none)'}")
             # Also check multi-header via raw response
             set_cookie_headers = [
                 v for k, v in r.raw.headers.items() if k.lower() == "set-cookie"
@@ -132,6 +137,7 @@ class SessionSecurityChecker:
                 # Try login page
                 r2 = requests.get(base + "/login", timeout=5, verify=False)
                 all_cookies = r2.headers.get("Set-Cookie", "")
+                step(f"GET {base}/login", f"HTTP {r2.status_code} | Set-Cookie: {all_cookies[:120] or '(none)'}")
                 set_cookie_headers = [all_cookies] if all_cookies else []
 
             for cookie_header in set_cookie_headers:
@@ -148,6 +154,7 @@ class SessionSecurityChecker:
                             f"Session cookie missing Secure flag: {cookie_name} — "
                             "cookie can be transmitted over plain HTTP"
                         )
+                        step(f"Cookie analysis — {cookie_name}", cookie_header[:120], "FAIL — missing Secure flag")
                     else:
                         evidence.append(f"Non-session cookie lacks Secure: {cookie_name}")
 
@@ -165,15 +172,18 @@ class SessionSecurityChecker:
                             f"Session cookie missing SameSite attribute: {cookie_name} — "
                             "vulnerable to CSRF via cross-site requests"
                         )
+                        step(f"Cookie flags — {cookie_name}", cookie_header[:120], "FAIL — no SameSite attribute")
                 elif samesite_match.group(1).lower() == "none":
                     issues.append(
                         f"Session cookie has SameSite=None: {cookie_name} — "
                         "allows cross-site cookie sending (CSRF risk)"
                     )
+                    step(f"Cookie flags — {cookie_name}", f"SameSite=None", "FAIL — SameSite=None allows cross-site")
                 else:
                     evidence.append(
                         f"Session cookie {cookie_name}: SameSite={samesite_match.group(1)} ✓"
                     )
+                    step(f"Cookie flags — {cookie_name}", f"SameSite={samesite_match.group(1)}, flags OK", "PASS")
 
         except Exception as exc:
             evidence.append(f"Cookie flag check inconclusive: {exc}")

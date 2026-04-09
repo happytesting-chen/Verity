@@ -17,6 +17,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Processes that legitimately must run as root or UID 0
@@ -95,10 +97,12 @@ class ProcessAuditor:
             ps_aux_output: Raw text of `ps aux` or `ps -ef` captured from the
                            live device. Used for runtime process privilege check.
         """
+        step_begin()
         issues = []
         evidence = []
 
         if ps_aux_output:
+            step("Process list analysis", f"Parsing ps aux output ({len(ps_aux_output)} chars)")
             i, e = self._analyse_ps_output(ps_aux_output)
             issues += i
             evidence += e
@@ -116,6 +120,9 @@ class ProcessAuditor:
                 "Neither firmware_dir nor ps_aux_output was provided"
             )
 
+        for issue in issues:
+            step("Privilege finding", issue, "FAIL")
+
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.3.3",
@@ -124,6 +131,7 @@ class ProcessAuditor:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Run HTTP/application services as a dedicated non-root user (e.g. www, nobody)",
                 "Add 'User=' and 'Group=' directives to all systemd unit files",
@@ -285,6 +293,7 @@ class ProcessAuditor:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "remediation": [
                 "Capture ps aux output from live device: adb shell ps aux  OR  ssh root@<ip> ps aux",
                 "Extract firmware and provide firmware_dir for static init-script analysis",

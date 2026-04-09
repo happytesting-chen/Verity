@@ -17,6 +17,8 @@ import urllib.request
 import urllib.error
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # HNAP paths to probe — Home Network Administration Protocol
@@ -46,6 +48,7 @@ class DisabledServicesChecker:
 
     def run_2_2_1(self, scan_data: dict) -> dict:
         """Run all 2.2.1 service-disabled checks (WPS, HNAP, UPnP, NAT-PMP)."""
+        step_begin()
         issues = []
         evidence = []
 
@@ -77,6 +80,7 @@ class DisabledServicesChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Disable WPS in wireless settings; verify beacon shows WPS status 'No'",
                 "Remove HNAP endpoint (/HNAP1/) from HTTP server config",
@@ -119,6 +123,11 @@ class DisabledServicesChecker:
                             f"HNAP endpoint active at {scheme}://{ip}:{port}{path} "
                             f"(HTTP {resp.status}) — Home Network Administration Protocol exposed"
                         )
+                        step(
+                            f"GET {scheme}://{ip}:{port}{path} [SOAPAction: GetDeviceSettings]",
+                            f"HTTP {resp.status} — HNAP/SOAP content detected",
+                            "FAIL — HNAP endpoint active",
+                        )
                         break
                 except urllib.error.HTTPError as e:
                     body = ""
@@ -131,11 +140,17 @@ class DisabledServicesChecker:
                             f"HNAP endpoint present at {scheme}://{ip}:{port}{path} "
                             f"(HTTP {e.code})"
                         )
+                        step(
+                            f"GET {scheme}://{ip}:{port}{path} [SOAPAction: GetDeviceSettings]",
+                            f"HTTP {e.code}",
+                            "FAIL — HNAP endpoint responded",
+                        )
                         break
                 except Exception:
                     pass
 
         if not issues:
+            step(f"HNAP probe — {ip}", "No HNAP endpoints found on HTTP ports", "PASS")
             evidence.append(f"HNAP endpoint not found on {ip} ✓")
         return issues, evidence
 
@@ -162,15 +177,24 @@ class DisabledServicesChecker:
                     f"UPnP SSDP responding on {ip}:1900 — "
                     "Universal Plug and Play must be disabled (CLS PS-4)"
                 )
+                location = ""
                 # Extract location header if present
                 for line in data.splitlines():
                     if line.lower().startswith("location:"):
-                        issues.append(f"UPnP device description URL: {line[9:].strip()}")
+                        location = line[9:].strip()
+                        issues.append(f"UPnP device description URL: {location}")
                         break
+                step(
+                    f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900",
+                    f"SSDP response received ({len(data)} bytes)" + (f" | Location: {location}" if location else ""),
+                    "FAIL — UPnP/SSDP active",
+                )
             else:
                 evidence.append(f"UPnP port 1900 open but no SSDP response on {ip} — verify manually")
+                step(f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900", "No SSDP response received", "INCONCLUSIVE")
         except Exception as exc:
             evidence.append(f"UPnP port 1900 open on {ip} but SSDP probe inconclusive: {exc}")
+            step(f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900", f"Exception: {exc}")
 
         return issues, evidence
 
@@ -192,10 +216,17 @@ class DisabledServicesChecker:
                     f"NAT-PMP responding on {ip}:5351/UDP "
                     f"(result code: {result_code}) — must be disabled per CLS PS-4"
                 )
+                step(
+                    f"NAT-PMP external-address request → {ip}:5351/UDP",
+                    f"Response received ({len(data)} bytes), result code: {result_code}",
+                    "FAIL — NAT-PMP active",
+                )
             else:
                 evidence.append(f"NAT-PMP UDP/5351 probe returned empty response on {ip}")
+                step(f"NAT-PMP external-address request → {ip}:5351/UDP", "Empty response", "INCONCLUSIVE")
         except socket.timeout:
             evidence.append(f"NAT-PMP UDP/5351 timed out on {ip} — likely disabled ✓")
+            step(f"NAT-PMP external-address request → {ip}:5351/UDP", "Timeout — no response", "PASS — likely disabled")
         except Exception:
             evidence.append(f"NAT-PMP UDP/5351 not responding on {ip} ✓")
 

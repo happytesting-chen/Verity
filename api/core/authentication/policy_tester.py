@@ -16,6 +16,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # MFA/2FA indicators in page source
@@ -47,9 +49,10 @@ class AuthPolicyTester:
             portal_url: Base URL of the device admin portal.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -87,6 +90,7 @@ class AuthPolicyTester:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Serve the login page exclusively over HTTPS",
                 "Use POST method for login form (never GET — avoids credentials in URL/logs)",
@@ -113,15 +117,18 @@ class AuthPolicyTester:
                             f"Login page served over plain HTTP at {base + path} — "
                             "credentials will be transmitted unencrypted"
                         )
+                        step(f"GET {base + path}", f"HTTP {r.status_code} — login form over plaintext", "FAIL — HTTP login")
                         break
                     elif r.status_code in (301, 302, 307, 308):
                         loc = r.headers.get("Location", "")
                         if loc.startswith("https://"):
                             evidence.append(f"HTTP login page redirects to HTTPS ✓")
+                            step(f"GET {base + path}", f"HTTP {r.status_code} → {loc}", "PASS — redirects to HTTPS")
                         break
                 except Exception:
                     pass
         else:
+            step(f"Login URL scheme check", f"URL begins with https://", "PASS — HTTPS login")
             evidence.append(f"Login portal uses HTTPS ✓: {base}")
 
         return issues, evidence
@@ -224,6 +231,7 @@ class AuthPolicyTester:
                     "Strict-Transport-Security (HSTS) header missing — "
                     "browsers may allow HTTP downgrade of management sessions"
                 )
+                step(f"GET {base}/", f"HTTP {r.status_code} — no Strict-Transport-Security header", "FAIL — HSTS missing")
             else:
                 max_age_match = re.search(r"max-age\s*=\s*(\d+)", hsts, re.IGNORECASE)
                 if max_age_match:
@@ -233,8 +241,10 @@ class AuthPolicyTester:
                             f"HSTS max-age too short ({max_age}s) — "
                             "recommend max-age=31536000 (1 year) minimum"
                         )
+                        step(f"GET {base}/", f"Strict-Transport-Security: {hsts}", f"FAIL — max-age={max_age}s < 31536000")
                     else:
                         evidence.append(f"HSTS: {hsts} ✓")
+                        step(f"GET {base}/", f"Strict-Transport-Security: {hsts}", "PASS")
         except Exception as exc:
             evidence.append(f"HSTS check inconclusive: {exc}")
 

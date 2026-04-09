@@ -27,6 +27,8 @@ import ipaddress
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # RFC 1918 / link-local address ranges — connections to these are "internal"
@@ -88,6 +90,7 @@ class TelemetryMonitor:
                           payload (opt, decoded string), encrypted (opt, bool)}
             pcap_path: Path to PCAP/PCAPNG file for deep packet inspection.
         """
+        step_begin()
         if not traffic_log and not pcap_path:
             return self._manual_result()
 
@@ -107,6 +110,9 @@ class TelemetryMonitor:
         all_evidence = pcap_evidence + co4_evidence + co5_evidence
 
         # Return combined result that covers both CO-4 and CO-5
+        for issue in all_issues:
+            step("Telemetry/comms finding", issue, "FAIL")
+
         result = "FAIL" if all_issues else ("PASS" if all_evidence else "MANUAL")
         return {
             "test_id": "2.5.4",
@@ -115,6 +121,7 @@ class TelemetryMonitor:
             "result": result,
             "issues": all_issues,
             "evidence": all_evidence,
+            "test_steps": step_end(),
             "connections_analysed": len(connections),
             "remediation": [
                 "Disable or opt-in telemetry collection; document all external endpoints",
@@ -314,6 +321,7 @@ class TelemetryMonitor:
             "evidence": [
                 "No traffic data provided. Provide traffic_log or pcap_path."
             ],
+            "test_steps": step_end(),
             "connections_analysed": 0,
             "remediation": [
                 "Capture traffic with: tcpdump -i <iface> -w capture.pcap",

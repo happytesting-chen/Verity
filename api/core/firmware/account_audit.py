@@ -20,6 +20,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Accounts universally expected in any Linux-based firmware
@@ -72,6 +74,7 @@ class AccountAuditor:
             declared_accounts: Account names declared by the developer.
                                If None, only flags accounts with interactive shells.
         """
+        step_begin()
         if not firmware_dir or not os.path.isdir(firmware_dir):
             return self._manual_result("firmware_dir not provided or does not exist")
 
@@ -81,6 +84,7 @@ class AccountAuditor:
 
         passwd_entries = self._find_and_parse_passwd(firmware_dir)
         shadow_entries = self._find_and_parse_shadow(firmware_dir)
+        step(f"Read {firmware_dir}/etc/passwd", f"Found {len(passwd_entries)} accounts")
 
         if not passwd_entries:
             return self._manual_result(
@@ -140,6 +144,9 @@ class AccountAuditor:
             )
         )
 
+        for issue in issues:
+            step("Account audit finding", issue, "FAIL")
+
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.3.2",
@@ -148,6 +155,7 @@ class AccountAuditor:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "accounts_found": passwd_entries,
             "remediation": [
                 "Remove all undeclared accounts from production firmware",
@@ -258,6 +266,7 @@ class AccountAuditor:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "accounts_found": [],
             "remediation": [
                 "Extract firmware using binwalk -e <firmware.bin>",

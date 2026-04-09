@@ -124,7 +124,6 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           target,
-          scan_type: (document.getElementById('scan-type') as HTMLSelectElement).value,
           test_exploits: (document.getElementById('opt-exploits') as HTMLInputElement).checked,
           vendor_url: (document.getElementById('vendor-url') as HTMLInputElement).value.trim(),
           portal_url: portalUrl || undefined,
@@ -401,18 +400,6 @@ export default function Home() {
                 id="target-ip"
                 placeholder="192.168.1.1 or 192.168.1.0/24"
               />
-              <div className="text-muted mt-2.5 mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
-                Scan Mode
-              </div>
-              <select
-                className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-                id="scan-type"
-                defaultValue={'full'}
-              >
-                <option value="quick">Quick — top ports</option>
-                <option value="full">Full — all IoT ports</option>
-                <option value="aggressive">Aggressive — OS + scripts</option>
-              </select>
               <div className="mt-2.5">
                 <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
                   <input type="checkbox" id="opt-exploits" className="accent-accent" />{' '}

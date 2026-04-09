@@ -18,6 +18,8 @@ import socket
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Common admin portal ports
@@ -53,9 +55,10 @@ class WLANIsolationChecker:
                      If not provided, extracted from portal_url.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -112,6 +115,7 @@ class WLANIsolationChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Bind the management web server to the LAN interface only (not wlan0/br-wlan)",
                 "Add firewall rules to block WLAN → management port (80/443/8080) traffic",
@@ -137,13 +141,14 @@ class WLANIsolationChecker:
             try:
                 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 s.settimeout(2)
-                result = s.connect_ex((mgmt_ip, port))
+                conn_result = s.connect_ex((mgmt_ip, port))
                 s.close()
-                if result == 0:
+                if conn_result == 0:
                     evidence.append(
                         f"Management port {port} reachable on {mgmt_ip} — "
                         "verify this is not reachable from WLAN subnet"
                     )
+                    step(f"TCP connect {mgmt_ip}:{port}", "Port open (reachable)", "Verify WLAN cannot reach this")
                 else:
                     evidence.append(f"Management port {port} not responding on {mgmt_ip}")
             except Exception:

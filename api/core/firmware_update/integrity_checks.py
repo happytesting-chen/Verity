@@ -20,6 +20,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # ── FU-2: Anti-rollback patterns ───────────────────────────────────────────────
@@ -102,6 +104,7 @@ class IntegrityChecker:
         Args:
             firmware_dir: Root of the extracted firmware filesystem.
         """
+        step_begin()
         if not firmware_dir or not os.path.isdir(firmware_dir):
             return self._manual_result(
                 "FU-2",
@@ -134,12 +137,14 @@ class IntegrityChecker:
         if found_patterns:
             for fpath, match in found_patterns[:5]:
                 evidence.append(f"Anti-rollback indicator found in {fpath}: '{match}'")
+                step(f"Static scan — {fpath}", f"Pattern match: '{match}'", "PASS — anti-rollback indicator found")
             evidence.append(
                 "Anti-rollback mechanism appears to be present — "
                 "confirm by attempting to flash older firmware via admin portal"
             )
             result = "PASS"
         else:
+            step(f"Static scan — {firmware_dir}", "No anti-rollback patterns found", "FAIL")
             issues.append(
                 "No anti-rollback protection indicators found in firmware — "
                 "device may allow downgrade to vulnerable older firmware versions"
@@ -153,6 +158,7 @@ class IntegrityChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Implement hardware-backed anti-rollback using OTP fuse counters",
                 "Reject firmware whose version number is lower than the current installed version",
@@ -170,6 +176,7 @@ class IntegrityChecker:
         Args:
             firmware_dir: Root of the extracted firmware filesystem.
         """
+        step_begin()
         if not firmware_dir or not os.path.isdir(firmware_dir):
             return self._manual_result(
                 "FU-3",
@@ -213,6 +220,9 @@ class IntegrityChecker:
                 "device may accept unsigned or tampered firmware"
             )
 
+        for fpath, match in (sig_patterns[:3] if sig_patterns else []):
+            step(f"Static scan — {fpath}", f"Pattern match: '{match}'", "Found integrity check")
+
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.4.4",
@@ -221,6 +231,7 @@ class IntegrityChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Sign firmware images with RSA-2048+ or ECDSA-P256+ private key",
                 "Verify signature in the bootloader before executing firmware",
@@ -291,6 +302,7 @@ class IntegrityChecker:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "remediation": remediation,
             "reference": f"CCC SP-151-5 §{test_id}",
             "checked_at": datetime.now().isoformat(),

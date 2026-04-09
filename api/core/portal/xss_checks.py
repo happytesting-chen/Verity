@@ -17,6 +17,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # XSS probe payloads (non-executing markers that reveal reflection)
@@ -87,9 +89,10 @@ class XSSChecker:
             password: Admin credentials for authenticated tests.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -133,6 +136,7 @@ class XSSChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "HTML-encode all user-supplied input before rendering in HTML context",
                 "Implement Content-Security-Policy: default-src 'self'; script-src 'self'",
@@ -154,6 +158,13 @@ class XSSChecker:
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
             headers = {k.lower(): v for k, v in r.headers.items()}
+            step(
+                f"GET {base}/",
+                f"HTTP {r.status_code} | Headers: " + ", ".join(
+                    f"{k}: {v[:40]}" for k, v in headers.items()
+                    if k in ("content-security-policy", "x-frame-options", "x-xss-protection", "x-content-type-options")
+                ) or "(no security headers)",
+            )
 
             # CSP
             csp = headers.get("content-security-policy", "")

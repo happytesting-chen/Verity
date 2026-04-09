@@ -16,6 +16,8 @@ import urllib.request
 import urllib.error
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # ── Default credentials ────────────────────────────────────────────────────────
@@ -199,6 +201,7 @@ class ServiceChecker:
     # ── PS-2 implementation ───────────────────────────────────────────────────
 
     def _check_default_creds(self, ip: str, ports: list, banners: dict, vendor: str) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -223,6 +226,11 @@ class ServiceChecker:
                         f"HTTP Basic Auth SUCCESS — {u}:{p or '(blank)'} "
                         f"on {scheme}://{ip}:{port}/"
                     )
+                    step(
+                        f"HTTP Basic Auth {scheme}://{ip}:{port}/ [{u}:{p or '(blank)'}]",
+                        "HTTP 200 — authenticated successfully",
+                        "FAIL — default credential accepted",
+                    )
                     break
             if issues:
                 break
@@ -244,11 +252,15 @@ class ServiceChecker:
                 evidence.append(f"SSH service on port 22: {banner[:80]}")
 
         if not http_ports and 23 not in ports and 2323 not in ports:
+            step(f"Service check — {ip}", "No HTTP or Telnet ports found", "MANUAL — no auth interface to test")
             return self._result(
                 "2.8.2", "Default / Known Credentials on Services",
                 "MANUAL", [], ["No HTTP or Telnet service found — SSH key-auth or other protocol; manual testing required"],
                 ["Test all management interfaces with known default credentials"],
             )
+
+        if not issues:
+            step(f"Default credential sweep — {ip}", f"Tested {len(creds)} credential pairs on {http_ports}", "PASS — no defaults accepted")
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
@@ -264,9 +276,12 @@ class ServiceChecker:
     # ── PS-3 implementation ───────────────────────────────────────────────────
 
     def _check_known_exploits(self, ip: str, ports: list, banners: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
         all_banners_text = " ".join(banners.values()).lower()
+
+        step(f"Service banners — {ip}", all_banners_text[:200] or "(none)", "Fingerprinting")
 
         for sig in KNOWN_EXPLOIT_SIGNATURES:
             method = sig["test_method"]
@@ -292,6 +307,11 @@ class ServiceChecker:
                 evidence.append(
                     f"Service fingerprint matched {sig['cve']} on {ip}: "
                     f"keywords {sig['service_keywords']}"
+                )
+                step(
+                    f"Fingerprint match — {sig['cve']} [{method}]",
+                    f"Keywords {sig['service_keywords']} found in banner/ports",
+                    f"FAIL — {sig['severity']}: {sig['description'][:80]}",
                 )
             else:
                 evidence.append(
@@ -371,6 +391,7 @@ class ServiceChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": remediation,
             "reference": f"CCC SP-151-5 §{test_id}",
             "checked_at": datetime.now().isoformat(),

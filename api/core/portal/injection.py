@@ -13,6 +13,8 @@ import re
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # ── CP-3: SQL injection payloads ─────────────────────────────────────────────
@@ -103,9 +105,10 @@ class InjectionChecker:
             password: Admin credentials for authenticated testing.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -145,6 +148,7 @@ class InjectionChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Use parameterised queries or prepared statements for all database calls",
                 "Sanitise and validate all user input before use in shell commands",
@@ -183,6 +187,11 @@ class InjectionChecker:
                                 f"with payload '{payload}' ({label}) — "
                                 "SQL error message reveals database type"
                             )
+                            step(
+                                f"POST {url} [username={payload!r}]",
+                                f"HTTP {resp.status_code} — SQL error in response",
+                                f"FAIL — SQL error disclosed ({label})",
+                            )
                             break
                         # Check for authentication bypass (got past login)
                         if resp.status_code == 200 and \
@@ -192,6 +201,11 @@ class InjectionChecker:
                                 f"SQL injection auth bypass on login form at {url} "
                                 f"with payload '{payload}' ({label})"
                             )
+                            step(
+                                f"POST {url} [username={payload!r}]",
+                                f"HTTP 200 — admin content returned (auth bypassed)",
+                                f"FAIL — SQL injection auth bypass ({label})",
+                            )
                             break
                     except Exception:
                         pass
@@ -200,6 +214,7 @@ class InjectionChecker:
                 pass
 
         if not issues:
+            step(f"SQL injection — login form", f"Tested {len(SQL_PAYLOADS[:6])} payloads, no errors/bypass", "PASS")
             evidence.append("SQL injection on login form: no bypass or error disclosure ✓")
         return issues, evidence
 
@@ -264,6 +279,11 @@ class InjectionChecker:
                                     f"with payload '{payload}' ({label}) — "
                                     "OS command output visible in response"
                                 )
+                                step(
+                                    f"POST {url} [{field}=127.0.0.1{payload}]",
+                                    f"HTTP {resp.status_code} — OS command output in response",
+                                    f"FAIL — command injection ({label})",
+                                )
                                 break
                         except Exception:
                             pass
@@ -273,11 +293,13 @@ class InjectionChecker:
                 pass
 
         if not tested:
+            step(f"Command injection — diagnostic forms", "No diagnostic forms found", "MANUAL")
             evidence.append(
                 "No diagnostic forms found — command injection test requires "
                 "manual identification of ping/traceroute forms"
             )
         elif not issues:
+            step(f"Command injection — diagnostic forms", f"Tested {len(CMD_PAYLOADS)} payloads, no OS output", "PASS")
             evidence.append("Command injection: no OS command output detected in diagnostic forms ✓")
 
         return issues, evidence

@@ -23,6 +23,8 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timezone
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # TLS protocol version constants (ssl module names)
@@ -49,6 +51,7 @@ class ChannelSecurityChecker:
                         Extracted from device admin UI, network capture,
                         or update daemon config files.
         """
+        step_begin()
         if not update_url:
             return self._manual_result(
                 "update_url not provided — capture firmware update traffic or "
@@ -64,6 +67,7 @@ class ChannelSecurityChecker:
                 f"Firmware update URL uses plain HTTP: {update_url} — "
                 "update channel must use HTTPS (TLS) per CLS FU-1"
             )
+            step(f"Protocol check — {update_url}", "URL uses http:// (no TLS)", "FAIL — plaintext update channel")
             # No point testing TLS if plaintext HTTP
             result = "FAIL"
             return {
@@ -73,6 +77,7 @@ class ChannelSecurityChecker:
                 "result": result,
                 "issues": issues,
                 "evidence": [f"Update URL: {update_url}"],
+                "test_steps": step_end(),
                 "remediation": self._remediation(),
                 "reference": "CCC SP-151-5 §2.4.1",
                 "checked_at": datetime.now().isoformat(),
@@ -107,6 +112,7 @@ class ChannelSecurityChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": self._remediation(),
             "reference": "CCC SP-151-5 §2.4.1",
             "checked_at": datetime.now().isoformat(),
@@ -128,6 +134,7 @@ class ChannelSecurityChecker:
                     cert = ssock.getpeercert()
 
                     evidence.append(f"TLS handshake succeeded: {proto}, cipher: {cipher_name} ({bits}-bit)")
+                    step(f"TLS handshake {host}:{port}", f"Protocol: {proto} | Cipher: {cipher_name} ({bits}-bit)")
 
                     # Protocol version check
                     if proto in WEAK_PROTOCOLS or proto_ver in WEAK_PROTOCOLS:
@@ -259,6 +266,7 @@ class ChannelSecurityChecker:
             "result": "MANUAL",
             "issues": [],
             "evidence": [reason],
+            "test_steps": step_end(),
             "remediation": [
                 "Capture firmware update traffic with Wireshark or mitmproxy",
                 "Inspect update daemon binary / config for update server URL",

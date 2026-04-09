@@ -16,6 +16,8 @@ import logging
 from datetime import datetime
 from urllib.parse import urljoin, urlparse
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Phase 1: Common IoT/router admin paths to probe
@@ -85,9 +87,10 @@ class EndpointDiscovery:
             password: Admin password for Phase 2 authenticated spider.
         """
         import requests
-        from requests.packages.urllib3.exceptions import InsecureRequestWarning
+        from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -132,6 +135,7 @@ class EndpointDiscovery:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "endpoints_discovered": all_discovered,
             "remediation": [
                 "Require authentication on all admin endpoints (no unauthenticated access)",
@@ -155,9 +159,8 @@ class EndpointDiscovery:
                 r = requests.get(url, timeout=4, verify=False, allow_redirects=False)
                 if r.status_code in (200, 401, 403):
                     found.append(url)
-                    evidence.append(
-                        f"P1 {r.status_code}: {url}"
-                    )
+                    evidence.append(f"P1 {r.status_code}: {url}")
+                    step(f"GET {url}", f"HTTP {r.status_code}", "Found" if r.status_code == 200 else "Auth required")
             except Exception:
                 pass
 
@@ -234,14 +237,18 @@ class EndpointDiscovery:
                             f"Unauthenticated access to protected endpoint: {url} "
                             f"(HTTP 200, not a login page)"
                         )
+                        step(f"GET {url} [no session]", "HTTP 200 — admin content returned without auth", "FAIL — missing auth check")
                     else:
                         evidence.append(f"P3 {url} → 200 (login page — OK) ✓")
+                        step(f"GET {url} [no session]", "HTTP 200 — login page", "PASS")
                 elif r.status_code in (401, 403):
                     evidence.append(f"P3 {url} → {r.status_code} (auth required ✓)")
+                    step(f"GET {url} [no session]", f"HTTP {r.status_code} — auth enforced", "PASS")
                 elif r.status_code in (301, 302, 307, 308):
                     loc = r.headers.get("Location", "")
                     if "login" in loc.lower() or "auth" in loc.lower():
                         evidence.append(f"P3 {url} → {r.status_code} → login redirect ✓")
+                        step(f"GET {url} [no session]", f"HTTP {r.status_code} → {loc}", "PASS — redirects to login")
                     else:
                         evidence.append(f"P3 {url} → {r.status_code} → {loc}")
             except Exception:

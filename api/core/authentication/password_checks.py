@@ -25,6 +25,8 @@ import urllib.request
 import urllib.error
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # Common weak / breached passwords to test rejection of
@@ -87,6 +89,7 @@ class PasswordPolicyChecker:
         from urllib3.exceptions import InsecureRequestWarning
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
@@ -134,6 +137,7 @@ class PasswordPolicyChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Force password change on first login if factory default is in use",
                 "Require passwords to be at least 8 characters with mixed character classes",
@@ -181,11 +185,17 @@ class PasswordPolicyChecker:
                         f"Default credential accepted: {user}:{pwd or '(blank)'} — "
                         "device did not enforce password change from factory default (AU-2)"
                     )
+                    step(
+                        f"HTTP Basic Auth {base}/ [{user}:{pwd or '(blank)'}]",
+                        "HTTP 200 — authenticated with default credential",
+                        "FAIL — default credential accepted (AU-2)",
+                    )
                     break
             except Exception:
                 pass
 
         if not issues:
+            step(f"Default credential sweep — {base}", "Tested common defaults, none accepted", "PASS")
             evidence.append("Default credential check: no common defaults accepted ✓")
         return issues, evidence
 
@@ -234,7 +244,13 @@ class PasswordPolicyChecker:
                             f"Weak password accepted: '{pwd}' ({label}) — "
                             "password complexity enforcement is insufficient"
                         )
+                        step(
+                            f"POST {url} [new_password={pwd!r}]",
+                            "HTTP 200 — no rejection message",
+                            f"FAIL — weak password accepted ({label})",
+                        )
                 else:
+                    step(f"Password complexity — {url}", f"Tested {len(WEAK_PASSWORD_TEST_CASES)} weak passwords", "PASS — all rejected")
                     evidence.append("Password complexity enforcement: weak passwords rejected ✓")
                 break
             except Exception:
@@ -303,8 +319,10 @@ class PasswordPolicyChecker:
                     return issues, evidence
 
             evidence.append("Password not found in HIBP breach database ✓")
+            step(f"HIBP k-anonymity check [SHA1 prefix: {prefix}]", "Not found in breach database", "PASS")
         except Exception as exc:
             evidence.append(f"HIBP check inconclusive (API unreachable): {exc}")
+            step(f"HIBP k-anonymity check", f"Exception: {exc}", "INCONCLUSIVE")
 
         return issues, evidence
 

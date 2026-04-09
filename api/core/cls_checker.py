@@ -26,6 +26,8 @@ import urllib.request
 import logging
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 from .ports.disabled_services import DisabledServicesChecker
 from .communications.tls_checks import TLSChecker
 from .authentication.password_checks import PasswordPolicyChecker
@@ -133,6 +135,7 @@ class CLSChecker:
 
     def _check_vdp(self, vendor_url: str) -> dict:
         """Check for a published Vulnerability Disclosure Policy on the vendor website."""
+        step_begin()
         issues = []
         evidence = []
 
@@ -144,6 +147,7 @@ class CLSChecker:
                 "result": "MANUAL",
                 "issues": ["No vendor URL provided — cannot auto-check VDP"],
                 "evidence": [],
+                "test_steps": step_end(),
                 "remediation": [
                     "Publish a VDP on the vendor website with: contact info, "
                     "acknowledgement procedures (within 3 working days), "
@@ -172,23 +176,34 @@ class CLSChecker:
                 if any(kw in content for kw in vdp_keywords):
                     found_vdp = True
                     evidence.append(f"VDP page found at: {url}")
-                    if "contact" in content or "@" in content or "email" in content:
+                    has_contact = "contact" in content or "@" in content or "email" in content
+                    has_ack = "acknowledg" in content or "respond" in content or "working day" in content
+                    step(
+                        f"GET {url}",
+                        f"HTTP {resp.status} — VDP keywords found; contact={has_contact}, ack_timeline={has_ack}",
+                        "PASS" if has_contact and has_ack else "WARNING",
+                    )
+                    if has_contact:
                         evidence.append("Contact mechanism present in VDP ✓")
                     else:
                         issues.append("VDP may lack contact mechanism")
-                    if "acknowledg" in content or "respond" in content or "working day" in content:
+                    if has_ack:
                         evidence.append("Acknowledgement procedure mentioned ✓")
                     else:
                         issues.append(
                             "VDP lacks acknowledgement timeline (CSA requires within 3 working days)"
                         )
                     break
-            except Exception:
+                else:
+                    step(f"GET {url}", f"HTTP {resp.status} — no VDP keywords in content", "INFO")
+            except Exception as exc:
+                step(f"GET {vendor_url.rstrip('/')}{path}", f"Error: {exc}", "SKIP")
                 continue
 
         if not found_vdp:
             issues.append("No VDP page found at common paths — manual verification required")
             evidence.append(f"Checked {len(vdp_paths)} standard VDP paths on {vendor_url}")
+            step(f"VDP probe — {vendor_url}", f"Checked {len(vdp_paths)} paths — none returned VDP content", "FAIL")
 
         result = "FAIL" if (not found_vdp) else ("PASS" if not issues else "WARNING")
         return {
@@ -198,6 +213,7 @@ class CLSChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Publish VDP at /.well-known/security.txt (RFC 9116)",
                 "Include: contact email/form, acknowledgement SLA (≤3 working days), "

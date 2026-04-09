@@ -47,6 +47,8 @@ import logging
 import subprocess
 from datetime import datetime
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # ── Patterns for hard-coded secret detection ──────────────────────────────────
@@ -352,6 +354,7 @@ class StaticAnalyzer:
         reduces the risk of automated attacks (sufficient randomness, no
         predictable patterns).
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -363,6 +366,7 @@ class StaticAnalyzer:
 
         # If device forces user to set password, this provision is N/A
         if force_change_on_init is True:
+            step("Questionnaire: force_password_change_on_init", "True — provision N/A", "PASS")
             return {
                 "provision": "5.1-2",
                 "title": "Pre-loaded Password Generation Randomness",
@@ -372,6 +376,7 @@ class StaticAnalyzer:
                 "evidence": [
                     "Device forces user to define password on initialisation — provision not applicable per CCC SP-151-4 §5.1-2"
                 ],
+                "test_steps": step_end(),
                 "remediation": [],
                 "reference": "CCC SP-151-4 §5.1-2",
             }
@@ -473,6 +478,11 @@ class StaticAnalyzer:
         if not gen_method and not sample_passwords and not fw_strings:
             result = "MANUAL"
 
+        step(
+            f"Password randomness analysis — gen_method='{gen_method or 'not provided'}', samples={len(sample_passwords)}",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.1-2",
             "title": "Pre-loaded Password Generation Randomness",
@@ -480,6 +490,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Use a cryptographically secure PRNG (e.g., /dev/urandom, hardware RNG) for all pre-loaded passwords",
                 "Ensure passwords are not derived from publicly available info (MAC, serial, SSID)",
@@ -496,6 +507,7 @@ class StaticAnalyzer:
         Verify device rejects older firmware versions (anti-rollback) and
         rejects modified/unsigned firmware images.
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -588,6 +600,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        step(
+            f"Questionnaire: has_anti_rollback={q.get('has_anti_rollback')}, rejects_modified_firmware={q.get('rejects_modified_firmware')}",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.3-2",
             "title": "Secure Update Mechanism with Anti-Rollback",
@@ -595,6 +612,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Implement monotonic version counter (e.g., eFuse/OTP) to prevent rollback",
                 "Reject firmware images with version number lower than current",
@@ -611,6 +629,7 @@ class StaticAnalyzer:
         Verify that each firmware update is authenticated via a trust relationship
         (digital signature, key-pair auth, SSL pinning).
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -693,6 +712,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        step(
+            f"Questionnaire: update_trust_relationship_type='{q.get('update_trust_relationship_type', '')}', algo='{q.get('update_crypto_algorithm', '')}'",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.3-10",
             "title": "Update Authenticity and Integrity Verification",
@@ -700,6 +724,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Sign all firmware images with a strong digital signature (RSA-4096-SHA512 or ECDSA P-384)",
                 "Device must verify signature before applying any update",
@@ -719,6 +744,7 @@ class StaticAnalyzer:
         Verify sensitive security parameters in persistent storage are encrypted
         or stored via a secure mechanism.
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -827,6 +853,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        step(
+            f"Questionnaire: storage_mechanism='{q.get('sensitive_storage_mechanism', '')}', hash_algo='{q.get('password_hash_algorithm', '')}'",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.4-1",
             "title": "Sensitive Security Parameters Securely Stored",
@@ -834,6 +865,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Encrypt all sensitive parameters with AES-256 or equivalent (NIST SP 800-131A)",
                 "Store encryption keys in a hardware-protected element (TPM, SE, TEE, HSM)",
@@ -850,6 +882,7 @@ class StaticAnalyzer:
         Verify hard-coded unique per-device identifiers are implemented
         in tamper-resistant hardware (ROM, eFuse, etc.).
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -858,6 +891,7 @@ class StaticAnalyzer:
         tamper_mechanism = q.get("hardcoded_id_tamper_mechanism", "").lower()
 
         if has_hardcoded_ids is False:
+            step("Questionnaire: has_hardcoded_unique_per_device_ids", "False — provision N/A", "PASS")
             return {
                 "provision": "5.4-2",
                 "title": "Hard-coded Unique Per-Device Identifiers Resist Tampering",
@@ -867,6 +901,7 @@ class StaticAnalyzer:
                 "evidence": [
                     "Developer declares no hard-coded unique per-device identifiers are used — provision not applicable"
                 ],
+                "test_steps": step_end(),
                 "remediation": [],
                 "reference": "CCC SP-151-4 §5.4-2",
             }
@@ -910,6 +945,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        step(
+            f"Questionnaire: has_hardcoded_ids={has_hardcoded_ids}, tamper_mechanism='{tamper_mechanism}'",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.4-2",
             "title": "Hard-coded Unique Per-Device Identifiers Resist Tampering",
@@ -917,6 +957,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Store hard-coded unique identifiers in ROM or OTP/eFuse (one-time programmable hardware)",
                 "Do not store unique identifiers in writable flash memory",
@@ -935,6 +976,7 @@ class StaticAnalyzer:
         Verify no hard-coded critical security parameters exist in device
         software source code, or that any that exist are not used operationally.
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -994,6 +1036,12 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        fw_finding_count = len([f for f in fw_findings if f.get("provision") == "5.4-3"]) if fw_findings else 0
+        step(
+            f"Questionnaire: has_hardcoded_csp={q.get('has_hardcoded_critical_security_params')} | Firmware binary findings: {fw_finding_count}",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.4-3",
             "title": "No Hard-coded Critical Security Parameters in Source Code",
@@ -1001,6 +1049,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Remove all hard-coded passwords, API keys, private keys from source code",
                 "Use environment variables or secure provisioning services for runtime secrets",
@@ -1018,6 +1067,7 @@ class StaticAnalyzer:
         and service communication are unique per device and generated with
         a mechanism that resists automated class-level attacks.
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -1106,6 +1156,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        step(
+            f"Questionnaire: unique_per_device={q.get('critical_params_unique_per_device')}, uses_shared_key={q.get('uses_shared_class_key')}, sample_hashes={len(q.get('sample_key_hashes', []))}",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.4-4",
             "title": "Critical Security Parameters Unique Per Device",
@@ -1113,6 +1168,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Generate a unique key pair per device during manufacturing",
                 "Use a PKI infrastructure or secure provisioning service (e.g., AWS IoT, Azure DPS)",
@@ -1132,6 +1188,7 @@ class StaticAnalyzer:
         Verify confidentiality of sensitive personal data communicated between
         device and associated services is protected (TLS 1.2+ with NIST ciphers).
         """
+        step_begin()
         issues = []
         evidence = []
 
@@ -1145,6 +1202,7 @@ class StaticAnalyzer:
 
         # Device may not transmit personal data at all
         if no_personal_data is True:
+            step("Questionnaire: device_transmits_no_personal_data", "True — provision N/A", "PASS")
             return {
                 "provision": "5.8-2",
                 "title": "Sensitive Personal Data Transmission Protected",
@@ -1154,6 +1212,7 @@ class StaticAnalyzer:
                 "evidence": [
                     "Developer declares device does not transmit sensitive personal data — provision not applicable"
                 ],
+                "test_steps": step_end(),
                 "remediation": [],
                 "reference": "CCC SP-151-4 §5.8-2 | NIST SP 800-52",
             }
@@ -1273,6 +1332,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
+        step(
+            f"Questionnaire: personal_data_uses_tls={tls_used}, tls_version='{tls_version}', cipher='{cipher_suite}'",
+            f"result={result}; issues={len(issues)}",
+            result,
+        )
         return {
             "provision": "5.8-2",
             "title": "Sensitive Personal Data Transmission Protected",
@@ -1280,6 +1344,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Use TLS 1.2 or higher for ALL transmission of personal data",
                 "Use only NIST SP 800-52 compliant cipher suites (ECDHE-RSA-AES256-GCM-SHA384, etc.)",
@@ -1483,6 +1548,7 @@ class StaticAnalyzer:
 
     # ── 5.1-4  Mechanism for user to change authentication value ────────────
     def _check_5_1_4(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1497,6 +1563,7 @@ class StaticAnalyzer:
             issues.append("Password change mechanism not declared — manual verification required")
 
         result = "FAIL" if (has_change_mechanism is False) else ("PASS" if has_change_mechanism else "MANUAL")
+        step(f"Questionnaire: has_password_change_mechanism={has_change_mechanism}", f"result={result}", result)
         return {
             "provision": "5.1-4",
             "title": "Mechanism to Change Authentication Value",
@@ -1504,6 +1571,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Provide a simple mechanism (e.g. web UI, app, CLI) for users to change passwords/credentials",
                 "Mechanism must be accessible without specialised tools",
@@ -1513,6 +1581,7 @@ class StaticAnalyzer:
 
     # ── 5.3-3  Updates shall not modify user-configured preferences ──────
     def _check_5_3_3(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1525,6 +1594,7 @@ class StaticAnalyzer:
             issues.append("Not declared whether updates preserve user-configured preferences")
 
         result = "FAIL" if (preserves_config is False) else ("PASS" if preserves_config else "MANUAL")
+        step(f"Questionnaire: update_preserves_user_config={preserves_config}", f"result={result}", result)
         return {
             "provision": "5.3-3",
             "title": "Updates Preserve User-Configured Preferences",
@@ -1532,6 +1602,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Ensure firmware/software updates do not reset or overwrite user-configured preferences",
                 "If a reset is required, notify the user before applying the update",
@@ -1541,6 +1612,7 @@ class StaticAnalyzer:
 
     # ── 5.3-8  Device checks update support period after initialisation ──
     def _check_5_3_8(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1560,6 +1632,7 @@ class StaticAnalyzer:
             issues.append("No user notification when support period ends")
 
         result = "FAIL" if (checks_support is False) else ("PASS" if (checks_support and notifies_user) else "MANUAL")
+        step(f"Questionnaire: checks_update_support_period={checks_support}, notifies_end_of_support={notifies_user}", f"result={result}", result)
         return {
             "provision": "5.3-8",
             "title": "Update Support Period Check & User Notification",
@@ -1567,6 +1640,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Device should query support status after network initialisation",
                 "Notify user clearly when the defined support period ends or changes",
@@ -1576,6 +1650,7 @@ class StaticAnalyzer:
 
     # ── 5.3-13  Published end-of-life / support period ───────────────────
     def _check_5_3_13(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1592,6 +1667,7 @@ class StaticAnalyzer:
             issues.append("Support period publication status not declared")
 
         result = "FAIL" if (published is False) else ("PASS" if published else "MANUAL")
+        step(f"Questionnaire: support_period_published={published}, url='{support_url}'", f"result={result}", result)
         return {
             "provision": "5.3-13",
             "title": "Published Support Period / End-of-Life Policy",
@@ -1599,6 +1675,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Publish the defined support period on the product page, packaging, or support site",
                 "Include minimum duration of security updates and end-of-life date",
@@ -1608,6 +1685,7 @@ class StaticAnalyzer:
 
     # ── 5.3-16  Model designation as recognisable element ────────────────
     def _check_5_3_16(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1622,6 +1700,7 @@ class StaticAnalyzer:
             issues.append("Model designation not declared — verify physically")
 
         result = "FAIL" if (has_model is False) else ("PASS" if has_model else "MANUAL")
+        step(f"Questionnaire: has_model_designation={has_model}, location='{model_location}'", f"result={result}", result)
         return {
             "provision": "5.3-16",
             "title": "Model Designation as Recognisable Element",
@@ -1629,6 +1708,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Ensure the device has a clearly identifiable model designation (label, UI, or firmware version string)",
             ],
@@ -1637,6 +1717,7 @@ class StaticAnalyzer:
 
     # ── 5.5-8  Secure management of security parameters over lifecycle ───
     def _check_5_5_8(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1651,6 +1732,7 @@ class StaticAnalyzer:
             issues.append("Secure parameter lifecycle management not declared")
 
         result = "FAIL" if (secure_mgmt is False) else ("PASS" if secure_mgmt else "MANUAL")
+        step(f"Questionnaire: secure_parameter_management={secure_mgmt}, method='{mgmt_method}'", f"result={result}", result)
         return {
             "provision": "5.5-8",
             "title": "Secure Management of Security Parameters",
@@ -1658,6 +1740,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Implement secure provisioning, rotation, and revocation of security parameters",
                 "Ensure parameters are protected during manufacture, deployment, and decommission",
@@ -1667,6 +1750,7 @@ class StaticAnalyzer:
 
     # ── 5.8-3  Clear-text data transmission justification ────────────────
     def _check_5_8_3(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1684,6 +1768,7 @@ class StaticAnalyzer:
             issues.append("Clear-text data transmission status not declared")
 
         result = "PASS" if (has_cleartext is False) else ("WARNING" if justification else "MANUAL")
+        step(f"Questionnaire: transmits_cleartext_data={has_cleartext}, justification='{justification[:60] if justification else ''}'", f"result={result}", result)
         return {
             "provision": "5.8-3",
             "title": "Clear-Text Personal Data Transmission Justification",
@@ -1691,6 +1776,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Encrypt all personal data in transit (TLS 1.2+ minimum)",
                 "If clear-text is unavoidable, document the justification and risk mitigation",
@@ -1700,6 +1786,7 @@ class StaticAnalyzer:
 
     # ── 5.11-1  Telemetry data necessary and proportionate ───────────────
     def _check_5_11_1(self, q: dict) -> dict:
+        step_begin()
         issues = []
         evidence = []
 
@@ -1724,6 +1811,7 @@ class StaticAnalyzer:
 
         has_issues = any("not justified" in i or "No user opt-out" in i for i in issues)
         result = "FAIL" if has_issues else ("PASS" if telemetry_declared is not None and not issues else "MANUAL")
+        step(f"Questionnaire: telemetry_declared={telemetry_declared}, justified={telemetry_justified}, user_opt_out={user_opt_out}", f"result={result}", result)
         return {
             "provision": "5.11-1",
             "title": "Telemetry Data Necessary and Proportionate",
@@ -1731,6 +1819,7 @@ class StaticAnalyzer:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": [
                 "Document all telemetry data collected and justify its necessity",
                 "Provide a user-accessible opt-out mechanism for non-essential telemetry",

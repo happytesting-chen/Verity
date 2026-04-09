@@ -159,6 +159,11 @@ class ReportGenerator:
   .prov-title{{flex:1;font-weight:600;font-size:.88em}}
   .prov-detail{{font-size:.8em;color:#8b949e;margin:4px 0 4px 70px}}
   .prov-detail strong{{color:#c9d1d9}}
+  .step-block{{background:#0d1117;border:1px solid #30363d;border-radius:5px;margin:6px 0 6px 70px;font-family:'Courier New',monospace;font-size:.78em;overflow:hidden}}
+  .step-action{{padding:5px 10px;color:#79c0ff;border-bottom:1px solid #21262d}}
+  .step-response{{padding:5px 10px;color:#c9d1d9;white-space:pre-wrap;word-break:break-all}}
+  .step-verdict-pass{{padding:4px 10px;color:#3fb950;border-top:1px solid #21262d;font-size:.9em}}
+  .step-verdict-fail{{padding:4px 10px;color:#da3633;border-top:1px solid #21262d;font-size:.9em}}
   .summary-bar{{display:flex;gap:15px;margin:15px 0;flex-wrap:wrap}}
   .summary-item{{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px 16px;text-align:center;min-width:80px}}
   .summary-item .val{{font-size:1.8em;font-weight:bold}} .summary-item .lbl{{font-size:.7em;color:#8b949e}}
@@ -287,6 +292,28 @@ class ReportGenerator:
 </html>"""
 
     @staticmethod
+    def _steps_html(steps: list) -> str:
+        """Render test_steps as verifiable evidence blocks."""
+        if not steps:
+            return ""
+        html = '<div style="margin-left:70px;margin-top:8px"><div style="color:#636e72;font-size:.72em;letter-spacing:2px;margin-bottom:4px">EVIDENCE STEPS</div>'
+        for s in steps:
+            action = s.get("action", "")
+            response = s.get("response", "")
+            verdict = s.get("verdict", "")
+            verdict_cls = "step-verdict-fail" if verdict.startswith(("FAIL", "WARN")) else "step-verdict-pass"
+            verdict_block = f'<div class="{verdict_cls}">{verdict}</div>' if verdict else ""
+            html += (
+                f'<div class="step-block">'
+                f'<div class="step-action">&#x2192; {action}</div>'
+                f'<div class="step-response">&#x2190; {response}</div>'
+                f'{verdict_block}'
+                f'</div>'
+            )
+        html += "</div>"
+        return html
+
+    @staticmethod
     def _result_badge(result: str) -> str:
         """Return an HTML badge span for a provision result."""
         cls_map = {"PASS": "badge-pass", "FAIL": "badge-fail", "WARNING": "badge-warn", "MANUAL": "badge-manual"}
@@ -333,6 +360,7 @@ class ReportGenerator:
             ref = p.get("reference", "")
             ref_html = f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>' if ref else ""
 
+            steps_html = self._steps_html(p.get("test_steps", []))
             html += f"""
             <div class="prov-row">
               <div class="prov-header">
@@ -340,7 +368,7 @@ class ReportGenerator:
                 <span class="prov-title">{p.get('title','')}</span>
                 {badge}
               </div>
-              {issues_html}{evidence_html}{remediation_html}{ref_html}
+              {issues_html}{evidence_html}{steps_html}{remediation_html}{ref_html}
             </div>"""
 
         return html
@@ -409,6 +437,7 @@ class ReportGenerator:
                 ref = c.get("reference", "")
                 ref_html = f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>' if ref else ""
 
+                steps_html = self._steps_html(c.get("test_steps", []))
                 html += f"""
                 <div class="prov-row">
                   <div class="prov-header">
@@ -416,7 +445,7 @@ class ReportGenerator:
                     <span class="prov-title">{title}</span>
                     {badge}
                   </div>
-                  {issues_html}{evidence_html}{remediation_html}{ref_html}
+                  {issues_html}{evidence_html}{steps_html}{remediation_html}{ref_html}
                 </div>"""
 
         return html

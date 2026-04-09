@@ -20,6 +20,8 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timezone
 
+from api.core.evidence import step_begin, step, step_end
+
 logger = logging.getLogger(__name__)
 
 # ── CO-1: Ports that should not be open on consumer IoT devices ───────────────
@@ -101,18 +103,29 @@ class TLSChecker:
 
     def run_2_2_1(self, scan_data: dict) -> dict:
         """2.2.1 — Unnecessary exposed ports."""
+        step_begin()
         issues = []
         evidence = []
 
         for host in scan_data.get("hosts", []):
             ip = host["ip"]
             open_ports = [p["port"] for p in host.get("ports", [])]
+            ports_str = ", ".join(str(p) for p in open_ports) or "none"
+            step(
+                f"nmap scan result — {ip}",
+                f"Open ports: {ports_str}",
+            )
 
             for port in open_ports:
                 if port in UNNECESSARY_PORTS:
                     issues.append(
                         f"Unnecessary port open on {ip}: {port}/tcp — "
                         f"{UNNECESSARY_PORTS[port]}"
+                    )
+                    step(
+                        f"Port classification — {ip}:{port}/tcp",
+                        UNNECESSARY_PORTS[port],
+                        f"FAIL — unnecessary port exposed",
                     )
                 else:
                     evidence.append(f"Port {port} open on {ip}")
@@ -135,6 +148,7 @@ class TLSChecker:
 
     def run_2_5_2(self, scan_data: dict) -> dict:
         """2.5.2 — Management interfaces must use encrypted protocols."""
+        step_begin()
         issues = []
         evidence = []
 
@@ -162,8 +176,10 @@ class TLSChecker:
                                 f"HTTP management interface on {ip}:80 does not redirect "
                                 "to HTTPS — management must use encrypted transport"
                             )
+                            step(f"GET http://{ip}:80/", "HTTP 200 (no redirect to HTTPS)", "FAIL — cleartext management")
                         else:
                             evidence.append(f"HTTP on {ip}:80 redirects to HTTPS ✓")
+                            step(f"GET http://{ip}:80/", "HTTP 301/302 → https://... ✓", "PASS")
 
             # Check for SSH (preferred over Telnet)
             if 22 in ports:
@@ -186,6 +202,7 @@ class TLSChecker:
 
     def run_2_5_3(self, scan_data: dict) -> dict:
         """2.5.3 — TLS quality check (Heartbleed, POODLE, weak ciphers, cert validity)."""
+        step_begin()
         issues = []
         evidence = []
 
@@ -239,18 +256,25 @@ class TLSChecker:
                     proto = ssock.version()
                     cipher_name, _, bits = ssock.cipher()
                     cert = ssock.getpeercert()
+                    not_after = cert.get("notAfter", "unknown") if cert else "no cert"
 
+                    response_summary = f"Protocol: {proto} | Cipher: {cipher_name} ({bits}-bit) | Cert expires: {not_after}"
                     evidence.append(
                         f"TLS on {ip}:{port}: {proto}, cipher {cipher_name} ({bits}-bit)"
                     )
+
+                    proto_verdict = ""
+                    cipher_verdict = ""
 
                     if proto in WEAK_PROTOCOLS:
                         issues.append(
                             f"Weak TLS protocol on {ip}:{port}: {proto} — "
                             "TLS 1.2+ required"
                         )
+                        proto_verdict = f"FAIL — {proto} is deprecated"
                     else:
                         evidence.append(f"TLS protocol {proto} on {ip}:{port} ✓")
+                        proto_verdict = f"PASS — {proto}"
 
                     for kw in WEAK_CIPHER_KEYWORDS:
                         if kw in cipher_name.upper():
@@ -258,29 +282,34 @@ class TLSChecker:
                                 f"Weak cipher on {ip}:{port}: {cipher_name} — "
                                 f"deprecated algorithm '{kw}'"
                             )
+                            cipher_verdict = f"FAIL — weak cipher ({kw})"
                             break
 
                     # Certificate validity
                     if cert:
-                        not_after = cert.get("notAfter", "")
-                        if not_after:
+                        not_after_str = cert.get("notAfter", "")
+                        if not_after_str:
                             try:
-                                expiry = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z")
+                                expiry = datetime.strptime(not_after_str, "%b %d %H:%M:%S %Y %Z")
                                 expiry = expiry.replace(tzinfo=timezone.utc)
                                 if expiry < datetime.now(timezone.utc):
                                     issues.append(
                                         f"Expired TLS certificate on {ip}:{port} "
-                                        f"(expired {not_after})"
+                                        f"(expired {not_after_str})"
                                     )
                                 else:
                                     evidence.append(
-                                        f"Certificate valid until {not_after} ✓"
+                                        f"Certificate valid until {not_after_str} ✓"
                                     )
                             except ValueError:
                                 pass
 
+                    verdict = " | ".join(filter(None, [proto_verdict, cipher_verdict])) or "PASS"
+                    step(f"TLS handshake {ip}:{port}", response_summary, verdict)
+
         except ssl.SSLError as exc:
             evidence.append(f"TLS error on {ip}:{port}: {exc}")
+            step(f"TLS handshake {ip}:{port}", f"SSL error: {exc}")
         except (socket.timeout, ConnectionRefusedError, OSError):
             pass
 
@@ -317,6 +346,7 @@ class TLSChecker:
 
             if not data:
                 s.close()
+                step(f"Heartbleed probe {ip}:{port} — ClientHello", "No response from server", "INCONCLUSIVE")
                 return issues, evidence
 
             # Send malformed heartbeat
@@ -336,17 +366,38 @@ class TLSChecker:
                         "server returned heartbeat response to malformed request; "
                         "server memory may be leaking to attackers"
                     )
+                    step(
+                        f"Heartbleed probe {ip}:{port} — malformed heartbeat (payload_len=16384)",
+                        f"Record type 0x18 (Heartbeat) — {len(response)} bytes returned",
+                        "FAIL — server leaked memory (CVE-2014-0160 confirmed)",
+                    )
                 elif rec_type == 0x15:  # Alert — server rejected (not vulnerable)
                     evidence.append(f"Heartbleed probe rejected on {ip}:{port} ✓")
+                    step(
+                        f"Heartbleed probe {ip}:{port} — malformed heartbeat (payload_len=16384)",
+                        f"Record type 0x15 (Alert) — server rejected oversized heartbeat",
+                        "PASS — not vulnerable to Heartbleed",
+                    )
                 else:
                     evidence.append(f"Heartbleed probe inconclusive on {ip}:{port} (rec type {rec_type:#x})")
+                    step(
+                        f"Heartbleed probe {ip}:{port} — malformed heartbeat",
+                        f"Record type {rec_type:#x} — unexpected response",
+                        "INCONCLUSIVE",
+                    )
             else:
                 evidence.append(f"Heartbleed probe: no response from {ip}:{port}")
+                step(
+                    f"Heartbleed probe {ip}:{port} — malformed heartbeat",
+                    "No response received",
+                    "INCONCLUSIVE",
+                )
 
         except (socket.timeout, ConnectionRefusedError, OSError):
             pass
         except Exception as exc:
             evidence.append(f"Heartbleed probe failed on {ip}:{port}: {exc}")
+            step(f"Heartbleed probe {ip}:{port}", f"Exception: {exc}")
 
         return issues, evidence
 
@@ -383,6 +434,7 @@ class TLSChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
+            "test_steps": step_end(),
             "remediation": remediation,
             "reference": f"CCC SP-151-5 §{test_id}",
             "checked_at": datetime.now().isoformat(),
