@@ -29,7 +29,6 @@ Basic usage:
 
 from __future__ import annotations
 
-import os
 import logging
 from typing import Generator
 
@@ -48,7 +47,7 @@ from .base_service import (
     TokenUsage,
 )
 
-from api.config import settings
+from api.settings import settings
 from api.constants import DEFAULT_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)

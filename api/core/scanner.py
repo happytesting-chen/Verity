@@ -8,7 +8,7 @@ import socket
 import logging
 from typing import Any
 
-from api.config import settings
+from api.settings import settings
 
 logger = logging.getLogger(__name__)
 

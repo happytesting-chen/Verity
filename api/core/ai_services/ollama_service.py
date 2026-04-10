@@ -37,13 +37,12 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from typing import Generator
 
 import requests
 from requests.exceptions import ConnectionError, ReadTimeout, RequestException
 
-from api.config import settings
+from api.settings import settings
 from api.constants import DEFAULT_SYSTEM_PROMPT
 
 from .base_service import (

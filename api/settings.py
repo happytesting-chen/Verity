@@ -7,7 +7,7 @@ them as attributes of a single ``settings`` object that any module can import.
 
 Usage
 -----
-    from api.config import settings
+    from api.settings import settings
 
     print(settings.ANTHROPIC_API_KEY)
 
@@ -27,9 +27,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Resolve the parent folder (i.e. api/config/settings.py -> api/config/)
-_PARENT = Path(__file__).resolve().parent
-_ENV_FILE = _PARENT / ".env"
+# Resolve the parent folder (i.e. ./api/settings.py -> ./)
+_ROOT = Path(__file__).resolve().parent.parent
+_ENV_FILE = _ROOT / ".env"
 
 # Load .env into the process environment; existing env vars are NOT overwritten
 # (override=False), so values set in the shell or by Docker always win.

@@ -10,6 +10,9 @@ __pycache__/
 # Generated report
 reports/
 
+# User uploaded content
+uploads/
+
 # dependencies
 /node_modules
 /.pnp

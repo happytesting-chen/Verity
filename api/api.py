@@ -20,40 +20,15 @@ from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from flask_socketio import SocketIO, emit
 
-from api.core import NetworkScanner
-from api.core import VulnerabilityChecker
-from api.core import AIEngine
-from api.core import ReportGenerator
-from api.core import ExploitTester
-from api.core import CLSChecker
-from api.core import StaticAnalyzer
-
-# SP-151-5 modular checkers
-from api.core import (
-    DisabledServicesChecker,
-    ServiceChecker,
-    AccountAuditor,
-    ProcessAuditor,
-    EntropyAnalyzer,
-    ChannelSecurityChecker,
-    IntegrityChecker,
-    FirmwareUploadTester,
-    TLSChecker,
-    TelemetryMonitor,
-    EndpointDiscovery,
-    AuthBypassChecker,
-    InjectionChecker,
-    SessionSecurityChecker,
-    XSSChecker,
-    WLANIsolationChecker,
-    BruteForceTester,
-    PasswordPolicyChecker,
-    AuthPolicyTester,
-    WPSTester,
+from api.core import *
+from api.constants import (
+    FIRMWARE_UPLOAD_DIR,
+    LISTEN_HOST,
+    LISTEN_PORT,
+    REPORT_DIR,
+    VERSION,
 )
-
-from api.constants import LISTEN_HOST, LISTEN_PORT, REPORT_DIR, VERSION
-from api.config import settings
+from api.settings import settings
 
 LOGGING_LEVEL = getattr(logging, settings.LOGGING_LEVEL, logging.INFO)
 
@@ -850,11 +825,6 @@ def questionnaire_schema():
 
 
 # ── Firmware upload & analysis ────────────────────────────────────────────────
-FIRMWARE_UPLOAD_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "uploads", "firmware"
-)
-
-
 @app.route("/api/firmware/upload", methods=["POST"])
 def firmware_upload():
     """
@@ -1050,6 +1020,7 @@ def on_subscribe(data):
 
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
+    os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
     logger.info("Starting Verity on http://localhost:%d", LISTEN_PORT)
     socketio.run(
         app, host=LISTEN_HOST, port=LISTEN_PORT, debug=False, allow_unsafe_werkzeug=True
