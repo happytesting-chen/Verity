@@ -68,7 +68,9 @@ function CheckRow({ check }: { check: SP151Check }) {
         className="bg-surface2 hover:bg-accent/5 flex cursor-pointer items-center gap-2.25 px-3.25 py-2.25 transition-colors"
         onClick={() => {
           const el = document.getElementById(id)
-          if (el) el.classList.toggle('open')
+          if (el) {
+            el.classList.toggle('open')
+          }
         }}
       >
         <span className="text-accent min-w-16 shrink-0 font-mono text-[0.84em]">
@@ -257,7 +259,9 @@ export function Sp151Result({ results }: Sp151ResultProps) {
         const checks = group.keys
           .map((k) => results[k] as SP151Check | undefined)
           .filter(Boolean) as SP151Check[]
-        if (checks.length === 0) return null
+        if (checks.length === 0) {
+          return null
+        }
 
         // Sort within group: FAIL first
         const sorted = [...checks].sort(
@@ -276,17 +280,17 @@ export function Sp151Result({ results }: Sp151ResultProps) {
               </span>
               <div className="ml-auto flex gap-1.5">
                 {(groupCounts.FAIL || 0) > 0 && (
-                  <span className="bg-red/10 text-red rounded px-1.5 py-0.25 font-mono text-[0.68em]">
+                  <span className="bg-red/10 text-red rounded px-1.5 py-px font-mono text-[0.68em]">
                     {groupCounts.FAIL} FAIL
                   </span>
                 )}
                 {(groupCounts.PASS || 0) > 0 && (
-                  <span className="bg-green/10 text-green rounded px-1.5 py-0.25 font-mono text-[0.68em]">
+                  <span className="bg-green/10 text-green rounded px-1.5 py-px font-mono text-[0.68em]">
                     {groupCounts.PASS} PASS
                   </span>
                 )}
                 {(groupCounts.MANUAL || 0) > 0 && (
-                  <span className="bg-muted/10 text-muted rounded px-1.5 py-0.25 font-mono text-[0.68em]">
+                  <span className="bg-muted/10 text-muted rounded px-1.5 py-px font-mono text-[0.68em]">
                     {groupCounts.MANUAL} MANUAL
                   </span>
                 )}
