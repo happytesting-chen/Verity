@@ -8,8 +8,8 @@ export interface Host {
 
 export interface SystemStatus {
   online: boolean
-  ai_available?: boolean
-  ai_provider?: string
+  ai_available: boolean
+  ai_provider: string | null
   version?: string
   timestamp: Date
 }

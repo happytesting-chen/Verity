@@ -3,7 +3,6 @@ IoT/Router AI-Powered Penetration Testing Tool
 Backend - Flask REST API
 """
 
-import argparse
 import os
 import re
 import sys
@@ -41,20 +40,13 @@ from api.core import (
 )
 
 from api.constants import LISTEN_HOST, LISTEN_PORT, REPORT_DIR, VERSION
+from api.config import settings
 
-# ── Logging ──────────────────────────────────────────────────────────────────
-# Parse --debug flag (or DEBUG_AUDIT env var) before anything else so log level
-# is set before any module-level code runs.
-_parser = argparse.ArgumentParser(add_help=False)
-_parser.add_argument("--debug", action="store_true", default=False,
-                     help="Enable debug logging (shows every command / probe executed)")
-_args, _ = _parser.parse_known_args()
-
-DEBUG_AUDIT = _args.debug or os.environ.get("DEBUG_AUDIT", "").lower() in ("1", "true", "yes")
+LOGGING_LEVEL = getattr(logging, settings.LOGGING_LEVEL, logging.INFO)
 
 logging.basicConfig(
-    level=logging.DEBUG if DEBUG_AUDIT else logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    level=LOGGING_LEVEL,
+    format="%(asctime)s [%(levelname)s] in %(module)s: %(message)s",
 )
 # Silence noisy third-party loggers even in debug mode
 logging.getLogger("werkzeug").setLevel(logging.WARNING)
@@ -62,7 +54,7 @@ logging.getLogger("urllib3").setLevel(logging.WARNING)
 logging.getLogger("charset_normalizer").setLevel(logging.WARNING)
 
 logger = logging.getLogger(__name__)
-if DEBUG_AUDIT:
+if LOGGING_LEVEL == logging.DEBUG:
     logger.info("=== DEBUG MODE ENABLED — all commands and probes will be logged ===")
 
 # ── App Setup ─────────────────────────────────────────────────────────────────
@@ -844,9 +836,7 @@ def on_subscribe(data):
 
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
-    logger.info("Starting Verity on http://localhost:%d (debug=%s)", LISTEN_PORT, DEBUG_AUDIT)
-    if not DEBUG_AUDIT:
-        logger.info("Tip: run with --debug or set DEBUG_AUDIT=1 to log all commands and probes")
+    logger.info("Starting Verity on http://localhost:%d", LISTEN_PORT)
     socketio.run(
         app, host=LISTEN_HOST, port=LISTEN_PORT, debug=False, allow_unsafe_werkzeug=True
     )

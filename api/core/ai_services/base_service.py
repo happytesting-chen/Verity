@@ -23,7 +23,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Generator, Iterator
+from typing import Generator
 
 logger = logging.getLogger(__name__)
 

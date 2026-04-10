@@ -118,7 +118,7 @@ Navigate browser to `http://<app>:3000`
 
 ### Audit by IP Address
 1. Enter target IP (e.g. `192.168.1.1`) in the Target field
-2. Choose scan mode: Quick / Full / Aggressive
+2. Choose scan mode: Quick / Full
 3. Optionally check "Run exploit validation tests"
 4. Click **START AUDIT**
 

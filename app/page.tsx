@@ -52,6 +52,8 @@ export default function Home() {
     } catch {
       setSystemStatus({
         online: false,
+        ai_available: false,
+        ai_provider: null,
         timestamp: new Date(),
       })
     }
@@ -304,8 +306,12 @@ export default function Home() {
     }
 
     const fd = new FormData()
-    if (hasBin && binInput.files![0]) fd.append('firmware_bin', binInput.files![0])
-    if (hasZip && zipInput.files![0]) fd.append('firmware_zip', zipInput.files![0])
+    if (hasBin && binInput.files![0]) {
+      fd.append('firmware_bin', binInput.files![0])
+    }
+    if (hasZip && zipInput.files![0]) {
+      fd.append('firmware_zip', zipInput.files![0])
+    }
 
     statusEl.textContent = 'Uploading…'
     try {
@@ -319,12 +325,16 @@ export default function Home() {
       if (data.firmware_dir) {
         ;(document.getElementById('firmware-dir') as HTMLInputElement).value =
           data.firmware_dir
-        if (!advancedOpen) setAdvancedOpen(true)
+        if (!advancedOpen) {
+          setAdvancedOpen(true)
+        }
       }
       if (data.firmware_path) {
         ;(document.getElementById('firmware-path') as HTMLInputElement).value =
           data.firmware_path
-        if (!advancedOpen) setAdvancedOpen(true)
+        if (!advancedOpen) {
+          setAdvancedOpen(true)
+        }
       }
     } catch (e) {
       statusEl.textContent = 'Upload failed: ' + (e as Error).message

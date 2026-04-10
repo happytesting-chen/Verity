@@ -5,16 +5,36 @@ Network scanning using python-nmap (wraps nmap binary).
 
 import socket
 import logging
+import subprocess
 from typing import Any
 
-import nmap
+from api.config import settings
 
 logger = logging.getLogger(__name__)
 
-ALL_PORTS = "0-65535"
+try:
+    import nmap
 
+    NMAP_OK = True
+except ImportError:
+    NMAP_OK = False
+    logger.warning("python-nmap not found.")
+
+# ── Scanning arguments ────────────────────────────────────────────────────────
+NETWORK_DISCOVERY_ARGS = "-sn"
+HOST_SCANNING_ARGS = "-sV -O -sU -sT --script=banner --min-rate 300 -p-"
 
 class NetworkScanner:
+    # ── Availability checks ───────────────────────────────────────────────────
+    def nmap_available(self) -> bool:
+        if not NMAP_OK:
+            raise Exception("Nmap is not available. Abort!")
+        try:
+            subprocess.run(["nmap", "--version"], capture_output=True, timeout=5)
+            return True
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            raise Exception("Nmap is not available. Abort!")
+
     def detect_local_subnet(self) -> str:
         """Best-effort local subnet detection."""
         try:
@@ -25,15 +45,14 @@ class NetworkScanner:
             parts = ip.rsplit(".", 1)
             return f"{parts[0]}.0/24"
         except Exception:
-            return "192.168.1.0/24"
+            return settings.DEFAULT_TEST_SUBNET
 
     # ── Host discovery ────────────────────────────────────────────────────────
     def discover_hosts(self, subnet: str) -> list[dict]:
         """Ping-sweep a subnet; returns live hosts with basic info."""
         nm = nmap.PortScanner()
-        args = "-sn --min-rate 1000"
-        logger.debug("[CMD] nmap %s %s", args, subnet)
-        nm.scan(hosts=subnet, arguments=args)
+        logger.debug("[CMD] nmap %s %s", NETWORK_DISCOVERY_ARGS, subnet)
+        nm.scan(hosts=subnet, arguments=NETWORK_DISCOVERY_ARGS)
         hosts = []
         for host in nm.all_hosts():
             info = nm[host]
@@ -55,9 +74,8 @@ class NetworkScanner:
     # ── Full port scan ────────────────────────────────────────────────────────
     def scan(self, target: str) -> dict[str, Any]:
         nm = nmap.PortScanner()
-        args = f"-sV -O --script=banner -p {ALL_PORTS} --min-rate 500"
-        logger.debug("[CMD] nmap %s %s", args, target)
-        nm.scan(hosts=target, arguments=args)
+        logger.debug("[CMD] nmap %s %s", HOST_SCANNING_ARGS, target)
+        nm.scan(hosts=target, arguments=HOST_SCANNING_ARGS)
 
         hosts = []
         for host in nm.all_hosts():
@@ -129,8 +147,7 @@ class NetworkScanner:
             flags.append("IOT_DISCOVERY:upnp")
         return flags
 
-    @staticmethod
-    def _extract_os(host_info) -> dict:
+    def _extract_os(self, host_info) -> dict:
         try:
             osmatch = host_info.get("osmatch", [{}])
             if osmatch:

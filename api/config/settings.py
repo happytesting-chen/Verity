@@ -44,6 +44,8 @@ class _Settings:
     """
 
     def __init__(self) -> None:
+        self.DEFAULT_TEST_SUBNET: str = self._require("DEFAULT_TEST_SUBNET")
+
         self.OLLAMA_BASE_URL: str = self._get(
             "OLLAMA_BASE_URL", "http://localhost:11434"
         )
@@ -61,6 +63,8 @@ class _Settings:
         self.ANTHROPIC_DEFAULT_MAX_TOKENS: str | None = self._get_int(
             "ANTHROPIC_DEFAULT_MAX_TOKENS", 1024
         )
+
+        self.LOGGING_LEVEL = self._get("LOGGING_LEVEL", "INFO").upper()
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
