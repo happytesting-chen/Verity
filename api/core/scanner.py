@@ -3,37 +3,21 @@ modules/scanner.py
 Network scanning using python-nmap (wraps nmap binary).
 """
 
+import nmap
 import socket
 import logging
-import subprocess
 from typing import Any
 
 from api.config import settings
 
 logger = logging.getLogger(__name__)
 
-try:
-    import nmap
-
-    NMAP_OK = True
-except ImportError:
-    NMAP_OK = False
-    logger.warning("python-nmap not found.")
-
 # ── Scanning arguments ────────────────────────────────────────────────────────
 NETWORK_DISCOVERY_ARGS = "-sn"
 HOST_SCANNING_ARGS = "-sV -O -sU -sT --script=banner --min-rate 300 -p-"
 
+
 class NetworkScanner:
-    # ── Availability checks ───────────────────────────────────────────────────
-    def nmap_available(self) -> bool:
-        if not NMAP_OK:
-            raise Exception("Nmap is not available. Abort!")
-        try:
-            subprocess.run(["nmap", "--version"], capture_output=True, timeout=5)
-            return True
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            raise Exception("Nmap is not available. Abort!")
 
     def detect_local_subnet(self) -> str:
         """Best-effort local subnet detection."""
