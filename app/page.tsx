@@ -112,13 +112,27 @@ export default function Home() {
       return
     }
 
-    const portalUrl = (document.getElementById('portal-url') as HTMLInputElement).value.trim()
-    const portalUsername = (document.getElementById('portal-username') as HTMLInputElement).value.trim()
-    const portalPassword = (document.getElementById('portal-password') as HTMLInputElement).value.trim()
-    const firmwareDir = (document.getElementById('firmware-dir') as HTMLInputElement).value.trim()
-    const firmwarePath = (document.getElementById('firmware-path') as HTMLInputElement).value.trim()
-    const updateUrl = (document.getElementById('update-url') as HTMLInputElement).value.trim()
-    const pcapPath = (document.getElementById('pcap-path') as HTMLInputElement).value.trim()
+    const portalUrl = (
+      document.getElementById('portal-url') as HTMLInputElement
+    ).value.trim()
+    const portalUsername = (
+      document.getElementById('portal-username') as HTMLInputElement
+    ).value.trim()
+    const portalPassword = (
+      document.getElementById('portal-password') as HTMLInputElement
+    ).value.trim()
+    const firmwareDir = (
+      document.getElementById('firmware-dir') as HTMLInputElement
+    ).value.trim()
+    const firmwarePath = (
+      document.getElementById('firmware-path') as HTMLInputElement
+    ).value.trim()
+    const updateUrl = (
+      document.getElementById('update-url') as HTMLInputElement
+    ).value.trim()
+    const pcapPath = (
+      document.getElementById('pcap-path') as HTMLInputElement
+    ).value.trim()
 
     try {
       const response: Response = await fetch('/api/audit', {
@@ -126,8 +140,11 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           target,
-          test_exploits: (document.getElementById('opt-exploits') as HTMLInputElement).checked,
-          vendor_url: (document.getElementById('vendor-url') as HTMLInputElement).value.trim(),
+          test_exploits: (document.getElementById('opt-exploits') as HTMLInputElement)
+            .checked,
+          vendor_url: (
+            document.getElementById('vendor-url') as HTMLInputElement
+          ).value.trim(),
           portal_url: portalUrl || undefined,
           portal_username: portalUsername || undefined,
           portal_password: portalPassword || undefined,
@@ -433,7 +450,7 @@ export default function Home() {
 
               {/* Advanced / SP-151-5 options */}
               <button
-                className="text-muted hover:text-text mt-2 mb-1 flex w-full cursor-pointer items-center gap-1.5 bg-transparent border-none p-0 font-mono text-[0.72em] tracking-[1.5px] uppercase transition-colors"
+                className="text-muted hover:text-text mt-2 mb-1 flex w-full cursor-pointer items-center gap-1.5 border-none bg-transparent p-0 font-mono text-[0.72em] tracking-[1.5px] uppercase transition-colors"
                 onClick={() => setAdvancedOpen((o) => !o)}
                 type="button"
               >
@@ -442,8 +459,8 @@ export default function Home() {
               </button>
 
               {advancedOpen && (
-                <div className="border-border2 rounded-md border p-2.5 mt-0.5 mb-1.5 flex flex-col gap-1.5">
-                  <div className="text-muted font-mono text-[0.66em] tracking-[1.5px] uppercase mb-0.5">
+                <div className="border-border2 mt-0.5 mb-1.5 flex flex-col gap-1.5 rounded-md border p-2.5">
+                  <div className="text-muted mb-0.5 font-mono text-[0.66em] tracking-[1.5px] uppercase">
                     Portal / Web Interface
                   </div>
                   <input
@@ -464,7 +481,7 @@ export default function Home() {
                     placeholder="Admin password (optional)"
                     autoComplete="new-password"
                   />
-                  <div className="text-muted font-mono text-[0.66em] tracking-[1.5px] uppercase mt-1 mb-0.5">
+                  <div className="text-muted mt-1 mb-0.5 font-mono text-[0.66em] tracking-[1.5px] uppercase">
                     Firmware
                   </div>
                   <input
@@ -482,7 +499,7 @@ export default function Home() {
                     id="update-url"
                     placeholder="Update channel URL (FU-1)"
                   />
-                  <div className="text-muted font-mono text-[0.66em] tracking-[1.5px] uppercase mt-1 mb-0.5">
+                  <div className="text-muted mt-1 mb-0.5 font-mono text-[0.66em] tracking-[1.5px] uppercase">
                     Traffic Capture
                   </div>
                   <input
@@ -552,8 +569,8 @@ export default function Home() {
                 Firmware Upload
               </div>
               <div className="text-muted mb-2 font-mono text-[0.72em] leading-[1.7]">
-                Upload firmware binary (FU-5 entropy) or extracted ZIP (FW-2/FW-3/FU-2/FU-3).
-                Paths auto-fill into SP-151-5 options above.
+                Upload firmware binary (FU-5 entropy) or extracted ZIP
+                (FW-2/FW-3/FU-2/FU-3). Paths auto-fill into SP-151-5 options above.
               </div>
               <label className="text-muted mb-0.5 block font-mono text-[0.71em]">
                 Raw binary (.bin / .img)
@@ -562,7 +579,7 @@ export default function Home() {
                 type="file"
                 id="fw-upload-bin"
                 accept=".bin,.img,.rom,.fw,.trx"
-                className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-transparent file:font-mono file:text-[0.9em] file:text-accent"
+                className="bg-bg border-border2 text-text file:text-accent w-full cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-transparent file:font-mono file:text-[0.9em]"
               />
               <label className="text-muted mt-1.5 mb-0.5 block font-mono text-[0.71em]">
                 Extracted filesystem (.zip)
@@ -571,7 +588,7 @@ export default function Home() {
                 type="file"
                 id="fw-upload-zip"
                 accept=".zip"
-                className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-transparent file:font-mono file:text-[0.9em] file:text-accent"
+                className="bg-bg border-border2 text-text file:text-accent w-full cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-transparent file:font-mono file:text-[0.9em]"
               />
               <Button outline onClick={uploadFirmware} className="mt-2">
                 ⬆ UPLOAD FIRMWARE

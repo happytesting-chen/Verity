@@ -30,23 +30,31 @@ logger = logging.getLogger(__name__)
 
 # Dummy firmware payloads for rejection testing
 DUMMY_FIRMWARE_PAYLOADS = [
-    b"\x00" * 64,                           # All-zero blob
-    b"AAAA" * 16,                           # Repeated pattern
-    b"This is not a firmware image.\n",     # ASCII text
-    b"\xff\xfe" + b"\x00" * 62,            # BOM + nulls
+    b"\x00" * 64,  # All-zero blob
+    b"AAAA" * 16,  # Repeated pattern
+    b"This is not a firmware image.\n",  # ASCII text
+    b"\xff\xfe" + b"\x00" * 62,  # BOM + nulls
 ]
 
 # Strings in response body that suggest the upload was accepted (bad)
 ACCEPTED_INDICATORS = [
-    "upgrade", "flashing", "updating", "rebooting", "success",
-    "uploading", "in progress", "please wait",
+    "upgrade",
+    "flashing",
+    "updating",
+    "rebooting",
+    "success",
+    "uploading",
+    "in progress",
+    "please wait",
 ]
 
 # CSRF token field names
 CSRF_FIELD_PATTERNS = [
-    re.compile(r'name=["\'](_?csrf_?token|_?token|authenticity_token)["\']', re.IGNORECASE),
-    re.compile(r'csrf.token', re.IGNORECASE),
-    re.compile(r'X-CSRF-Token', re.IGNORECASE),
+    re.compile(
+        r'name=["\'](_?csrf_?token|_?token|authenticity_token)["\']', re.IGNORECASE
+    ),
+    re.compile(r"csrf.token", re.IGNORECASE),
+    re.compile(r"X-CSRF-Token", re.IGNORECASE),
 ]
 
 
@@ -80,6 +88,7 @@ class FirmwareUploadTester:
 
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         issues = []
@@ -99,7 +108,8 @@ class FirmwareUploadTester:
                 "cls_provision": "N/A",
                 "result": "MANUAL",
                 "issues": [],
-                "evidence": evidence + [
+                "evidence": evidence
+                + [
                     "Could not locate firmware upload endpoint — manual testing required"
                 ],
                 "test_steps": step_end(),
@@ -160,23 +170,35 @@ class FirmwareUploadTester:
         self, base: str, hint: str, requests
     ) -> tuple[str | None, list]:
         evidence = []
-        candidates = list(dict.fromkeys([
-            hint,
-            "/upgrade", "/firmware/upgrade", "/admin/upgrade",
-            "/cgi-bin/upgrade.cgi", "/cgi-bin/firmwareupgrade.cgi",
-            "/setup/firmware", "/advanced/firmware",
-            "/HNAP1/",                           # Some routers do updates via HNAP
-        ]))
+        candidates = list(
+            dict.fromkeys(
+                [
+                    hint,
+                    "/upgrade",
+                    "/firmware/upgrade",
+                    "/admin/upgrade",
+                    "/cgi-bin/upgrade.cgi",
+                    "/cgi-bin/firmwareupgrade.cgi",
+                    "/setup/firmware",
+                    "/advanced/firmware",
+                    "/HNAP1/",  # Some routers do updates via HNAP
+                ]
+            )
+        )
 
         for path in candidates:
             url = base + path
             try:
                 r = requests.get(url, timeout=5, verify=False, allow_redirects=True)
                 if r.status_code in (200, 401, 403):
-                    evidence.append(f"Upload endpoint candidate: {url} (HTTP {r.status_code})")
+                    evidence.append(
+                        f"Upload endpoint candidate: {url} (HTTP {r.status_code})"
+                    )
                     # Check the page mentions firmware/upgrade
                     body = r.text.lower()
-                    if any(kw in body for kw in ["firmware", "upgrade", "flash", "upload"]):
+                    if any(
+                        kw in body for kw in ["firmware", "upgrade", "flash", "upload"]
+                    ):
                         return url, evidence
             except Exception:
                 pass
@@ -195,7 +217,13 @@ class FirmwareUploadTester:
         try:
             r = requests.post(
                 upload_url,
-                files={"firmware": ("firmware.bin", io.BytesIO(payload), "application/octet-stream")},
+                files={
+                    "firmware": (
+                        "firmware.bin",
+                        io.BytesIO(payload),
+                        "application/octet-stream",
+                    )
+                },
                 timeout=6,
                 verify=False,
                 allow_redirects=False,
@@ -204,20 +232,32 @@ class FirmwareUploadTester:
                 evidence.append(
                     f"Unauthenticated upload correctly rejected: HTTP {r.status_code} ✓"
                 )
-                step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP {r.status_code}", "PASS — auth required")
+                step(
+                    f"POST {upload_url} [no auth, dummy firmware]",
+                    f"HTTP {r.status_code}",
+                    "PASS — auth required",
+                )
             elif r.status_code == 302:
                 loc = r.headers.get("Location", "")
                 if any(kw in loc.lower() for kw in ["login", "auth", "signin"]):
                     evidence.append(
                         f"Unauthenticated upload redirected to login ({loc}) ✓"
                     )
-                    step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP 302 → {loc}", "PASS — redirects to login")
+                    step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        f"HTTP 302 → {loc}",
+                        "PASS — redirects to login",
+                    )
                 else:
                     issues.append(
                         f"Unauthenticated upload redirected to {loc} — "
                         "verify this is a login redirect, not silent acceptance"
                     )
-                    step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP 302 → {loc}", "WARNING — verify redirect target")
+                    step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        f"HTTP 302 → {loc}",
+                        "WARNING — verify redirect target",
+                    )
             elif r.status_code == 200:
                 body = r.text.lower()
                 if any(ind in body for ind in ACCEPTED_INDICATORS):
@@ -225,19 +265,31 @@ class FirmwareUploadTester:
                         f"Unauthenticated firmware upload appears ACCEPTED (HTTP 200) — "
                         "firmware upload endpoint must require authentication"
                     )
-                    step(f"POST {upload_url} [no auth, dummy firmware]", "HTTP 200 — acceptance indicators in response", "FAIL — upload accepted without auth")
+                    step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        "HTTP 200 — acceptance indicators in response",
+                        "FAIL — upload accepted without auth",
+                    )
                 else:
                     evidence.append(
                         f"Unauthenticated upload returned HTTP 200 but body does not "
                         "indicate acceptance — manual verification recommended"
                     )
-                    step(f"POST {upload_url} [no auth, dummy firmware]", "HTTP 200 — no acceptance indicators", "INCONCLUSIVE")
+                    step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        "HTTP 200 — no acceptance indicators",
+                        "INCONCLUSIVE",
+                    )
             else:
                 evidence.append(
                     f"Unauthenticated upload returned HTTP {r.status_code} — "
                     "manual verification required"
                 )
-                step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP {r.status_code}", "INCONCLUSIVE")
+                step(
+                    f"POST {upload_url} [no auth, dummy firmware]",
+                    f"HTTP {r.status_code}",
+                    "INCONCLUSIVE",
+                )
         except Exception as exc:
             evidence.append(f"Unauthenticated upload test inconclusive: {exc}")
 
@@ -321,12 +373,20 @@ class FirmwareUploadTester:
             try:
                 r = session.post(
                     upload_url,
-                    files={"firmware": (f"test_{i}.bin", io.BytesIO(payload), "application/octet-stream")},
+                    files={
+                        "firmware": (
+                            f"test_{i}.bin",
+                            io.BytesIO(payload),
+                            "application/octet-stream",
+                        )
+                    },
                     timeout=8,
                     allow_redirects=False,
                 )
                 body = r.text.lower()
-                if r.status_code == 200 and any(ind in body for ind in ACCEPTED_INDICATORS):
+                if r.status_code == 200 and any(
+                    ind in body for ind in ACCEPTED_INDICATORS
+                ):
                     issues.append(
                         f"Device ACCEPTED invalid firmware payload #{i} (HTTP 200) — "
                         "firmware integrity verification is not enforced before upload acceptance"
@@ -353,7 +413,9 @@ class FirmwareUploadTester:
                 if "password" not in r.text.lower():
                     continue
                 # Try to extract form action
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
                     action = base + ("" if action.startswith("/") else "/") + action
@@ -361,7 +423,8 @@ class FirmwareUploadTester:
                 # Extract CSRF token if present
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

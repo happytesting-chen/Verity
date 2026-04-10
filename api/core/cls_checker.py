@@ -157,13 +157,24 @@ class CLSChecker:
             }
 
         vdp_keywords = [
-            "vulnerability", "disclosure", "security", "report", "bug",
-            "responsible", "cvd", "cve", "bounty",
+            "vulnerability",
+            "disclosure",
+            "security",
+            "report",
+            "bug",
+            "responsible",
+            "cvd",
+            "cve",
+            "bounty",
         ]
         vdp_paths = [
-            "/security", "/vulnerability-disclosure", "/security-policy",
-            "/responsible-disclosure", "/.well-known/security.txt",
-            "/security.txt", "/vdp",
+            "/security",
+            "/vulnerability-disclosure",
+            "/security-policy",
+            "/responsible-disclosure",
+            "/.well-known/security.txt",
+            "/security.txt",
+            "/vdp",
         ]
 
         found_vdp = False
@@ -176,8 +187,14 @@ class CLSChecker:
                 if any(kw in content for kw in vdp_keywords):
                     found_vdp = True
                     evidence.append(f"VDP page found at: {url}")
-                    has_contact = "contact" in content or "@" in content or "email" in content
-                    has_ack = "acknowledg" in content or "respond" in content or "working day" in content
+                    has_contact = (
+                        "contact" in content or "@" in content or "email" in content
+                    )
+                    has_ack = (
+                        "acknowledg" in content
+                        or "respond" in content
+                        or "working day" in content
+                    )
                     step(
                         f"GET {url}",
                         f"HTTP {resp.status} — VDP keywords found; contact={has_contact}, ack_timeline={has_ack}",
@@ -195,15 +212,27 @@ class CLSChecker:
                         )
                     break
                 else:
-                    step(f"GET {url}", f"HTTP {resp.status} — no VDP keywords in content", "INFO")
+                    step(
+                        f"GET {url}",
+                        f"HTTP {resp.status} — no VDP keywords in content",
+                        "INFO",
+                    )
             except Exception as exc:
                 step(f"GET {vendor_url.rstrip('/')}{path}", f"Error: {exc}", "SKIP")
                 continue
 
         if not found_vdp:
-            issues.append("No VDP page found at common paths — manual verification required")
-            evidence.append(f"Checked {len(vdp_paths)} standard VDP paths on {vendor_url}")
-            step(f"VDP probe — {vendor_url}", f"Checked {len(vdp_paths)} paths — none returned VDP content", "FAIL")
+            issues.append(
+                "No VDP page found at common paths — manual verification required"
+            )
+            evidence.append(
+                f"Checked {len(vdp_paths)} standard VDP paths on {vendor_url}"
+            )
+            step(
+                f"VDP probe — {vendor_url}",
+                f"Checked {len(vdp_paths)} paths — none returned VDP content",
+                "FAIL",
+            )
 
         result = "FAIL" if (not found_vdp) else ("PASS" if not issues else "WARNING")
         return {
@@ -237,5 +266,7 @@ class CLSChecker:
                     merged[p] = r
                 else:
                     existing["issues"] = list(set(existing["issues"] + r["issues"]))
-                    existing["evidence"] = list(set(existing["evidence"] + r["evidence"]))
+                    existing["evidence"] = list(
+                        set(existing["evidence"] + r["evidence"])
+                    )
         return list(merged.values())

@@ -301,14 +301,20 @@ class ReportGenerator:
             action = s.get("action", "")
             response = s.get("response", "")
             verdict = s.get("verdict", "")
-            verdict_cls = "step-verdict-fail" if verdict.startswith(("FAIL", "WARN")) else "step-verdict-pass"
-            verdict_block = f'<div class="{verdict_cls}">{verdict}</div>' if verdict else ""
+            verdict_cls = (
+                "step-verdict-fail"
+                if verdict.startswith(("FAIL", "WARN"))
+                else "step-verdict-pass"
+            )
+            verdict_block = (
+                f'<div class="{verdict_cls}">{verdict}</div>' if verdict else ""
+            )
             html += (
                 f'<div class="step-block">'
                 f'<div class="step-action">&#x2192; {action}</div>'
                 f'<div class="step-response">&#x2190; {response}</div>'
-                f'{verdict_block}'
-                f'</div>'
+                f"{verdict_block}"
+                f"</div>"
             )
         html += "</div>"
         return html
@@ -316,7 +322,12 @@ class ReportGenerator:
     @staticmethod
     def _result_badge(result: str) -> str:
         """Return an HTML badge span for a provision result."""
-        cls_map = {"PASS": "badge-pass", "FAIL": "badge-fail", "WARNING": "badge-warn", "MANUAL": "badge-manual"}
+        cls_map = {
+            "PASS": "badge-pass",
+            "FAIL": "badge-fail",
+            "WARNING": "badge-warn",
+            "MANUAL": "badge-manual",
+        }
         css = cls_map.get(result, "badge-manual")
         return f'<span class="badge {css}">{result}</span>'
 
@@ -344,7 +355,9 @@ class ReportGenerator:
 
         # Sort: FAIL first, then WARNING, MANUAL, PASS
         priority = {"FAIL": 0, "WARNING": 1, "MANUAL": 2, "PASS": 3}
-        sorted_provs = sorted(provisions, key=lambda p: priority.get(p.get("result", ""), 9))
+        sorted_provs = sorted(
+            provisions, key=lambda p: priority.get(p.get("result", ""), 9)
+        )
 
         for p in sorted_provs:
             badge = self._result_badge(p.get("result", "MANUAL"))
@@ -353,12 +366,18 @@ class ReportGenerator:
                 issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {issue}</div>'
             evidence_html = ""
             for ev in p.get("evidence", []):
-                evidence_html += f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
+                evidence_html += (
+                    f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
+                )
             remediation_html = ""
             for rem in p.get("remediation", []):
                 remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {rem}</div>'
             ref = p.get("reference", "")
-            ref_html = f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>' if ref else ""
+            ref_html = (
+                f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>'
+                if ref
+                else ""
+            )
 
             steps_html = self._steps_html(p.get("test_steps", []))
             html += f"""
@@ -380,10 +399,16 @@ class ReportGenerator:
             ("Firmware Analysis (§2.3)", ["fw2", "fw3"]),
             ("Firmware Update (§2.4)", ["fu1", "fu2", "fu3", "fu4", "fu5"]),
             ("Communications (§2.5)", ["co1", "co2", "co3", "co4_co5"]),
-            ("Portal / Web Interface (§2.6)", ["cp1", "cp2", "cp3_cp4", "cp5", "cp6", "cp7"]),
+            (
+                "Portal / Web Interface (§2.6)",
+                ["cp1", "cp2", "cp3_cp4", "cp5", "cp6", "cp7"],
+            ),
             ("Authentication (§2.8 / §2.10)", ["au1", "au2_au3_au4", "au5", "au6"]),
             ("Mobile Application (§2.7)", ["ma1", "ma2", "ma3", "ma4", "ma5", "ma6"]),
-            ("Other Attacks — Physical / Hardware (§2.9)", ["oa1", "oa2", "oa3", "oa4", "oa5"]),
+            (
+                "Other Attacks — Physical / Hardware (§2.9)",
+                ["oa1", "oa2", "oa3", "oa4", "oa5"],
+            ),
         ]
 
         all_checks = []
@@ -430,12 +455,18 @@ class ReportGenerator:
                     issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {issue}</div>'
                 evidence_html = ""
                 for ev in c.get("evidence", []):
-                    evidence_html += f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
+                    evidence_html += (
+                        f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
+                    )
                 remediation_html = ""
                 for rem in c.get("remediation", []):
                     remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {rem}</div>'
                 ref = c.get("reference", "")
-                ref_html = f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>' if ref else ""
+                ref_html = (
+                    f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>'
+                    if ref
+                    else ""
+                )
 
                 steps_html = self._steps_html(c.get("test_steps", []))
                 html += f"""

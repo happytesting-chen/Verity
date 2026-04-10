@@ -366,7 +366,11 @@ class StaticAnalyzer:
 
         # If device forces user to set password, this provision is N/A
         if force_change_on_init is True:
-            step("Questionnaire: force_password_change_on_init", "True — provision N/A", "PASS")
+            step(
+                "Questionnaire: force_password_change_on_init",
+                "True — provision N/A",
+                "PASS",
+            )
             return {
                 "provision": "5.1-2",
                 "title": "Pre-loaded Password Generation Randomness",
@@ -891,7 +895,11 @@ class StaticAnalyzer:
         tamper_mechanism = q.get("hardcoded_id_tamper_mechanism", "").lower()
 
         if has_hardcoded_ids is False:
-            step("Questionnaire: has_hardcoded_unique_per_device_ids", "False — provision N/A", "PASS")
+            step(
+                "Questionnaire: has_hardcoded_unique_per_device_ids",
+                "False — provision N/A",
+                "PASS",
+            )
             return {
                 "provision": "5.4-2",
                 "title": "Hard-coded Unique Per-Device Identifiers Resist Tampering",
@@ -1036,7 +1044,11 @@ class StaticAnalyzer:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
 
-        fw_finding_count = len([f for f in fw_findings if f.get("provision") == "5.4-3"]) if fw_findings else 0
+        fw_finding_count = (
+            len([f for f in fw_findings if f.get("provision") == "5.4-3"])
+            if fw_findings
+            else 0
+        )
         step(
             f"Questionnaire: has_hardcoded_csp={q.get('has_hardcoded_critical_security_params')} | Firmware binary findings: {fw_finding_count}",
             f"result={result}; issues={len(issues)}",
@@ -1202,7 +1214,11 @@ class StaticAnalyzer:
 
         # Device may not transmit personal data at all
         if no_personal_data is True:
-            step("Questionnaire: device_transmits_no_personal_data", "True — provision N/A", "PASS")
+            step(
+                "Questionnaire: device_transmits_no_personal_data",
+                "True — provision N/A",
+                "PASS",
+            )
             return {
                 "provision": "5.8-2",
                 "title": "Sensitive Personal Data Transmission Protected",
@@ -1390,9 +1406,7 @@ class StaticAnalyzer:
             # Try system 'strings' command first (faster, handles more formats)
             cmd = ["strings", "-n", "6", path]
             logger.debug("[CMD] %s", " ".join(cmd))
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=60
-            )
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if result.returncode == 0:
                 strings = [
                     s.strip() for s in result.stdout.splitlines() if len(s.strip()) >= 6
@@ -1556,14 +1570,28 @@ class StaticAnalyzer:
         change_method = q.get("password_change_method", "")
 
         if has_change_mechanism is True:
-            evidence.append(f"Password change mechanism declared: {change_method or 'yes'} ✓")
+            evidence.append(
+                f"Password change mechanism declared: {change_method or 'yes'} ✓"
+            )
         elif has_change_mechanism is False:
-            issues.append("Device does not provide a mechanism for users to change authentication values")
+            issues.append(
+                "Device does not provide a mechanism for users to change authentication values"
+            )
         else:
-            issues.append("Password change mechanism not declared — manual verification required")
+            issues.append(
+                "Password change mechanism not declared — manual verification required"
+            )
 
-        result = "FAIL" if (has_change_mechanism is False) else ("PASS" if has_change_mechanism else "MANUAL")
-        step(f"Questionnaire: has_password_change_mechanism={has_change_mechanism}", f"result={result}", result)
+        result = (
+            "FAIL"
+            if (has_change_mechanism is False)
+            else ("PASS" if has_change_mechanism else "MANUAL")
+        )
+        step(
+            f"Questionnaire: has_password_change_mechanism={has_change_mechanism}",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.1-4",
             "title": "Mechanism to Change Authentication Value",
@@ -1587,14 +1615,28 @@ class StaticAnalyzer:
 
         preserves_config = q.get("update_preserves_user_config", None)
         if preserves_config is True:
-            evidence.append("Developer declares updates preserve user-configured preferences ✓")
+            evidence.append(
+                "Developer declares updates preserve user-configured preferences ✓"
+            )
         elif preserves_config is False:
-            issues.append("Updates may overwrite user-configured preferences without consent")
+            issues.append(
+                "Updates may overwrite user-configured preferences without consent"
+            )
         else:
-            issues.append("Not declared whether updates preserve user-configured preferences")
+            issues.append(
+                "Not declared whether updates preserve user-configured preferences"
+            )
 
-        result = "FAIL" if (preserves_config is False) else ("PASS" if preserves_config else "MANUAL")
-        step(f"Questionnaire: update_preserves_user_config={preserves_config}", f"result={result}", result)
+        result = (
+            "FAIL"
+            if (preserves_config is False)
+            else ("PASS" if preserves_config else "MANUAL")
+        )
+        step(
+            f"Questionnaire: update_preserves_user_config={preserves_config}",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.3-3",
             "title": "Updates Preserve User-Configured Preferences",
@@ -1620,19 +1662,31 @@ class StaticAnalyzer:
         notifies_user = q.get("notifies_end_of_support", None)
 
         if checks_support is True:
-            evidence.append("Device checks for update support period after initialisation ✓")
+            evidence.append(
+                "Device checks for update support period after initialisation ✓"
+            )
         elif checks_support is False:
             issues.append("Device does not check update support period")
         else:
             issues.append("Update support period check not declared")
 
         if notifies_user is True:
-            evidence.append("Device notifies user when support period ends or changes ✓")
+            evidence.append(
+                "Device notifies user when support period ends or changes ✓"
+            )
         elif notifies_user is False:
             issues.append("No user notification when support period ends")
 
-        result = "FAIL" if (checks_support is False) else ("PASS" if (checks_support and notifies_user) else "MANUAL")
-        step(f"Questionnaire: checks_update_support_period={checks_support}, notifies_end_of_support={notifies_user}", f"result={result}", result)
+        result = (
+            "FAIL"
+            if (checks_support is False)
+            else ("PASS" if (checks_support and notifies_user) else "MANUAL")
+        )
+        step(
+            f"Questionnaire: checks_update_support_period={checks_support}, notifies_end_of_support={notifies_user}",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.3-8",
             "title": "Update Support Period Check & User Notification",
@@ -1667,7 +1721,11 @@ class StaticAnalyzer:
             issues.append("Support period publication status not declared")
 
         result = "FAIL" if (published is False) else ("PASS" if published else "MANUAL")
-        step(f"Questionnaire: support_period_published={published}, url='{support_url}'", f"result={result}", result)
+        step(
+            f"Questionnaire: support_period_published={published}, url='{support_url}'",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.3-13",
             "title": "Published Support Period / End-of-Life Policy",
@@ -1693,14 +1751,20 @@ class StaticAnalyzer:
         model_location = q.get("model_designation_location", "")
 
         if has_model is True:
-            evidence.append(f"Model designation present: {model_location or 'confirmed'} ✓")
+            evidence.append(
+                f"Model designation present: {model_location or 'confirmed'} ✓"
+            )
         elif has_model is False:
             issues.append("No clearly identifiable model designation on the device")
         else:
             issues.append("Model designation not declared — verify physically")
 
         result = "FAIL" if (has_model is False) else ("PASS" if has_model else "MANUAL")
-        step(f"Questionnaire: has_model_designation={has_model}, location='{model_location}'", f"result={result}", result)
+        step(
+            f"Questionnaire: has_model_designation={has_model}, location='{model_location}'",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.3-16",
             "title": "Model Designation as Recognisable Element",
@@ -1725,14 +1789,24 @@ class StaticAnalyzer:
         mgmt_method = q.get("parameter_management_method", "")
 
         if secure_mgmt is True:
-            evidence.append(f"Secure parameter management declared: {mgmt_method or 'yes'} ✓")
+            evidence.append(
+                f"Secure parameter management declared: {mgmt_method or 'yes'} ✓"
+            )
         elif secure_mgmt is False:
-            issues.append("Security parameters are not securely managed over the device lifecycle")
+            issues.append(
+                "Security parameters are not securely managed over the device lifecycle"
+            )
         else:
             issues.append("Secure parameter lifecycle management not declared")
 
-        result = "FAIL" if (secure_mgmt is False) else ("PASS" if secure_mgmt else "MANUAL")
-        step(f"Questionnaire: secure_parameter_management={secure_mgmt}, method='{mgmt_method}'", f"result={result}", result)
+        result = (
+            "FAIL" if (secure_mgmt is False) else ("PASS" if secure_mgmt else "MANUAL")
+        )
+        step(
+            f"Questionnaire: secure_parameter_management={secure_mgmt}, method='{mgmt_method}'",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.5-8",
             "title": "Secure Management of Security Parameters",
@@ -1761,14 +1835,26 @@ class StaticAnalyzer:
             evidence.append("No clear-text personal data transmission declared ✓")
         elif has_cleartext is True:
             if justification:
-                evidence.append(f"Clear-text transmission justification provided: {justification}")
+                evidence.append(
+                    f"Clear-text transmission justification provided: {justification}"
+                )
             else:
-                issues.append("Clear-text personal data transmission declared but no justification provided")
+                issues.append(
+                    "Clear-text personal data transmission declared but no justification provided"
+                )
         else:
             issues.append("Clear-text data transmission status not declared")
 
-        result = "PASS" if (has_cleartext is False) else ("WARNING" if justification else "MANUAL")
-        step(f"Questionnaire: transmits_cleartext_data={has_cleartext}, justification='{justification[:60] if justification else ''}'", f"result={result}", result)
+        result = (
+            "PASS"
+            if (has_cleartext is False)
+            else ("WARNING" if justification else "MANUAL")
+        )
+        step(
+            f"Questionnaire: transmits_cleartext_data={has_cleartext}, justification='{justification[:60] if justification else ''}'",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.8-3",
             "title": "Clear-Text Personal Data Transmission Justification",
@@ -1799,7 +1885,9 @@ class StaticAnalyzer:
             if telemetry_justified:
                 evidence.append("Telemetry justified as necessary and proportionate ✓")
             else:
-                issues.append("Telemetry collected but necessity/proportionality not justified")
+                issues.append(
+                    "Telemetry collected but necessity/proportionality not justified"
+                )
             if user_opt_out is True:
                 evidence.append("User opt-out mechanism available ✓")
             elif user_opt_out is False:
@@ -1807,11 +1895,21 @@ class StaticAnalyzer:
         elif telemetry_declared is False:
             evidence.append("No telemetry data collected ✓")
         else:
-            issues.append("Telemetry data collection not declared — manual verification required")
+            issues.append(
+                "Telemetry data collection not declared — manual verification required"
+            )
 
         has_issues = any("not justified" in i or "No user opt-out" in i for i in issues)
-        result = "FAIL" if has_issues else ("PASS" if telemetry_declared is not None and not issues else "MANUAL")
-        step(f"Questionnaire: telemetry_declared={telemetry_declared}, justified={telemetry_justified}, user_opt_out={user_opt_out}", f"result={result}", result)
+        result = (
+            "FAIL"
+            if has_issues
+            else ("PASS" if telemetry_declared is not None and not issues else "MANUAL")
+        )
+        step(
+            f"Questionnaire: telemetry_declared={telemetry_declared}, justified={telemetry_justified}, user_opt_out={user_opt_out}",
+            f"result={result}",
+            result,
+        )
         return {
             "provision": "5.11-1",
             "title": "Telemetry Data Necessary and Proportionate",

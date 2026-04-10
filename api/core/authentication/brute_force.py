@@ -38,15 +38,28 @@ LOGIN_PATHS = ["/login", "/admin/login", "/", "/admin", "/cgi-bin/login.cgi"]
 
 # Response indicators that suggest lockout is active
 LOCKOUT_INDICATORS = [
-    "locked", "too many", "account locked", "temporarily disabled",
-    "rate limit", "try again", "exceeded", "blocked", "captcha",
-    "wait", "throttle",
+    "locked",
+    "too many",
+    "account locked",
+    "temporarily disabled",
+    "rate limit",
+    "try again",
+    "exceeded",
+    "blocked",
+    "captcha",
+    "wait",
+    "throttle",
 ]
 
 # Indicators that suggest only "wrong password" (no lockout)
 WRONG_PASSWORD_INDICATORS = [
-    "invalid", "incorrect", "wrong", "failed", "error",
-    "try again", "bad credentials",
+    "invalid",
+    "incorrect",
+    "wrong",
+    "failed",
+    "error",
+    "try again",
+    "bad credentials",
 ]
 
 
@@ -135,14 +148,18 @@ class BruteForceTester:
                     cred = base64.b64encode(f"admin:wrongpassword{i}".encode()).decode()
                     req = urllib.request.Request(
                         f"{scheme}://{ip}:{port}/",
-                        headers={"Authorization": f"Basic {cred}", "User-Agent": "Mozilla/5.0"},
+                        headers={
+                            "Authorization": f"Basic {cred}",
+                            "User-Agent": "Mozilla/5.0",
+                        },
                     )
                     ctx = _ssl.create_default_context()
                     ctx.check_hostname = False
                     ctx.verify_mode = _ssl.CERT_NONE
                     try:
                         urllib.request.urlopen(
-                            req, timeout=3,
+                            req,
+                            timeout=3,
                             context=ctx if scheme == "https" else None,
                         )
                     except urllib.error.HTTPError as e:
@@ -162,10 +179,12 @@ class BruteForceTester:
                 )
                 if attempts > 0:
                     charset, pw_len = 94, 8
-                    keyspace = charset ** pw_len
+                    keyspace = charset**pw_len
                     days = keyspace / (attempts * 2 * 2)
                     if days >= 100:
-                        evidence.append(f"Brute-force estimate: {days:.0f} days (≥100 ✓)")
+                        evidence.append(
+                            f"Brute-force estimate: {days:.0f} days (≥100 ✓)"
+                        )
                     else:
                         issues.append(
                             f"Rate limiting insufficient — brute-force feasible in "
@@ -211,6 +230,7 @@ class BruteForceTester:
     def _test_http_lockout(self, portal_url: str) -> tuple[list, list]:
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         issues = []
@@ -225,10 +245,14 @@ class BruteForceTester:
                 r = requests.get(base + path, timeout=5, verify=False)
                 if "password" in r.text.lower():
                     login_url = base + path
-                    action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                    action_match = re.search(
+                        r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                    )
                     if action_match:
                         action = action_match.group(1)
-                        login_action = action if action.startswith("http") else base + action
+                        login_action = (
+                            action if action.startswith("http") else base + action
+                        )
                     else:
                         login_action = login_url
                     break
@@ -246,7 +270,9 @@ class BruteForceTester:
                 r = requests.post(
                     login_action,
                     data={"username": user, "password": pwd},
-                    timeout=4, verify=False, allow_redirects=True,
+                    timeout=4,
+                    verify=False,
+                    allow_redirects=True,
                 )
                 responses.append((i + 1, r.status_code, r.text.lower(), r.headers))
                 step(
@@ -258,9 +284,7 @@ class BruteForceTester:
                 break
 
         elapsed = time.time() - start
-        evidence.append(
-            f"Made {len(responses)} rapid login attempts in {elapsed:.1f}s"
-        )
+        evidence.append(f"Made {len(responses)} rapid login attempts in {elapsed:.1f}s")
 
         # Analyse responses
         locked_at = None

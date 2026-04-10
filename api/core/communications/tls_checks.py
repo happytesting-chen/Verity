@@ -52,22 +52,30 @@ CLEARTEXT_MGMT = {23, 2323, 21, 512, 513, 514, 80}
 # ── CO-3: Weak TLS parameters ─────────────────────────────────────────────────
 WEAK_PROTOCOLS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.0", "TLSv1.1"}
 WEAK_CIPHER_KEYWORDS = [
-    "RC4", "NULL", "EXPORT", "DES-CBC3", "DES-CBC", "IDEA",
-    "ANON", "ADH", "AECDH", "MD5",
+    "RC4",
+    "NULL",
+    "EXPORT",
+    "DES-CBC3",
+    "DES-CBC",
+    "IDEA",
+    "ANON",
+    "ADH",
+    "AECDH",
+    "MD5",
 ]
 
 # Heartbleed (CVE-2014-0160) TLS heartbeat probe payload
 # Crafts a malformed heartbeat request to detect the vulnerability
 _HB_HELLO = (
-    b"\x16\x03\x01"          # TLS record: Handshake, TLS 1.0
-    b"\x00\xdc"              # record length 220
-    b"\x01"                  # ClientHello
-    b"\x00\x00\xd8"         # handshake length
-    b"\x03\x02"              # TLS 1.1 client version
+    b"\x16\x03\x01"  # TLS record: Handshake, TLS 1.0
+    b"\x00\xdc"  # record length 220
+    b"\x01"  # ClientHello
+    b"\x00\x00\xd8"  # handshake length
+    b"\x03\x02"  # TLS 1.1 client version
     + b"\x53\x43\x5b\x90\x9d\x9b\x72\x0b\xbc\x0c\xbc\x2b\x92\xa8\x48\x97"
     + b"\xcf\xbd\x39\x04\xcc\x16\x0a\x85\x03\x90\x9f\x77\x04\x33\xd4\xde"
-    + b"\x00"                # session id length
-    + b"\x00\x66"            # cipher suites length
+    + b"\x00"  # session id length
+    + b"\x00\x66"  # cipher suites length
     + b"\xc0\x14\xc0\x0a\xc0\x22\xc0\x21\x00\x39\x00\x38\x00\x88\x00\x87"
     + b"\xc0\x0f\xc0\x05\x00\x35\x00\x84\xc0\x12\xc0\x08\xc0\x1c\xc0\x1b"
     + b"\x00\x16\x00\x13\xc0\x0d\xc0\x03\x00\x0a\xc0\x13\xc0\x09\xc0\x1f"
@@ -75,9 +83,9 @@ _HB_HELLO = (
     + b"\xc0\x04\x00\x2f\x00\x96\x00\x41\xc0\x11\xc0\x07\xc0\x0c\xc0\x02"
     + b"\x00\x05\x00\x04\x00\x15\x00\x12\x00\x09\x00\x14\x00\x11\x00\x08"
     + b"\x00\x06\x00\x03\x00\xff"
-    + b"\x01"                # compression methods length
-    + b"\x00"                # no compression
-    + b"\x00\x49"            # extensions length
+    + b"\x01"  # compression methods length
+    + b"\x00"  # no compression
+    + b"\x00\x49"  # extensions length
     + b"\x00\x0b\x00\x04\x03\x00\x01\x02"
     + b"\x00\x0a\x00\x34\x00\x32"
     + b"\x00\x0e\x00\x0d\x00\x19\x00\x0b\x00\x0c\x00\x18\x00\x09\x00\x0a"
@@ -89,10 +97,10 @@ _HB_HELLO = (
 )
 
 _HB_REQUEST = (
-    b"\x18\x03\x02"          # TLS record: Heartbeat, TLS 1.1
-    b"\x00\x03"              # length 3
-    b"\x01"                  # HeartbeatRequest
-    b"\x40\x00"              # payload length 16384 (overflow)
+    b"\x18\x03\x02"  # TLS record: Heartbeat, TLS 1.1
+    b"\x00\x03"  # length 3
+    b"\x01"  # HeartbeatRequest
+    b"\x40\x00"  # payload length 16384 (overflow)
 )
 
 
@@ -135,8 +143,11 @@ class TLSChecker:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
-            "2.2.1", "No Unnecessary Network Ports Exposed", result,
-            issues, evidence,
+            "2.2.1",
+            "No Unnecessary Network Ports Exposed",
+            result,
+            issues,
+            evidence,
             [
                 "Disable Telnet (port 23/2323) — use SSH instead",
                 "Disable FTP (port 21) — use SFTP/SCP",
@@ -176,10 +187,18 @@ class TLSChecker:
                                 f"HTTP management interface on {ip}:80 does not redirect "
                                 "to HTTPS — management must use encrypted transport"
                             )
-                            step(f"GET http://{ip}:80/", "HTTP 200 (no redirect to HTTPS)", "FAIL — cleartext management")
+                            step(
+                                f"GET http://{ip}:80/",
+                                "HTTP 200 (no redirect to HTTPS)",
+                                "FAIL — cleartext management",
+                            )
                         else:
                             evidence.append(f"HTTP on {ip}:80 redirects to HTTPS ✓")
-                            step(f"GET http://{ip}:80/", "HTTP 301/302 → https://... ✓", "PASS")
+                            step(
+                                f"GET http://{ip}:80/",
+                                "HTTP 301/302 → https://... ✓",
+                                "PASS",
+                            )
 
             # Check for SSH (preferred over Telnet)
             if 22 in ports:
@@ -190,8 +209,11 @@ class TLSChecker:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
-            "2.5.2", "Encrypted Management Interfaces", result,
-            issues, evidence,
+            "2.5.2",
+            "Encrypted Management Interfaces",
+            result,
+            issues,
+            evidence,
             [
                 "Replace Telnet with SSH for remote shell access",
                 "Redirect HTTP management to HTTPS; disable HTTP on management ports",
@@ -209,7 +231,8 @@ class TLSChecker:
         for host in scan_data.get("hosts", []):
             ip = host["ip"]
             https_ports = [
-                p["port"] for p in host.get("ports", [])
+                p["port"]
+                for p in host.get("ports", [])
                 if p["port"] in (443, 8443, 8080, 4443)
                 or "https" in p.get("banner", "").lower()
             ]
@@ -229,8 +252,11 @@ class TLSChecker:
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
-            "2.5.3", "TLS Quality Assessment", result,
-            issues, evidence,
+            "2.5.3",
+            "TLS Quality Assessment",
+            result,
+            issues,
+            evidence,
             [
                 "Disable SSLv2, SSLv3, TLS 1.0, TLS 1.1 — use TLS 1.2+ only",
                 "Disable RC4, NULL, EXPORT, DES, 3DES cipher suites",
@@ -290,7 +316,9 @@ class TLSChecker:
                         not_after_str = cert.get("notAfter", "")
                         if not_after_str:
                             try:
-                                expiry = datetime.strptime(not_after_str, "%b %d %H:%M:%S %Y %Z")
+                                expiry = datetime.strptime(
+                                    not_after_str, "%b %d %H:%M:%S %Y %Z"
+                                )
                                 expiry = expiry.replace(tzinfo=timezone.utc)
                                 if expiry < datetime.now(timezone.utc):
                                     issues.append(
@@ -304,7 +332,10 @@ class TLSChecker:
                             except ValueError:
                                 pass
 
-                    verdict = " | ".join(filter(None, [proto_verdict, cipher_verdict])) or "PASS"
+                    verdict = (
+                        " | ".join(filter(None, [proto_verdict, cipher_verdict]))
+                        or "PASS"
+                    )
                     step(f"TLS handshake {ip}:{port}", response_summary, verdict)
 
         except ssl.SSLError as exc:
@@ -346,7 +377,11 @@ class TLSChecker:
 
             if not data:
                 s.close()
-                step(f"Heartbleed probe {ip}:{port} — ClientHello", "No response from server", "INCONCLUSIVE")
+                step(
+                    f"Heartbleed probe {ip}:{port} — ClientHello",
+                    "No response from server",
+                    "INCONCLUSIVE",
+                )
                 return issues, evidence
 
             # Send malformed heartbeat
@@ -379,7 +414,9 @@ class TLSChecker:
                         "PASS — not vulnerable to Heartbleed",
                     )
                 else:
-                    evidence.append(f"Heartbleed probe inconclusive on {ip}:{port} (rec type {rec_type:#x})")
+                    evidence.append(
+                        f"Heartbleed probe inconclusive on {ip}:{port} (rec type {rec_type:#x})"
+                    )
                     step(
                         f"Heartbleed probe {ip}:{port} — malformed heartbeat",
                         f"Record type {rec_type:#x} — unexpected response",
@@ -424,8 +461,12 @@ class TLSChecker:
 
     @staticmethod
     def _result(
-        test_id: str, title: str, result: str,
-        issues: list, evidence: list, remediation: list,
+        test_id: str,
+        title: str,
+        result: str,
+        issues: list,
+        evidence: list,
+        remediation: list,
     ) -> dict:
         return {
             "test_id": test_id,
@@ -476,7 +517,9 @@ class TLSChecker:
                     if any(w in cipher_name.upper() for w in WEAK_CIPHERS):
                         issues.append(f"Weak cipher on port {port}: {cipher_name}")
                     else:
-                        evidence.append(f"Port {port}: cipher {cipher_name} — acceptable")
+                        evidence.append(
+                            f"Port {port}: cipher {cipher_name} — acceptable"
+                        )
             except Exception:
                 pass
 
@@ -487,9 +530,13 @@ class TLSChecker:
             evidence.append("MQTT TLS port 8883 open ✓")
         for port, name in [(21, "FTP"), (23, "Telnet"), (2323, "Telnet-alt")]:
             if port in ports:
-                issues.append(f"{name} on port {port} — cleartext protocol violates §2.5.2")
+                issues.append(
+                    f"{name} on port {port} — cleartext protocol violates §2.5.2"
+                )
         if 1900 in ports:
-            issues.append("UPnP SSDP (port 1900) active — potentially vulnerable IoT protocol")
+            issues.append(
+                "UPnP SSDP (port 1900) active — potentially vulnerable IoT protocol"
+            )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
@@ -522,9 +569,11 @@ class TLSChecker:
         # Check HTTP -> HTTPS redirect on port 80
         if 80 in ports:
             try:
+
                 class NoRedirect(urllib.request.HTTPRedirectHandler):
                     def redirect_request(self, req, fp, code, msg, headers, newurl):
                         return None
+
                 opener = urllib.request.build_opener(NoRedirect())
                 req = urllib.request.Request(
                     f"http://{ip}:80/", headers={"User-Agent": "Mozilla/5.0"}
@@ -560,7 +609,9 @@ class TLSChecker:
                     issues.append(f"Deprecated TLS {version} on auth port {port}")
                 elif version in ACCEPTED_TLS:
                     evidence.append(f"Auth port {port}: TLS {version} ✓")
-                if cipher_info and any(w in cipher_info[0].upper() for w in WEAK_CIPHERS):
+                if cipher_info and any(
+                    w in cipher_info[0].upper() for w in WEAK_CIPHERS
+                ):
                     issues.append(f"Weak cipher on auth port {port}: {cipher_info[0]}")
             except Exception:
                 pass
@@ -629,7 +680,9 @@ class TLSChecker:
                 version = conn.version()
                 conn.close()
                 if version in DEPRECATED_TLS:
-                    issues.append(f"Remote management port {port} uses deprecated TLS: {version}")
+                    issues.append(
+                        f"Remote management port {port} uses deprecated TLS: {version}"
+                    )
                 elif version in ACCEPTED_TLS:
                     evidence.append(f"Remote management port {port}: TLS {version} ✓")
             except Exception:
@@ -637,7 +690,9 @@ class TLSChecker:
                     issues.append(f"Remote management port {port} may lack TLS")
 
         if 7547 not in ports and not any(p in ports for p in (8080, 8443, 8888, 9000)):
-            evidence.append("No remote management ports detected — remote access appears disabled ✓")
+            evidence.append(
+                "No remote management ports detected — remote access appears disabled ✓"
+            )
             result = "PASS"
         else:
             result = "FAIL" if issues else "WARNING"

@@ -23,48 +23,114 @@ logger = logging.getLogger(__name__)
 # Phase 1: Common IoT/router admin paths to probe
 COMMON_PATHS = [
     # Root / login
-    "/", "/login", "/login.asp", "/login.html", "/login.cgi",
-    "/admin", "/admin/", "/admin/login", "/administrator",
+    "/",
+    "/login",
+    "/login.asp",
+    "/login.html",
+    "/login.cgi",
+    "/admin",
+    "/admin/",
+    "/admin/login",
+    "/administrator",
     # Setup / configuration
-    "/setup", "/setup.asp", "/setup.cgi", "/setup.html",
-    "/index.asp", "/index.cgi", "/index.html",
-    "/home.asp", "/home.cgi",
-    "/config", "/configuration", "/settings",
+    "/setup",
+    "/setup.asp",
+    "/setup.cgi",
+    "/setup.html",
+    "/index.asp",
+    "/index.cgi",
+    "/index.html",
+    "/home.asp",
+    "/home.cgi",
+    "/config",
+    "/configuration",
+    "/settings",
     # Device info / status
-    "/status", "/status.asp", "/status.cgi", "/status.html",
-    "/info", "/about", "/version", "/sysinfo",
-    "/cgi-bin/sysinfo.cgi", "/cgi-bin/status.cgi",
+    "/status",
+    "/status.asp",
+    "/status.cgi",
+    "/status.html",
+    "/info",
+    "/about",
+    "/version",
+    "/sysinfo",
+    "/cgi-bin/sysinfo.cgi",
+    "/cgi-bin/status.cgi",
     # Firmware / update
-    "/upgrade", "/upgrade.asp", "/upgrade.cgi", "/firmware",
-    "/cgi-bin/upgrade.cgi", "/cgi-bin/firmwareupgrade.cgi",
-    "/update", "/fwupgrade",
+    "/upgrade",
+    "/upgrade.asp",
+    "/upgrade.cgi",
+    "/firmware",
+    "/cgi-bin/upgrade.cgi",
+    "/cgi-bin/firmwareupgrade.cgi",
+    "/update",
+    "/fwupgrade",
     # Network / wireless
-    "/wireless", "/wifi", "/wlan", "/network",
-    "/wireless.asp", "/wlan.asp", "/network.asp",
+    "/wireless",
+    "/wifi",
+    "/wlan",
+    "/network",
+    "/wireless.asp",
+    "/wlan.asp",
+    "/network.asp",
     "/cgi-bin/wireless.cgi",
     # Security
-    "/security", "/firewall", "/acl", "/access",
+    "/security",
+    "/firewall",
+    "/acl",
+    "/access",
     # Management
-    "/management", "/advanced", "/system",
+    "/management",
+    "/advanced",
+    "/system",
     "/cgi-bin/management.cgi",
     # Diagnostic / debug
-    "/diagnostic", "/diagnostics", "/ping", "/traceroute",
+    "/diagnostic",
+    "/diagnostics",
+    "/ping",
+    "/traceroute",
     "/cgi-bin/diagnostic.cgi",
-    "/debug", "/debug.asp", "/shell",
+    "/debug",
+    "/debug.asp",
+    "/shell",
     # API / data endpoints
-    "/api", "/api/v1", "/api/v2", "/api/status",
-    "/api/device", "/api/config", "/api/login",
-    "/HNAP1/", "/cgi-bin/HNAP1.cgi",
-    "/goform/", "/cgi-bin/goform/",
+    "/api",
+    "/api/v1",
+    "/api/v2",
+    "/api/status",
+    "/api/device",
+    "/api/config",
+    "/api/login",
+    "/HNAP1/",
+    "/cgi-bin/HNAP1.cgi",
+    "/goform/",
+    "/cgi-bin/goform/",
     # Backup / restore
-    "/backup", "/restore", "/factory_reset",
+    "/backup",
+    "/restore",
+    "/factory_reset",
     # Logs
-    "/log", "/logs", "/syslog", "/eventlog",
+    "/log",
+    "/logs",
+    "/syslog",
+    "/eventlog",
 ]
 
 # CSS/JS/Image extensions to skip during spider
-SKIP_EXTENSIONS = {".css", ".js", ".png", ".jpg", ".jpeg", ".gif",
-                   ".ico", ".svg", ".woff", ".woff2", ".ttf", ".map"}
+SKIP_EXTENSIONS = {
+    ".css",
+    ".js",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".ico",
+    ".svg",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".map",
+}
 
 
 class EndpointDiscovery:
@@ -88,6 +154,7 @@ class EndpointDiscovery:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -107,10 +174,14 @@ class EndpointDiscovery:
             session.verify = False
             logged_in = self._login(session, base, username, password)
             if logged_in:
-                evidence.append(f"Phase 2: Authenticated as '{username}' — spidering portal")
+                evidence.append(
+                    f"Phase 2: Authenticated as '{username}' — spidering portal"
+                )
                 phase2_found, phase2_ev = self._phase2_spider(session, base)
                 evidence += phase2_ev
-                evidence.append(f"Phase 2: {len(phase2_found)} endpoints discovered authenticated")
+                evidence.append(
+                    f"Phase 2: {len(phase2_found)} endpoints discovered authenticated"
+                )
             else:
                 evidence.append("Phase 2: Authentication failed — skipping spider")
         else:
@@ -160,7 +231,11 @@ class EndpointDiscovery:
                 if r.status_code in (200, 401, 403):
                     found.append(url)
                     evidence.append(f"P1 {r.status_code}: {url}")
-                    step(f"GET {url}", f"HTTP {r.status_code}", "Found" if r.status_code == 200 else "Auth required")
+                    step(
+                        f"GET {url}",
+                        f"HTTP {r.status_code}",
+                        "Found" if r.status_code == 200 else "Auth required",
+                    )
             except Exception:
                 pass
 
@@ -192,8 +267,7 @@ class EndpointDiscovery:
 
                 # Extract links and form actions
                 links = re.findall(
-                    r'(?:href|action|src)=["\']([^"\'#?]+)["\']',
-                    r.text, re.IGNORECASE
+                    r'(?:href|action|src)=["\']([^"\'#?]+)["\']', r.text, re.IGNORECASE
                 )
                 for link in links:
                     abs_url = urljoin(url, link)
@@ -209,7 +283,9 @@ class EndpointDiscovery:
             except Exception as exc:
                 evidence.append(f"Spider error on {url}: {exc}")
 
-        evidence.append(f"Spider visited {len(visited)} pages, found {len(found)} endpoints")
+        evidence.append(
+            f"Spider visited {len(visited)} pages, found {len(found)} endpoints"
+        )
         return list(dict.fromkeys(found)), evidence
 
     # ── Phase 3: Unauthenticated replay ───────────────────────────────────────
@@ -223,39 +299,58 @@ class EndpointDiscovery:
         for url in phase2_urls:
             try:
                 r = requests.get(
-                    url, timeout=4, verify=False,
+                    url,
+                    timeout=4,
+                    verify=False,
                     allow_redirects=False,  # Don't follow — we want the raw response
                 )
                 if r.status_code == 200:
                     # Check body isn't just a login page
                     body = r.text.lower()
                     is_login_page = any(
-                        kw in body for kw in ["password", "login", "sign in", "authenticate"]
+                        kw in body
+                        for kw in ["password", "login", "sign in", "authenticate"]
                     )
                     if not is_login_page:
                         issues.append(
                             f"Unauthenticated access to protected endpoint: {url} "
                             f"(HTTP 200, not a login page)"
                         )
-                        step(f"GET {url} [no session]", "HTTP 200 — admin content returned without auth", "FAIL — missing auth check")
+                        step(
+                            f"GET {url} [no session]",
+                            "HTTP 200 — admin content returned without auth",
+                            "FAIL — missing auth check",
+                        )
                     else:
                         evidence.append(f"P3 {url} → 200 (login page — OK) ✓")
                         step(f"GET {url} [no session]", "HTTP 200 — login page", "PASS")
                 elif r.status_code in (401, 403):
                     evidence.append(f"P3 {url} → {r.status_code} (auth required ✓)")
-                    step(f"GET {url} [no session]", f"HTTP {r.status_code} — auth enforced", "PASS")
+                    step(
+                        f"GET {url} [no session]",
+                        f"HTTP {r.status_code} — auth enforced",
+                        "PASS",
+                    )
                 elif r.status_code in (301, 302, 307, 308):
                     loc = r.headers.get("Location", "")
                     if "login" in loc.lower() or "auth" in loc.lower():
-                        evidence.append(f"P3 {url} → {r.status_code} → login redirect ✓")
-                        step(f"GET {url} [no session]", f"HTTP {r.status_code} → {loc}", "PASS — redirects to login")
+                        evidence.append(
+                            f"P3 {url} → {r.status_code} → login redirect ✓"
+                        )
+                        step(
+                            f"GET {url} [no session]",
+                            f"HTTP {r.status_code} → {loc}",
+                            "PASS — redirects to login",
+                        )
                     else:
                         evidence.append(f"P3 {url} → {r.status_code} → {loc}")
             except Exception:
                 pass
 
         if not issues:
-            evidence.append("Phase 3 replay: all authenticated endpoints require auth ✓")
+            evidence.append(
+                "Phase 3 replay: all authenticated endpoints require auth ✓"
+            )
 
         return issues, evidence
 
@@ -268,13 +363,20 @@ class EndpointDiscovery:
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

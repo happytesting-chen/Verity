@@ -32,8 +32,16 @@ WEAK_PROTOCOLS = {"TLSv1", "TLSv1.0", "TLSv1.1", "SSLv2", "SSLv3"}
 
 # Cipher keywords that are always weak regardless of protocol
 WEAK_CIPHER_KEYWORDS = [
-    "RC4", "NULL", "EXPORT", "DES-CBC3", "DES-CBC",
-    "IDEA", "MD5", "ANON", "ADH", "AECDH",
+    "RC4",
+    "NULL",
+    "EXPORT",
+    "DES-CBC3",
+    "DES-CBC",
+    "IDEA",
+    "MD5",
+    "ANON",
+    "ADH",
+    "AECDH",
 ]
 
 
@@ -67,7 +75,11 @@ class ChannelSecurityChecker:
                 f"Firmware update URL uses plain HTTP: {update_url} — "
                 "update channel must use HTTPS (TLS) per CLS FU-1"
             )
-            step(f"Protocol check — {update_url}", "URL uses http:// (no TLS)", "FAIL — plaintext update channel")
+            step(
+                f"Protocol check — {update_url}",
+                "URL uses http:// (no TLS)",
+                "FAIL — plaintext update channel",
+            )
             # No point testing TLS if plaintext HTTP
             result = "FAIL"
             return {
@@ -88,6 +100,7 @@ class ChannelSecurityChecker:
         # 2. Extract host/port
         try:
             from urllib.parse import urlparse
+
             parsed = urlparse(update_url)
             host = parsed.hostname
             port = parsed.port or 443
@@ -133,8 +146,13 @@ class ChannelSecurityChecker:
                     cipher_name, proto_ver, bits = ssock.cipher()
                     cert = ssock.getpeercert()
 
-                    evidence.append(f"TLS handshake succeeded: {proto}, cipher: {cipher_name} ({bits}-bit)")
-                    step(f"TLS handshake {host}:{port}", f"Protocol: {proto} | Cipher: {cipher_name} ({bits}-bit)")
+                    evidence.append(
+                        f"TLS handshake succeeded: {proto}, cipher: {cipher_name} ({bits}-bit)"
+                    )
+                    step(
+                        f"TLS handshake {host}:{port}",
+                        f"Protocol: {proto} | Cipher: {cipher_name} ({bits}-bit)",
+                    )
 
                     # Protocol version check
                     if proto in WEAK_PROTOCOLS or proto_ver in WEAK_PROTOCOLS:
@@ -161,7 +179,9 @@ class ChannelSecurityChecker:
                         not_after = cert.get("notAfter", "")
                         if not_after:
                             try:
-                                expiry = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z")
+                                expiry = datetime.strptime(
+                                    not_after, "%b %d %H:%M:%S %Y %Z"
+                                )
                                 expiry = expiry.replace(tzinfo=timezone.utc)
                                 now = datetime.now(timezone.utc)
                                 if expiry < now:
@@ -192,7 +212,9 @@ class ChannelSecurityChecker:
         except ssl.SSLError as exc:
             issues.append(f"TLS error connecting to {host}:{port} — {exc}")
         except (socket.timeout, ConnectionRefusedError, OSError) as exc:
-            evidence.append(f"Could not connect to {host}:{port} — {exc} (host may be unreachable)")
+            evidence.append(
+                f"Could not connect to {host}:{port} — {exc} (host may be unreachable)"
+            )
 
         return issues, evidence
 
@@ -214,7 +236,9 @@ class ChannelSecurityChecker:
             )
             # Don't follow redirects — we want to see the raw 301/302
             opener = urllib.request.build_opener(
-                urllib.request.HTTPRedirectHandler.__new__(urllib.request.HTTPRedirectHandler)
+                urllib.request.HTTPRedirectHandler.__new__(
+                    urllib.request.HTTPRedirectHandler
+                )
             )
 
             class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -239,7 +263,9 @@ class ChannelSecurityChecker:
                             f"HTTP redirect on {host} does not redirect to HTTPS: Location: {loc}"
                         )
                 elif e.code == 403:
-                    evidence.append(f"HTTP on {host} returns 403 — not serving plaintext content ✓")
+                    evidence.append(
+                        f"HTTP on {host} returns 403 — not serving plaintext content ✓"
+                    )
                 else:
                     evidence.append(f"HTTP on {host} returns {e.code}")
         except Exception:
@@ -309,18 +335,24 @@ class ChannelSecurityChecker:
                     tls_found = True
                     cipher_name = cipher_info[0] if cipher_info else ""
                     if any(w in cipher_name.upper() for w in WEAK_CIPHERS):
-                        issues.append(f"Port {port}: weak cipher {cipher_name} on update channel")
+                        issues.append(
+                            f"Port {port}: weak cipher {cipher_name} on update channel"
+                        )
                     else:
                         evidence.append(
                             f"Port {port}: TLS {version} with {cipher_name} — acceptable ✓"
                         )
                 elif version in DEPRECATED_TLS:
-                    issues.append(f"Port {port}: deprecated {version} on update channel")
+                    issues.append(
+                        f"Port {port}: deprecated {version} on update channel"
+                    )
             except Exception:
                 pass
 
         if not update_ports:
-            evidence.append("No HTTP/HTTPS ports open — update channel not directly testable")
+            evidence.append(
+                "No HTTP/HTTPS ports open — update channel not directly testable"
+            )
             result = "MANUAL"
         else:
             result = "FAIL" if issues else ("PASS" if tls_found else "MANUAL")

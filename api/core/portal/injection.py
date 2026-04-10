@@ -37,10 +37,20 @@ SQL_PAYLOADS = [
 
 # Indicators of successful SQL injection in response
 SQL_ERROR_INDICATORS = [
-    "sql syntax", "mysql_fetch", "sqlite", "unclosed quotation",
-    "odbc driver", "ora-", "pg::", "you have an error in your sql",
-    "syntax error", "unterminated string", "supplied argument is not",
-    "division by zero", "invalid query", "sqlstate",
+    "sql syntax",
+    "mysql_fetch",
+    "sqlite",
+    "unclosed quotation",
+    "odbc driver",
+    "ora-",
+    "pg::",
+    "you have an error in your sql",
+    "syntax error",
+    "unterminated string",
+    "supplied argument is not",
+    "division by zero",
+    "invalid query",
+    "sqlstate",
 ]
 
 # ── CP-4: Command injection payloads ─────────────────────────────────────────
@@ -65,20 +75,26 @@ CMD_PAYLOADS = [
 
 # Indicators of successful command injection
 CMD_SUCCESS_INDICATORS = [
-    "uid=", "gid=", "root", "www-data", "nobody",
+    "uid=",
+    "gid=",
+    "root",
+    "www-data",
+    "nobody",
     "verity_test_marker",
-    "/bin/sh", "/bin/bash", "linux",
+    "/bin/sh",
+    "/bin/bash",
+    "linux",
 ]
 
 # Common diagnostic form paths and their field names
 DIAGNOSTIC_FORMS = [
-    ("/diagnostic.asp",   ["target_addr", "ping_addr", "host", "ip"]),
+    ("/diagnostic.asp", ["target_addr", "ping_addr", "host", "ip"]),
     ("/cgi-bin/diagnostic.cgi", ["target", "host", "addr", "ip"]),
-    ("/ping.cgi",         ["host", "addr", "target"]),
-    ("/tools_ping.asp",   ["ping_ip", "host"]),
+    ("/ping.cgi", ["host", "addr", "target"]),
+    ("/tools_ping.asp", ["ping_ip", "host"]),
     ("/cgi-bin/ping.cgi", ["host", "ip", "target"]),
-    ("/traceroute.cgi",   ["host", "target"]),
-    ("/diagnostics",      ["host", "target", "address"]),
+    ("/traceroute.cgi", ["host", "target"]),
+    ("/diagnostics", ["host", "target", "address"]),
 ]
 
 # Login form paths
@@ -106,6 +122,7 @@ class InjectionChecker:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -121,9 +138,13 @@ class InjectionChecker:
             if logged_in:
                 evidence.append(f"Authenticated as '{username}' for injection testing")
             else:
-                evidence.append("Authentication failed — running unauthenticated injection tests only")
+                evidence.append(
+                    "Authentication failed — running unauthenticated injection tests only"
+                )
         else:
-            evidence.append("No credentials provided — running unauthenticated injection tests only")
+            evidence.append(
+                "No credentials provided — running unauthenticated injection tests only"
+            )
 
         # CP-3: SQL injection on login form (common even without auth)
         sql_issues, sql_ev = self._test_sql_on_login(base, requests)
@@ -177,8 +198,13 @@ class InjectionChecker:
                     try:
                         resp = requests.post(
                             url,
-                            data={"username": payload, "password": "test", "password_": "test"},
-                            timeout=5, verify=False,
+                            data={
+                                "username": payload,
+                                "password": "test",
+                                "password_": "test",
+                            },
+                            timeout=5,
+                            verify=False,
                         )
                         body = resp.text.lower()
                         if any(ind in body for ind in SQL_ERROR_INDICATORS):
@@ -194,9 +220,19 @@ class InjectionChecker:
                             )
                             break
                         # Check for authentication bypass (got past login)
-                        if resp.status_code == 200 and \
-                           any(kw in body for kw in ["logout", "dashboard", "settings", "wireless"]) and \
-                           "password" not in body:
+                        if (
+                            resp.status_code == 200
+                            and any(
+                                kw in body
+                                for kw in [
+                                    "logout",
+                                    "dashboard",
+                                    "settings",
+                                    "wireless",
+                                ]
+                            )
+                            and "password" not in body
+                        ):
                             issues.append(
                                 f"SQL injection auth bypass on login form at {url} "
                                 f"with payload '{payload}' ({label})"
@@ -214,8 +250,14 @@ class InjectionChecker:
                 pass
 
         if not issues:
-            step(f"SQL injection — login form", f"Tested {len(SQL_PAYLOADS[:6])} payloads, no errors/bypass", "PASS")
-            evidence.append("SQL injection on login form: no bypass or error disclosure ✓")
+            step(
+                f"SQL injection — login form",
+                f"Tested {len(SQL_PAYLOADS[:6])} payloads, no errors/bypass",
+                "PASS",
+            )
+            evidence.append(
+                "SQL injection on login form: no bypass or error disclosure ✓"
+            )
         return issues, evidence
 
     def _test_sql_authenticated(self, session, base: str) -> tuple[list, list]:
@@ -293,14 +335,24 @@ class InjectionChecker:
                 pass
 
         if not tested:
-            step(f"Command injection — diagnostic forms", "No diagnostic forms found", "MANUAL")
+            step(
+                f"Command injection — diagnostic forms",
+                "No diagnostic forms found",
+                "MANUAL",
+            )
             evidence.append(
                 "No diagnostic forms found — command injection test requires "
                 "manual identification of ping/traceroute forms"
             )
         elif not issues:
-            step(f"Command injection — diagnostic forms", f"Tested {len(CMD_PAYLOADS)} payloads, no OS output", "PASS")
-            evidence.append("Command injection: no OS command output detected in diagnostic forms ✓")
+            step(
+                f"Command injection — diagnostic forms",
+                f"Tested {len(CMD_PAYLOADS)} payloads, no OS output",
+                "PASS",
+            )
+            evidence.append(
+                "Command injection: no OS command output detected in diagnostic forms ✓"
+            )
 
         return issues, evidence
 
@@ -312,13 +364,20 @@ class InjectionChecker:
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:
@@ -388,12 +447,15 @@ class InjectionChecker:
                 ctx.verify_mode = _ssl.CERT_NONE
                 try:
                     resp = urllib.request.urlopen(
-                        req, timeout=3,
+                        req,
+                        timeout=3,
                         context=ctx if scheme == "https" else None,
                     )
                     body = resp.read(2048).decode(errors="ignore")
                     if payload in body and "<script>" in payload.lower():
-                        issues.append(f"XSS payload reflected without sanitisation: {payload[:40]}")
+                        issues.append(
+                            f"XSS payload reflected without sanitisation: {payload[:40]}"
+                        )
                     elif "../" in payload and "root" in body.lower():
                         issues.append("Path traversal payload may have succeeded")
                     else:

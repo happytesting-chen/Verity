@@ -20,11 +20,23 @@ logger = logging.getLogger(__name__)
 
 # Auth bypass query-string parameters to inject
 BYPASS_PARAMS = [
-    "auth=1", "auth=true", "auth=admin", "authenticated=1",
-    "admin=1", "admin=true", "role=admin", "isAdmin=1",
-    "bypass=1", "debug=1", "test=1", "override=1",
-    "access=admin", "priv=root", "privilege=admin",
-    "user=admin", "username=admin",
+    "auth=1",
+    "auth=true",
+    "auth=admin",
+    "authenticated=1",
+    "admin=1",
+    "admin=true",
+    "role=admin",
+    "isAdmin=1",
+    "bypass=1",
+    "debug=1",
+    "test=1",
+    "override=1",
+    "access=admin",
+    "priv=root",
+    "privilege=admin",
+    "user=admin",
+    "username=admin",
 ]
 
 # Spoofed headers that some devices trust for local-only access
@@ -56,9 +68,17 @@ FORGED_COOKIES = [
 
 # Indicators that a bypass succeeded (access to protected content)
 ACCESS_INDICATORS = [
-    "logout", "log out", "sign out", "welcome", "dashboard",
-    "configuration", "settings", "wireless", "firmware",
-    "password", "admin panel",
+    "logout",
+    "log out",
+    "sign out",
+    "welcome",
+    "dashboard",
+    "configuration",
+    "settings",
+    "wireless",
+    "firmware",
+    "password",
+    "admin panel",
 ]
 LOGIN_PAGE_INDICATORS = ["login", "sign in", "password", "username", "enter your"]
 
@@ -83,6 +103,7 @@ class AuthBypassChecker:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -91,8 +112,13 @@ class AuthBypassChecker:
         base = portal_url.rstrip("/")
 
         paths = protected_paths or [
-            "/status", "/config", "/setup", "/wireless",
-            "/admin", "/management", "/advanced",
+            "/status",
+            "/config",
+            "/setup",
+            "/wireless",
+            "/admin",
+            "/management",
+            "/advanced",
         ]
 
         for path in paths[:5]:  # Limit to 5 paths to avoid long test runs
@@ -114,7 +140,9 @@ class AuthBypassChecker:
             evidence += c_ev
 
         # Test 4: HTTP method override
-        m_issues, m_ev = self._test_method_override(base + paths[0] if paths else base, requests)
+        m_issues, m_ev = self._test_method_override(
+            base + paths[0] if paths else base, requests
+        )
         issues += m_issues
         evidence += m_ev
 
@@ -166,7 +194,9 @@ class AuthBypassChecker:
         for param in BYPASS_PARAMS:
             test_url = f"{url}?{param}"
             try:
-                r = requests.get(test_url, timeout=4, verify=False, allow_redirects=False)
+                r = requests.get(
+                    test_url, timeout=4, verify=False, allow_redirects=False
+                )
                 if self._is_auth_bypass(r, baseline):
                     issues.append(
                         f"Auth bypass via query param '{param}' on {url} — "
@@ -182,7 +212,11 @@ class AuthBypassChecker:
                 pass
 
         if not issues:
-            step(f"Param bypass sweep — {url}", f"Tested {len(BYPASS_PARAMS)} params", "PASS — no bypass")
+            step(
+                f"Param bypass sweep — {url}",
+                f"Tested {len(BYPASS_PARAMS)} params",
+                "PASS — no bypass",
+            )
             evidence.append(f"Param injection bypass: no bypass on {url} ✓")
         return issues, evidence
 
@@ -212,7 +246,11 @@ class AuthBypassChecker:
                 pass
 
         if not issues:
-            step(f"Header bypass sweep — {url}", f"Tested {len(BYPASS_HEADERS)} IP-spoof headers", "PASS — no bypass")
+            step(
+                f"Header bypass sweep — {url}",
+                f"Tested {len(BYPASS_HEADERS)} IP-spoof headers",
+                "PASS — no bypass",
+            )
             evidence.append(f"Header bypass: no bypass via IP spoofing on {url} ✓")
         return issues, evidence
 
@@ -241,7 +279,11 @@ class AuthBypassChecker:
                 pass
 
         if not issues:
-            step(f"Cookie bypass sweep — {url}", f"Tested {len(FORGED_COOKIES)} forged cookie sets", "PASS — no bypass")
+            step(
+                f"Cookie bypass sweep — {url}",
+                f"Tested {len(FORGED_COOKIES)} forged cookie sets",
+                "PASS — no bypass",
+            )
             evidence.append(f"Cookie bypass: no bypass via forged cookies on {url} ✓")
         return issues, evidence
 
@@ -254,12 +296,15 @@ class AuthBypassChecker:
                 url,
                 data={"_method": "GET"},
                 headers={"X-HTTP-Method-Override": "GET"},
-                timeout=4, verify=False, allow_redirects=False,
+                timeout=4,
+                verify=False,
+                allow_redirects=False,
             )
             if r.status_code == 200:
                 body = r.text.lower()
-                if any(ind in body for ind in ACCESS_INDICATORS) and \
-                   not any(ind in body for ind in LOGIN_PAGE_INDICATORS):
+                if any(ind in body for ind in ACCESS_INDICATORS) and not any(
+                    ind in body for ind in LOGIN_PAGE_INDICATORS
+                ):
                     issues.append(
                         f"HTTP method override bypass on {url} — "
                         "POST with _method=GET returned admin content"
@@ -270,11 +315,23 @@ class AuthBypassChecker:
                         "FAIL — method override bypass",
                     )
                 else:
-                    step(f"POST {url} [_method=GET]", f"HTTP 200 — login page (no bypass)", "PASS")
-                    evidence.append(f"Method override returned 200 but appears to be login page on {url}")
+                    step(
+                        f"POST {url} [_method=GET]",
+                        f"HTTP 200 — login page (no bypass)",
+                        "PASS",
+                    )
+                    evidence.append(
+                        f"Method override returned 200 but appears to be login page on {url}"
+                    )
             else:
-                step(f"POST {url} [_method=GET]", f"HTTP {r.status_code}", "PASS — override rejected")
-                evidence.append(f"HTTP method override rejected (HTTP {r.status_code}) on {url} ✓")
+                step(
+                    f"POST {url} [_method=GET]",
+                    f"HTTP {r.status_code}",
+                    "PASS — override rejected",
+                )
+                evidence.append(
+                    f"HTTP method override rejected (HTTP {r.status_code}) on {url} ✓"
+                )
         except Exception:
             pass
 
@@ -295,9 +352,16 @@ class AuthBypassChecker:
         evidence = []
 
         SENSITIVE_PATHS = [
-            "/admin", "/config", "/settings", "/management",
-            "/cgi-bin/admin.cgi", "/setup", "/network", "/wireless",
-            "/password", "/firmware",
+            "/admin",
+            "/config",
+            "/settings",
+            "/management",
+            "/cgi-bin/admin.cgi",
+            "/setup",
+            "/network",
+            "/wireless",
+            "/password",
+            "/firmware",
         ]
 
         http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
@@ -306,17 +370,23 @@ class AuthBypassChecker:
             for path in SENSITIVE_PATHS:
                 try:
                     url = f"{scheme}://{ip}:{port}{path}"
-                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                    req = urllib.request.Request(
+                        url, headers={"User-Agent": "Mozilla/5.0"}
+                    )
                     ctx = _ssl.create_default_context()
                     ctx.check_hostname = False
                     ctx.verify_mode = _ssl.CERT_NONE
                     resp = urllib.request.urlopen(
-                        req, timeout=3,
+                        req,
+                        timeout=3,
                         context=ctx if scheme == "https" else None,
                     )
                     if resp.status == 200:
                         content = resp.read(512).decode(errors="ignore").lower()
-                        if any(k in content for k in ["login", "password", "signin", "auth"]):
+                        if any(
+                            k in content
+                            for k in ["login", "password", "signin", "auth"]
+                        ):
                             evidence.append(f"Auth prompt at {path} (port {port}) ✓")
                         else:
                             issues.append(
@@ -324,7 +394,9 @@ class AuthBypassChecker:
                                 f"(port {port}, HTTP {resp.status})"
                             )
                     elif resp.status in (401, 403):
-                        evidence.append(f"Auth enforced at {path} (HTTP {resp.status}) ✓")
+                        evidence.append(
+                            f"Auth enforced at {path} (HTTP {resp.status}) ✓"
+                        )
                 except urllib.error.HTTPError as e:
                     if e.code in (401, 403):
                         evidence.append(f"Auth enforced at {path} (HTTP {e.code}) ✓")
@@ -374,12 +446,15 @@ class AuthBypassChecker:
             for path in ADMIN_PATHS[:5]:
                 try:
                     url = f"{scheme}://{ip}:{port}{path}"
-                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                    req = urllib.request.Request(
+                        url, headers={"User-Agent": "Mozilla/5.0"}
+                    )
                     ctx = _ssl.create_default_context()
                     ctx.check_hostname = False
                     ctx.verify_mode = _ssl.CERT_NONE
                     resp = urllib.request.urlopen(
-                        req, timeout=3,
+                        req,
+                        timeout=3,
                         context=ctx if scheme == "https" else None,
                     )
                     content = resp.read(1024).decode(errors="ignore")
@@ -400,8 +475,12 @@ class AuthBypassChecker:
 
         # Banner disclosure
         for port, banner in banners.items():
-            if banner and any(k in banner.lower() for k in ["version", "firmware", "model"]):
-                issues.append(f"Port {port} banner discloses version/model info: {banner[:80]}")
+            if banner and any(
+                k in banner.lower() for k in ["version", "firmware", "model"]
+            ):
+                issues.append(
+                    f"Port {port} banner discloses version/model info: {banner[:80]}"
+                )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {

@@ -44,27 +44,48 @@ PRIVATE_RANGES = [
 
 # Telemetry / analytics domain keywords
 TELEMETRY_DOMAIN_KEYWORDS = [
-    "telemetry", "analytics", "metrics", "stats", "tracking",
-    "beacon", "ping", "report", "collect", "diagnos",
-    "crashlog", "crashreport", "feedback", "usage",
+    "telemetry",
+    "analytics",
+    "metrics",
+    "stats",
+    "tracking",
+    "beacon",
+    "ping",
+    "report",
+    "collect",
+    "diagnos",
+    "crashlog",
+    "crashreport",
+    "feedback",
+    "usage",
 ]
 
 # Known telemetry / analytics hostnames / TLDs used by vendors
 KNOWN_TELEMETRY_HOSTS = {
-    "telemetry.microsoft.com", "settings-win.data.microsoft.com",
-    "device-metrics-us.amazon.com", "api.segment.io",
-    "in.appcenter.ms", "api.mixpanel.com", "api.amplitude.com",
-    "logs.bugsnag.com", "o.clarity.ms", "stats.g.doubleclick.net",
-    "www.google-analytics.com", "firebase.google.com",
+    "telemetry.microsoft.com",
+    "settings-win.data.microsoft.com",
+    "device-metrics-us.amazon.com",
+    "api.segment.io",
+    "in.appcenter.ms",
+    "api.mixpanel.com",
+    "api.amplitude.com",
+    "logs.bugsnag.com",
+    "o.clarity.ms",
+    "stats.g.doubleclick.net",
+    "www.google-analytics.com",
+    "firebase.google.com",
 }
 
 # Personal / sensitive data patterns in payloads
 SENSITIVE_PAYLOAD_PATTERNS = [
-    (re.compile(r'\b[A-Z0-9]{15}\b'), "IMEI (15-digit)"),
-    (re.compile(r'([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}'), "MAC address"),
+    (re.compile(r"\b[A-Z0-9]{15}\b"), "IMEI (15-digit)"),
+    (re.compile(r"([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}"), "MAC address"),
     (re.compile(r'"serial":\s*"[^"]{4,}"', re.IGNORECASE), "Serial number"),
     (re.compile(r'"email":\s*"[^@"]+@[^"]+\.[^"]+"', re.IGNORECASE), "Email address"),
-    (re.compile(r'"location":|"lat(?:itude)?"|"lon(?:gitude)?"', re.IGNORECASE), "GPS location"),
+    (
+        re.compile(r'"location":|"lat(?:itude)?"|"lon(?:gitude)?"', re.IGNORECASE),
+        "GPS location",
+    ),
     (re.compile(r'"ssid":\s*"[^"]+"', re.IGNORECASE), "Wi-Fi SSID"),
     (re.compile(r'"password":\s*"[^"]+"', re.IGNORECASE), "Password in payload"),
     (re.compile(r'"token":\s*"[^"]+"', re.IGNORECASE), "Auth token in payload"),
@@ -220,7 +241,9 @@ class TelemetryMonitor:
                         )
 
         if not issues:
-            evidence.append("No sensitive data detected in cleartext external payloads ✓")
+            evidence.append(
+                "No sensitive data detected in cleartext external payloads ✓"
+            )
 
         return issues, evidence
 
@@ -264,28 +287,38 @@ class TelemetryMonitor:
 
                         if isinstance(ip.data, dpkt.tcp.TCP):
                             tcp = ip.data
-                            payload = tcp.data.decode(errors="ignore") if tcp.data else ""
+                            payload = (
+                                tcp.data.decode(errors="ignore") if tcp.data else ""
+                            )
                             encrypted = tcp.dport in (443, 8443, 4443, 853)
-                            connections.append({
-                                "proto": "tcp",
-                                "src_ip": src,
-                                "src_port": tcp.sport,
-                                "dst_ip": dst,
-                                "dst_port": tcp.dport,
-                                "payload": payload[:512],
-                                "encrypted": encrypted,
-                            })
+                            connections.append(
+                                {
+                                    "proto": "tcp",
+                                    "src_ip": src,
+                                    "src_port": tcp.sport,
+                                    "dst_ip": dst,
+                                    "dst_port": tcp.dport,
+                                    "payload": payload[:512],
+                                    "encrypted": encrypted,
+                                }
+                            )
                         elif isinstance(ip.data, dpkt.udp.UDP):
                             udp = ip.data
-                            connections.append({
-                                "proto": "udp",
-                                "src_ip": src,
-                                "src_port": udp.sport,
-                                "dst_ip": dst,
-                                "dst_port": udp.dport,
-                                "payload": udp.data.decode(errors="ignore")[:256] if udp.data else "",
-                                "encrypted": udp.dport in (443, 853),  # QUIC / DoT
-                            })
+                            connections.append(
+                                {
+                                    "proto": "udp",
+                                    "src_ip": src,
+                                    "src_port": udp.sport,
+                                    "dst_ip": dst,
+                                    "dst_port": udp.dport,
+                                    "payload": (
+                                        udp.data.decode(errors="ignore")[:256]
+                                        if udp.data
+                                        else ""
+                                    ),
+                                    "encrypted": udp.dport in (443, 853),  # QUIC / DoT
+                                }
+                            )
                     except Exception:
                         continue
 
@@ -318,9 +351,7 @@ class TelemetryMonitor:
             "cls_provision": "N/A",
             "result": "MANUAL",
             "issues": [],
-            "evidence": [
-                "No traffic data provided. Provide traffic_log or pcap_path."
-            ],
+            "evidence": ["No traffic data provided. Provide traffic_log or pcap_path."],
             "test_steps": step_end(),
             "connections_analysed": 0,
             "remediation": [
@@ -339,5 +370,7 @@ def proto_is_http(payload: str) -> bool:
     if not payload:
         return False
     first_line = payload.split("\n")[0].upper()
-    return any(first_line.startswith(m) for m in
-               ("GET ", "POST ", "PUT ", "DELETE ", "HEAD ", "HTTP/"))
+    return any(
+        first_line.startswith(m)
+        for m in ("GET ", "POST ", "PUT ", "DELETE ", "HEAD ", "HTTP/")
+    )

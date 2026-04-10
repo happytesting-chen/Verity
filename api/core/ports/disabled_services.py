@@ -118,7 +118,11 @@ class DisabledServicesChecker:
                         req, timeout=4, context=ctx if scheme == "https" else None
                     )
                     body = resp.read(512).decode(errors="ignore")
-                    if "hnap" in body.lower() or "soap" in body.lower() or resp.status in (200, 401):
+                    if (
+                        "hnap" in body.lower()
+                        or "soap" in body.lower()
+                        or resp.status in (200, 401)
+                    ):
                         issues.append(
                             f"HNAP endpoint active at {scheme}://{ip}:{port}{path} "
                             f"(HTTP {resp.status}) — Home Network Administration Protocol exposed"
@@ -186,14 +190,23 @@ class DisabledServicesChecker:
                         break
                 step(
                     f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900",
-                    f"SSDP response received ({len(data)} bytes)" + (f" | Location: {location}" if location else ""),
+                    f"SSDP response received ({len(data)} bytes)"
+                    + (f" | Location: {location}" if location else ""),
                     "FAIL — UPnP/SSDP active",
                 )
             else:
-                evidence.append(f"UPnP port 1900 open but no SSDP response on {ip} — verify manually")
-                step(f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900", "No SSDP response received", "INCONCLUSIVE")
+                evidence.append(
+                    f"UPnP port 1900 open but no SSDP response on {ip} — verify manually"
+                )
+                step(
+                    f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900",
+                    "No SSDP response received",
+                    "INCONCLUSIVE",
+                )
         except Exception as exc:
-            evidence.append(f"UPnP port 1900 open on {ip} but SSDP probe inconclusive: {exc}")
+            evidence.append(
+                f"UPnP port 1900 open on {ip} but SSDP probe inconclusive: {exc}"
+            )
             step(f"UDP M-SEARCH * HTTP/1.1 → {ip}:1900", f"Exception: {exc}")
 
         return issues, evidence
@@ -222,11 +235,21 @@ class DisabledServicesChecker:
                     "FAIL — NAT-PMP active",
                 )
             else:
-                evidence.append(f"NAT-PMP UDP/5351 probe returned empty response on {ip}")
-                step(f"NAT-PMP external-address request → {ip}:5351/UDP", "Empty response", "INCONCLUSIVE")
+                evidence.append(
+                    f"NAT-PMP UDP/5351 probe returned empty response on {ip}"
+                )
+                step(
+                    f"NAT-PMP external-address request → {ip}:5351/UDP",
+                    "Empty response",
+                    "INCONCLUSIVE",
+                )
         except socket.timeout:
             evidence.append(f"NAT-PMP UDP/5351 timed out on {ip} — likely disabled ✓")
-            step(f"NAT-PMP external-address request → {ip}:5351/UDP", "Timeout — no response", "PASS — likely disabled")
+            step(
+                f"NAT-PMP external-address request → {ip}:5351/UDP",
+                "Timeout — no response",
+                "PASS — likely disabled",
+            )
         except Exception:
             evidence.append(f"NAT-PMP UDP/5351 not responding on {ip} ✓")
 
@@ -246,8 +269,14 @@ class DisabledServicesChecker:
         evidence = []
 
         http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
-        wps_paths = ["/wireless_wps.asp", "/wps.asp", "/wps.html",
-                     "/cgi-bin/wps.cgi", "/setup/wps", "/wifi/wps"]
+        wps_paths = [
+            "/wireless_wps.asp",
+            "/wps.asp",
+            "/wps.html",
+            "/cgi-bin/wps.cgi",
+            "/setup/wps",
+            "/wifi/wps",
+        ]
 
         wps_found_in_ui = False
         for port in http_ports[:1]:
@@ -276,7 +305,9 @@ class DisabledServicesChecker:
                                 wps_found_in_ui = True
                                 break
                         if not wps_found_in_ui:
-                            evidence.append(f"WPS page at {path} — state unclear, manual beacon scan required")
+                            evidence.append(
+                                f"WPS page at {path} — state unclear, manual beacon scan required"
+                            )
                         break
                 except Exception:
                     pass
@@ -376,7 +407,9 @@ class DisabledServicesChecker:
                 s.connect((ip, 5555))
                 banner = s.recv(512).decode(errors="ignore").strip()
                 s.close()
-                issues.append(f"ADB debug interface confirmed on port 5555: {banner[:60]}")
+                issues.append(
+                    f"ADB debug interface confirmed on port 5555: {banner[:60]}"
+                )
             except Exception:
                 pass
 

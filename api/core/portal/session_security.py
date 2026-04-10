@@ -25,16 +25,26 @@ SAMESITE_PATTERN = re.compile(r"\bSameSite\s*=\s*(Strict|Lax|None)\b", re.IGNORE
 
 # CSRF token patterns in HTML forms
 CSRF_PATTERNS = [
-    re.compile(r'name=["\'](_?csrf_?token|_?token|authenticity_token|__RequestVerificationToken)["\']',
-               re.IGNORECASE),
+    re.compile(
+        r'name=["\'](_?csrf_?token|_?token|authenticity_token|__RequestVerificationToken)["\']',
+        re.IGNORECASE,
+    ),
     re.compile(r'<meta[^>]+name=["\']csrf-token["\']', re.IGNORECASE),
-    re.compile(r'X-CSRF-Token', re.IGNORECASE),
+    re.compile(r"X-CSRF-Token", re.IGNORECASE),
 ]
 
 # Session-related cookie names (lowercase)
 SESSION_COOKIE_NAMES = {
-    "session", "sessionid", "sess", "phpsessid", "jsessionid",
-    "sid", "auth", "token", "access_token", "admin_session",
+    "session",
+    "sessionid",
+    "sess",
+    "phpsessid",
+    "jsessionid",
+    "sid",
+    "auth",
+    "token",
+    "access_token",
+    "admin_session",
 }
 
 
@@ -59,6 +69,7 @@ class SessionSecurityChecker:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -78,12 +89,16 @@ class SessionSecurityChecker:
 
         if username and password:
             # 3. Session fixation
-            fix_issues, fix_ev = self._check_session_fixation(base, username, password, requests)
+            fix_issues, fix_ev = self._check_session_fixation(
+                base, username, password, requests
+            )
             issues += fix_issues
             evidence += fix_ev
 
             # 4. Session invalidation on logout
-            inv_issues, inv_ev = self._check_session_invalidation(base, username, password, requests)
+            inv_issues, inv_ev = self._check_session_invalidation(
+                base, username, password, requests
+            )
             issues += inv_issues
             evidence += inv_ev
 
@@ -127,17 +142,25 @@ class SessionSecurityChecker:
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
             all_cookies = r.headers.get("Set-Cookie", "")
-            step(f"GET {base}/", f"HTTP {r.status_code} | Set-Cookie: {all_cookies[:120] or '(none)'}")
+            step(
+                f"GET {base}/",
+                f"HTTP {r.status_code} | Set-Cookie: {all_cookies[:120] or '(none)'}",
+            )
             # Also check multi-header via raw response
-            set_cookie_headers = [
-                v for k, v in r.raw.headers.items() if k.lower() == "set-cookie"
-            ] if hasattr(r, "raw") else [all_cookies]
+            set_cookie_headers = (
+                [v for k, v in r.raw.headers.items() if k.lower() == "set-cookie"]
+                if hasattr(r, "raw")
+                else [all_cookies]
+            )
 
             if not set_cookie_headers or not any(set_cookie_headers):
                 # Try login page
                 r2 = requests.get(base + "/login", timeout=5, verify=False)
                 all_cookies = r2.headers.get("Set-Cookie", "")
-                step(f"GET {base}/login", f"HTTP {r2.status_code} | Set-Cookie: {all_cookies[:120] or '(none)'}")
+                step(
+                    f"GET {base}/login",
+                    f"HTTP {r2.status_code} | Set-Cookie: {all_cookies[:120] or '(none)'}",
+                )
                 set_cookie_headers = [all_cookies] if all_cookies else []
 
             for cookie_header in set_cookie_headers:
@@ -154,9 +177,15 @@ class SessionSecurityChecker:
                             f"Session cookie missing Secure flag: {cookie_name} — "
                             "cookie can be transmitted over plain HTTP"
                         )
-                        step(f"Cookie analysis — {cookie_name}", cookie_header[:120], "FAIL — missing Secure flag")
+                        step(
+                            f"Cookie analysis — {cookie_name}",
+                            cookie_header[:120],
+                            "FAIL — missing Secure flag",
+                        )
                     else:
-                        evidence.append(f"Non-session cookie lacks Secure: {cookie_name}")
+                        evidence.append(
+                            f"Non-session cookie lacks Secure: {cookie_name}"
+                        )
 
                 if not HTTPONLY_FLAG.search(cookie_header):
                     if is_session_cookie or "session" in cookie_name:
@@ -172,18 +201,30 @@ class SessionSecurityChecker:
                             f"Session cookie missing SameSite attribute: {cookie_name} — "
                             "vulnerable to CSRF via cross-site requests"
                         )
-                        step(f"Cookie flags — {cookie_name}", cookie_header[:120], "FAIL — no SameSite attribute")
+                        step(
+                            f"Cookie flags — {cookie_name}",
+                            cookie_header[:120],
+                            "FAIL — no SameSite attribute",
+                        )
                 elif samesite_match.group(1).lower() == "none":
                     issues.append(
                         f"Session cookie has SameSite=None: {cookie_name} — "
                         "allows cross-site cookie sending (CSRF risk)"
                     )
-                    step(f"Cookie flags — {cookie_name}", f"SameSite=None", "FAIL — SameSite=None allows cross-site")
+                    step(
+                        f"Cookie flags — {cookie_name}",
+                        f"SameSite=None",
+                        "FAIL — SameSite=None allows cross-site",
+                    )
                 else:
                     evidence.append(
                         f"Session cookie {cookie_name}: SameSite={samesite_match.group(1)} ✓"
                     )
-                    step(f"Cookie flags — {cookie_name}", f"SameSite={samesite_match.group(1)}, flags OK", "PASS")
+                    step(
+                        f"Cookie flags — {cookie_name}",
+                        f"SameSite={samesite_match.group(1)}, flags OK",
+                        "PASS",
+                    )
 
         except Exception as exc:
             evidence.append(f"Cookie flag check inconclusive: {exc}")
@@ -205,7 +246,9 @@ class SessionSecurityChecker:
                 r = requests.get(base + path, timeout=4, verify=False)
                 if r.status_code != 200:
                     continue
-                forms = re.findall(r"<form[^>]*>(.*?)</form>", r.text, re.DOTALL | re.IGNORECASE)
+                forms = re.findall(
+                    r"<form[^>]*>(.*?)</form>", r.text, re.DOTALL | re.IGNORECASE
+                )
                 for form in forms:
                     is_stateful = re.search(
                         r'method=["\']post["\']', form, re.IGNORECASE
@@ -219,7 +262,9 @@ class SessionSecurityChecker:
                             "form may be exploitable via cross-site request forgery"
                         )
                     else:
-                        evidence.append(f"CSRF token present in form at {base + path} ✓")
+                        evidence.append(
+                            f"CSRF token present in form at {base + path} ✓"
+                        )
                     break  # One form per page is sufficient signal
             except Exception:
                 pass
@@ -249,10 +294,16 @@ class SessionSecurityChecker:
             self._do_login(session, base, username, password)
             post_login_cookies = dict(session.cookies)
 
-            pre_ids = {k: v for k, v in pre_login_cookies.items()
-                       if any(n in k.lower() for n in SESSION_COOKIE_NAMES)}
-            post_ids = {k: v for k, v in post_login_cookies.items()
-                        if any(n in k.lower() for n in SESSION_COOKIE_NAMES)}
+            pre_ids = {
+                k: v
+                for k, v in pre_login_cookies.items()
+                if any(n in k.lower() for n in SESSION_COOKIE_NAMES)
+            }
+            post_ids = {
+                k: v
+                for k, v in post_login_cookies.items()
+                if any(n in k.lower() for n in SESSION_COOKIE_NAMES)
+            }
 
             if pre_ids and post_ids:
                 for name in pre_ids:
@@ -288,7 +339,12 @@ class SessionSecurityChecker:
             session_cookies = dict(session.cookies)
 
             # Logout
-            for logout_path in ["/logout", "/admin/logout", "/login?logout=1", "/signout"]:
+            for logout_path in [
+                "/logout",
+                "/admin/logout",
+                "/login?logout=1",
+                "/signout",
+            ]:
                 try:
                     session.get(base + logout_path, timeout=4)
                     break
@@ -302,8 +358,9 @@ class SessionSecurityChecker:
 
             r = replay_session.get(base + "/status", timeout=5)
             body = r.text.lower()
-            if r.status_code == 200 and \
-               not any(kw in body for kw in ["login", "password", "sign in"]):
+            if r.status_code == 200 and not any(
+                kw in body for kw in ["login", "password", "sign in"]
+            ):
                 issues.append(
                     "Session token remains valid after logout — "
                     "server must invalidate session on the backend upon logout"
@@ -337,13 +394,20 @@ class SessionSecurityChecker:
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

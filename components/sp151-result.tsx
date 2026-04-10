@@ -71,12 +71,12 @@ function CheckRow({ check }: { check: SP151Check }) {
           if (el) el.classList.toggle('open')
         }}
       >
-        <span className="text-accent min-w-16 font-mono text-[0.84em] shrink-0">
+        <span className="text-accent min-w-16 shrink-0 font-mono text-[0.84em]">
           {esc(check.test_id)}
         </span>
         <span className="flex-1 text-[0.86em] font-semibold">{esc(check.title)}</span>
         {check.issues && check.issues.length > 0 && (
-          <span className="text-red font-mono text-[0.7em] shrink-0">
+          <span className="text-red shrink-0 font-mono text-[0.7em]">
             {check.issues.length} issue{check.issues.length !== 1 ? 's' : ''}
           </span>
         )}
@@ -84,10 +84,7 @@ function CheckRow({ check }: { check: SP151Check }) {
           {check.result}
         </span>
       </div>
-      <div
-        className="border-border bg-bg prov-body border-t p-[11px_15px]"
-        id={id}
-      >
+      <div className="border-border bg-bg prov-body border-t p-[11px_15px]" id={id}>
         {check.issues && check.issues.length > 0 && (
           <>
             <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
@@ -130,18 +127,27 @@ function CheckRow({ check }: { check: SP151Check }) {
               EVIDENCE STEPS
             </div>
             {check.test_steps.map((s: TestStep, i: number) => (
-              <div key={i} className="border-border2 bg-bg mb-1.5 rounded border font-mono text-[0.76em]">
+              <div
+                key={i}
+                className="border-border2 bg-bg mb-1.5 rounded border font-mono text-[0.76em]"
+              >
                 <div className="border-border2 border-b px-2.5 py-1.25 text-[#79c0ff]">
-                  <span className="text-muted mr-1.5">→</span>{esc(s.action)}
+                  <span className="text-muted mr-1.5">→</span>
+                  {esc(s.action)}
                 </div>
-                <div className="text-text px-2.5 py-1.25 whitespace-pre-wrap break-all">
-                  <span className="text-muted mr-1.5">←</span>{esc(s.response)}
+                <div className="text-text px-2.5 py-1.25 break-all whitespace-pre-wrap">
+                  <span className="text-muted mr-1.5">←</span>
+                  {esc(s.response)}
                 </div>
                 {s.verdict && (
-                  <div className={clsx(
-                    'border-border2 border-t px-2.5 py-1 text-[0.9em]',
-                    s.verdict.startsWith('FAIL') || s.verdict.startsWith('WARN') ? 'text-red' : 'text-green'
-                  )}>
+                  <div
+                    className={clsx(
+                      'border-border2 border-t px-2.5 py-1 text-[0.9em]',
+                      s.verdict.startsWith('FAIL') || s.verdict.startsWith('WARN')
+                        ? 'text-red'
+                        : 'text-green'
+                    )}
+                  >
                     {esc(s.verdict)}
                   </div>
                 )}
@@ -171,8 +177,8 @@ export function Sp151Result({ results }: Sp151ResultProps) {
         No SP-151-5 checks were run for this audit.
         <br />
         Provide a <span className="text-accent">portal_url</span> or{' '}
-        <span className="text-accent">firmware_dir</span> in the audit options to
-        enable additional checks.
+        <span className="text-accent">firmware_dir</span> in the audit options to enable
+        additional checks.
       </div>
     )
   }
@@ -201,23 +207,35 @@ export function Sp151Result({ results }: Sp151ResultProps) {
         </div>
         <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
           <div className="text-green text-[1.9em] font-bold">{counts.PASS || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">PASSED</div>
+          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
+            PASSED
+          </div>
         </div>
         <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
           <div className="text-red text-[1.9em] font-bold">{counts.FAIL || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">FAILED</div>
+          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
+            FAILED
+          </div>
         </div>
         <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div className="text-orange text-[1.9em] font-bold">{counts.WARNING || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">WARNING</div>
+          <div className="text-orange text-[1.9em] font-bold">
+            {counts.WARNING || 0}
+          </div>
+          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
+            WARNING
+          </div>
         </div>
         <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
           <div className="text-muted text-[1.9em] font-bold">{counts.MANUAL || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">MANUAL</div>
+          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
+            MANUAL
+          </div>
         </div>
         <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
           <div className="text-accent text-[1.9em] font-bold">{total}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">TOTAL</div>
+          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
+            TOTAL
+          </div>
         </div>
       </div>
 
@@ -250,7 +268,9 @@ export function Sp151Result({ results }: Sp151ResultProps) {
         return (
           <div key={group.label} className="mb-5">
             <div className="border-border2 mb-2.5 flex items-center gap-2 border-b pb-1.75">
-              <span className="text-muted font-mono text-[0.73em]">{group.section}</span>
+              <span className="text-muted font-mono text-[0.73em]">
+                {group.section}
+              </span>
               <span className="font-mono text-[0.85em] font-semibold text-white">
                 {group.label}
               </span>

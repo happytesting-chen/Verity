@@ -148,8 +148,19 @@ KNOWN_EXPLOIT_SIGNATURES: list[dict] = [
     },
     {
         "service_keywords": ["ssh", "openssh"],
-        "version_keywords": ["6.6", "6.5", "6.4", "6.3", "6.2", "6.1", "6.0",
-                              "5.", "4.", "3.", "2."],
+        "version_keywords": [
+            "6.6",
+            "6.5",
+            "6.4",
+            "6.3",
+            "6.2",
+            "6.1",
+            "6.0",
+            "5.",
+            "4.",
+            "3.",
+            "2.",
+        ],
         "cve": "CVE-2016-6515",
         "description": "OpenSSH <7.4 — multiple vulnerabilities including user enumeration",
         "severity": "MEDIUM",
@@ -181,11 +192,15 @@ class ServiceChecker:
             ip = host["ip"]
             ports = [p["port"] for p in host.get("ports", [])]
             banners = {p["port"]: self._full_banner(p) for p in host.get("ports", [])}
-            vendor = (host.get("vendor", "") + " " + host.get("os", {}).get("name", "")).lower()
+            vendor = (
+                host.get("vendor", "") + " " + host.get("os", {}).get("name", "")
+            ).lower()
 
             results.append(self._check_default_creds(ip, ports, banners, vendor))
 
-        return self._aggregate("2.8.2", "Default / Known Credentials on Services", results)
+        return self._aggregate(
+            "2.8.2", "Default / Known Credentials on Services", results
+        )
 
     def run_2_2_2(self, scan_data: dict) -> dict:
         """2.2.2 — Known exploit scanning via banner/version fingerprinting."""
@@ -200,14 +215,17 @@ class ServiceChecker:
 
     # ── PS-2 implementation ───────────────────────────────────────────────────
 
-    def _check_default_creds(self, ip: str, ports: list, banners: dict, vendor: str) -> dict:
+    def _check_default_creds(
+        self, ip: str, ports: list, banners: dict, vendor: str
+    ) -> dict:
         step_begin()
         issues = []
         evidence = []
 
         # Build credential list filtered by detected vendor
         creds = [
-            c for c in DEFAULT_CREDENTIALS
+            c
+            for c in DEFAULT_CREDENTIALS
             if c["vendor"] == "generic" or c["vendor"] in vendor
         ]
 
@@ -252,20 +270,36 @@ class ServiceChecker:
                 evidence.append(f"SSH service on port 22: {banner[:80]}")
 
         if not http_ports and 23 not in ports and 2323 not in ports:
-            step(f"Service check — {ip}", "No HTTP or Telnet ports found", "MANUAL — no auth interface to test")
+            step(
+                f"Service check — {ip}",
+                "No HTTP or Telnet ports found",
+                "MANUAL — no auth interface to test",
+            )
             return self._result(
-                "2.8.2", "Default / Known Credentials on Services",
-                "MANUAL", [], ["No HTTP or Telnet service found — SSH key-auth or other protocol; manual testing required"],
+                "2.8.2",
+                "Default / Known Credentials on Services",
+                "MANUAL",
+                [],
+                [
+                    "No HTTP or Telnet service found — SSH key-auth or other protocol; manual testing required"
+                ],
                 ["Test all management interfaces with known default credentials"],
             )
 
         if not issues:
-            step(f"Default credential sweep — {ip}", f"Tested {len(creds)} credential pairs on {http_ports}", "PASS — no defaults accepted")
+            step(
+                f"Default credential sweep — {ip}",
+                f"Tested {len(creds)} credential pairs on {http_ports}",
+                "PASS — no defaults accepted",
+            )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
-            "2.8.2", "Default / Known Credentials on Services", result,
-            issues, evidence,
+            "2.8.2",
+            "Default / Known Credentials on Services",
+            result,
+            issues,
+            evidence,
             [
                 "Change all factory-default credentials before deployment",
                 "Enforce unique per-device credentials generated at manufacturing",
@@ -281,7 +315,11 @@ class ServiceChecker:
         evidence = []
         all_banners_text = " ".join(banners.values()).lower()
 
-        step(f"Service banners — {ip}", all_banners_text[:200] or "(none)", "Fingerprinting")
+        step(
+            f"Service banners — {ip}",
+            all_banners_text[:200] or "(none)",
+            "Fingerprinting",
+        )
 
         for sig in KNOWN_EXPLOIT_SIGNATURES:
             method = sig["test_method"]
@@ -290,15 +328,23 @@ class ServiceChecker:
             if method == "port":
                 matched = any(p in ports for p in sig.get("ports", []))
             elif method in ("banner", "http_banner"):
-                svc_match = any(kw in all_banners_text for kw in sig["service_keywords"])
+                svc_match = any(
+                    kw in all_banners_text for kw in sig["service_keywords"]
+                )
                 if svc_match:
                     ver_keywords = sig.get("version_keywords", [])
-                    matched = (not ver_keywords) or any(v in all_banners_text for v in ver_keywords)
+                    matched = (not ver_keywords) or any(
+                        v in all_banners_text for v in ver_keywords
+                    )
             elif method == "http_path_probe":
-                svc_match = any(kw in all_banners_text for kw in sig["service_keywords"])
+                svc_match = any(
+                    kw in all_banners_text for kw in sig["service_keywords"]
+                )
                 if svc_match:
                     http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
-                    matched = self._probe_path(ip, http_ports, sig.get("probe_path", ""))
+                    matched = self._probe_path(
+                        ip, http_ports, sig.get("probe_path", "")
+                    )
 
             if matched:
                 issues.append(
@@ -320,7 +366,11 @@ class ServiceChecker:
 
         result = "FAIL" if issues else ("PASS" if ports else "MANUAL")
         return self._result(
-            "2.2.2", "Known Exploit Validation", result, issues, evidence,
+            "2.2.2",
+            "Known Exploit Validation",
+            result,
+            issues,
+            evidence,
             [
                 "Apply manufacturer firmware updates to address listed CVEs",
                 "Disable unnecessary services to reduce attack surface",
@@ -351,7 +401,9 @@ class ServiceChecker:
                 pass
         return False
 
-    def _try_http_auth(self, ip: str, port: int, username: str, password: str, scheme: str) -> bool:
+    def _try_http_auth(
+        self, ip: str, port: int, username: str, password: str, scheme: str
+    ) -> bool:
         try:
             creds = base64.b64encode(f"{username}:{password}".encode()).decode()
             ctx = ssl.create_default_context()
@@ -359,7 +411,10 @@ class ServiceChecker:
             ctx.verify_mode = ssl.CERT_NONE
             req = urllib.request.Request(
                 f"{scheme}://{ip}:{port}/",
-                headers={"Authorization": f"Basic {creds}", "User-Agent": "Mozilla/5.0"},
+                headers={
+                    "Authorization": f"Basic {creds}",
+                    "User-Agent": "Mozilla/5.0",
+                },
             )
             resp = urllib.request.urlopen(
                 req, timeout=3, context=ctx if scheme == "https" else None
@@ -372,17 +427,30 @@ class ServiceChecker:
 
     @staticmethod
     def _full_banner(port_info: dict) -> str:
-        return " ".join(filter(None, [
-            port_info.get("banner", ""),
-            port_info.get("product", ""),
-            port_info.get("version", ""),
-            port_info.get("extrainfo", ""),
-        ])).strip().lower()
+        return (
+            " ".join(
+                filter(
+                    None,
+                    [
+                        port_info.get("banner", ""),
+                        port_info.get("product", ""),
+                        port_info.get("version", ""),
+                        port_info.get("extrainfo", ""),
+                    ],
+                )
+            )
+            .strip()
+            .lower()
+        )
 
     @staticmethod
     def _result(
-        test_id: str, title: str, result: str,
-        issues: list, evidence: list, remediation: list,
+        test_id: str,
+        title: str,
+        result: str,
+        issues: list,
+        evidence: list,
+        remediation: list,
     ) -> dict:
         return {
             "test_id": test_id,
@@ -401,12 +469,18 @@ class ServiceChecker:
     def _aggregate(test_id: str, title: str, host_results: list) -> dict:
         """Merge per-host results — worst result wins."""
         priority = {"FAIL": 0, "WARNING": 1, "MANUAL": 2, "PASS": 3}
-        worst = min(host_results, key=lambda r: priority.get(r["result"], 9), default=None)
+        worst = min(
+            host_results, key=lambda r: priority.get(r["result"], 9), default=None
+        )
         if not worst:
             return {
-                "test_id": test_id, "title": title, "result": "MANUAL",
-                "issues": [], "evidence": ["No hosts found"],
-                "remediation": [], "reference": f"CCC SP-151-5 §{test_id}",
+                "test_id": test_id,
+                "title": title,
+                "result": "MANUAL",
+                "issues": [],
+                "evidence": ["No hosts found"],
+                "remediation": [],
+                "reference": f"CCC SP-151-5 §{test_id}",
                 "checked_at": datetime.now().isoformat(),
             }
         # Merge all issues/evidence across hosts

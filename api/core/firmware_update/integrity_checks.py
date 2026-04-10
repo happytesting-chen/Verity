@@ -35,15 +35,19 @@ ANTI_ROLLBACK_PATTERNS = [
     re.compile(r"monotonic.?counter", re.IGNORECASE),
     re.compile(r"secure.?boot", re.IGNORECASE),
     re.compile(r"efuse", re.IGNORECASE),
-    re.compile(r"otp.?counter", re.IGNORECASE),             # OTP fuse counter
+    re.compile(r"otp.?counter", re.IGNORECASE),  # OTP fuse counter
     re.compile(r"nvr?am.*version", re.IGNORECASE),
     re.compile(r"fwver|fw_ver|firmware_ver", re.IGNORECASE),
 ]
 
 # U-Boot env vars that suggest anti-rollback
 UBOOT_ROLLBACK_VARS = [
-    "anti_rollback", "rollback_protect", "sw_version_min",
-    "min_fw_ver", "fwver_min", "bootcount",
+    "anti_rollback",
+    "rollback_protect",
+    "sw_version_min",
+    "min_fw_ver",
+    "fwver_min",
+    "bootcount",
 ]
 
 # ── FU-3: Integrity verification patterns ─────────────────────────────────────
@@ -56,10 +60,10 @@ SIGNATURE_VERIFY_PATTERNS = [
     re.compile(r"x509", re.IGNORECASE),
     re.compile(r"openssl.*verify", re.IGNORECASE),
     re.compile(r"sha256sum|sha384sum|sha512sum", re.IGNORECASE),
-    re.compile(r"md5sum", re.IGNORECASE),               # Weak but present
+    re.compile(r"md5sum", re.IGNORECASE),  # Weak but present
     re.compile(r"checksum", re.IGNORECASE),
     re.compile(r"hmac", re.IGNORECASE),
-    re.compile(r"fit.?image", re.IGNORECASE),           # U-Boot FIT image = verified boot
+    re.compile(r"fit.?image", re.IGNORECASE),  # U-Boot FIT image = verified boot
     re.compile(r"secure.?boot", re.IGNORECASE),
     re.compile(r"trusted.?execution", re.IGNORECASE),
     re.compile(r"tpm", re.IGNORECASE),
@@ -137,14 +141,22 @@ class IntegrityChecker:
         if found_patterns:
             for fpath, match in found_patterns[:5]:
                 evidence.append(f"Anti-rollback indicator found in {fpath}: '{match}'")
-                step(f"Static scan — {fpath}", f"Pattern match: '{match}'", "PASS — anti-rollback indicator found")
+                step(
+                    f"Static scan — {fpath}",
+                    f"Pattern match: '{match}'",
+                    "PASS — anti-rollback indicator found",
+                )
             evidence.append(
                 "Anti-rollback mechanism appears to be present — "
                 "confirm by attempting to flash older firmware via admin portal"
             )
             result = "PASS"
         else:
-            step(f"Static scan — {firmware_dir}", "No anti-rollback patterns found", "FAIL")
+            step(
+                f"Static scan — {firmware_dir}",
+                "No anti-rollback patterns found",
+                "FAIL",
+            )
             issues.append(
                 "No anti-rollback protection indicators found in firmware — "
                 "device may allow downgrade to vulnerable older firmware versions"
@@ -201,9 +213,7 @@ class IntegrityChecker:
 
             # Flag if only weak hashes are found (md5/sha1/crc)
             strong_found = any(
-                not any(
-                    wp.search(match) for wp in WEAK_INTEGRITY_PATTERNS
-                )
+                not any(wp.search(match) for wp in WEAK_INTEGRITY_PATTERNS)
                 for _, match in sig_patterns
             )
             if not strong_found and weak_patterns:
@@ -213,7 +223,9 @@ class IntegrityChecker:
                     "or at minimum SHA-256"
                 )
             else:
-                evidence.append("Cryptographic integrity verification appears present ✓")
+                evidence.append(
+                    "Cryptographic integrity verification appears present ✓"
+                )
         else:
             issues.append(
                 "No firmware integrity verification indicators found — "
@@ -221,7 +233,11 @@ class IntegrityChecker:
             )
 
         for fpath, match in (sig_patterns[:3] if sig_patterns else []):
-            step(f"Static scan — {fpath}", f"Pattern match: '{match}'", "Found integrity check")
+            step(
+                f"Static scan — {fpath}",
+                f"Pattern match: '{match}'",
+                "Found integrity check",
+            )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
@@ -273,8 +289,10 @@ class IntegrityChecker:
             if not os.path.isdir(search_dir):
                 continue
             for fname in os.listdir(search_dir):
-                if not any(kw in fname.lower() for kw in
-                           ["fw", "update", "upgrade", "flash", "firmware"]):
+                if not any(
+                    kw in fname.lower()
+                    for kw in ["fw", "update", "upgrade", "flash", "firmware"]
+                ):
                     continue
                 fpath = os.path.join(search_dir, fname)
                 if not os.path.isfile(fpath):
@@ -294,7 +312,9 @@ class IntegrityChecker:
         return found
 
     @staticmethod
-    def _manual_result(test_id: str, title: str, reason: str, remediation: list) -> dict:
+    def _manual_result(
+        test_id: str, title: str, reason: str, remediation: list
+    ) -> dict:
         return {
             "test_id": test_id,
             "title": title,

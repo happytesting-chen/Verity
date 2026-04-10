@@ -24,18 +24,18 @@ logger = logging.getLogger(__name__)
 # XSS probe payloads (non-executing markers that reveal reflection)
 XSS_PROBES = [
     # Basic reflection detection (safe — no script execution)
-    ('<verity-xss>', 'basic angle bracket reflection'),
-    ('"><verity-xss>', 'attribute escape probe'),
+    ("<verity-xss>", "basic angle bracket reflection"),
+    ('"><verity-xss>', "attribute escape probe"),
     ("'><verity-xss>", "single-quote attribute escape"),
     # Event handler injection
-    ('" onmouseover="alert(1)', 'event handler injection'),
-    ("' onmouseover='alert(1)'", 'single-quote event handler'),
+    ('" onmouseover="alert(1)', "event handler injection"),
+    ("' onmouseover='alert(1)'", "single-quote event handler"),
     # Script tag injection
-    ('<script>/*verity*/</script>', 'script tag probe'),
+    ("<script>/*verity*/</script>", "script tag probe"),
     # SVG injection
-    ('<svg onload=alert(1)>', 'SVG onload probe'),
+    ("<svg onload=alert(1)>", "SVG onload probe"),
     # JavaScript URI
-    ('javascript:alert(1)', 'javascript: URI'),
+    ("javascript:alert(1)", "javascript: URI"),
 ]
 
 # CSP evaluation
@@ -43,7 +43,7 @@ CSP_REQUIRED_DIRECTIVES = {"default-src", "script-src"}
 CSP_WEAK_PATTERNS = [
     re.compile(r"'unsafe-inline'"),
     re.compile(r"'unsafe-eval'"),
-    re.compile(r"\*"),                        # Wildcard source
+    re.compile(r"\*"),  # Wildcard source
 ]
 
 # DOM sink patterns (JavaScript code that may lead to DOM XSS)
@@ -90,6 +90,7 @@ class XSSChecker:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -160,10 +161,19 @@ class XSSChecker:
             headers = {k.lower(): v for k, v in r.headers.items()}
             step(
                 f"GET {base}/",
-                f"HTTP {r.status_code} | Headers: " + ", ".join(
-                    f"{k}: {v[:40]}" for k, v in headers.items()
-                    if k in ("content-security-policy", "x-frame-options", "x-xss-protection", "x-content-type-options")
-                ) or "(no security headers)",
+                f"HTTP {r.status_code} | Headers: "
+                + ", ".join(
+                    f"{k}: {v[:40]}"
+                    for k, v in headers.items()
+                    if k
+                    in (
+                        "content-security-policy",
+                        "x-frame-options",
+                        "x-xss-protection",
+                        "x-content-type-options",
+                    )
+                )
+                or "(no security headers)",
             )
 
             # CSP
@@ -194,7 +204,9 @@ class XSSChecker:
 
             # X-Content-Type-Options
             if "x-content-type-options" not in headers:
-                issues.append("X-Content-Type-Options: nosniff missing — MIME sniffing risk")
+                issues.append(
+                    "X-Content-Type-Options: nosniff missing — MIME sniffing risk"
+                )
             else:
                 evidence.append("X-Content-Type-Options: nosniff ✓")
 
@@ -246,8 +258,10 @@ class XSSChecker:
             for payload, label in XSS_PROBES[:4]:
                 try:
                     r = requests.get(
-                        url, params={param: payload},
-                        timeout=4, verify=False,
+                        url,
+                        params={param: payload},
+                        timeout=4,
+                        verify=False,
                     )
                     if r.status_code == 200:
                         # Check if probe string appears unencoded in response
@@ -263,7 +277,9 @@ class XSSChecker:
                     pass
 
         if not issues:
-            evidence.append("Reflected XSS: probes not reflected unencoded in tested parameters ✓")
+            evidence.append(
+                "Reflected XSS: probes not reflected unencoded in tested parameters ✓"
+            )
 
         return issues, evidence
 
@@ -293,7 +309,9 @@ class XSSChecker:
                                 "input is stored and rendered without HTML encoding"
                             )
                         else:
-                            evidence.append(f"Stored XSS probe not reflected in {field} at {path} ✓")
+                            evidence.append(
+                                f"Stored XSS probe not reflected in {field} at {path} ✓"
+                            )
                         break
                     except Exception:
                         pass
@@ -301,7 +319,9 @@ class XSSChecker:
                 pass
 
         if not issues and not evidence:
-            evidence.append("Stored XSS: no configuration forms found or no injection reflected ✓")
+            evidence.append(
+                "Stored XSS: no configuration forms found or no injection reflected ✓"
+            )
 
         return issues, evidence
 
@@ -313,13 +333,20 @@ class XSSChecker:
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

@@ -63,13 +63,16 @@ CONTAINER_MAGIC: list[tuple[bytes, str]] = [
     (b"\x2a\x23\x24\x5e", "Chk firmware (Netgear)"),
     (b"SHRS", "SHRS firmware container"),
     (b"W54S", "WRGG firmware (D-Link)"),
-    (b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00", "SEAMA firmware (Engenius/D-Link)"),
+    (
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00",
+        "SEAMA firmware (Engenius/D-Link)",
+    ),
 ]
 
 # Entropy thresholds
-ENTROPY_ENCRYPTED_MIN = 7.0   # >= 7.0 bits/byte ≈ encrypted or well-compressed
-ENTROPY_SUSPECT_MIN = 6.0     # 6.0–7.0: likely compressed but may be unencrypted
-ENTROPY_PLAINTEXT_MAX = 6.0   # < 6.0: plaintext or structured data
+ENTROPY_ENCRYPTED_MIN = 7.0  # >= 7.0 bits/byte ≈ encrypted or well-compressed
+ENTROPY_SUSPECT_MIN = 6.0  # 6.0–7.0: likely compressed but may be unencrypted
+ENTROPY_PLAINTEXT_MAX = 6.0  # < 6.0: plaintext or structured data
 
 # Analysis block size (bytes)
 BLOCK_SIZE = 65536  # 64 KiB — fine-grained enough to catch plaintext sections
@@ -96,8 +99,13 @@ class EntropyAnalyzer:
         issues = []
         evidence = []
         file_size = os.path.getsize(firmware_path)
-        step(f"Open firmware binary: {os.path.basename(firmware_path)}", f"File size: {file_size:,} bytes")
-        evidence.append(f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)")
+        step(
+            f"Open firmware binary: {os.path.basename(firmware_path)}",
+            f"File size: {file_size:,} bytes",
+        )
+        evidence.append(
+            f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)"
+        )
 
         # 1. Container format detection
         container = self._detect_container(firmware_path)
@@ -115,17 +123,26 @@ class EntropyAnalyzer:
                     f"{sig} — firmware payload may not be encrypted"
                 )
         else:
-            evidence.append("No plaintext filesystem signatures found in firmware blob ✓")
+            evidence.append(
+                "No plaintext filesystem signatures found in firmware blob ✓"
+            )
 
         # 3. Block entropy analysis
         entropy_results = list(self._block_entropy(firmware_path))
         if not entropy_results:
-            return self._manual_result("Could not read firmware file for entropy analysis")
+            return self._manual_result(
+                "Could not read firmware file for entropy analysis"
+            )
 
         overall_entropy = sum(e for _, e in entropy_results) / len(entropy_results)
-        low_entropy_blocks = [(off, ent) for off, ent in entropy_results if ent < ENTROPY_PLAINTEXT_MAX]
-        suspect_blocks = [(off, ent) for off, ent in entropy_results
-                         if ENTROPY_PLAINTEXT_MAX <= ent < ENTROPY_ENCRYPTED_MIN]
+        low_entropy_blocks = [
+            (off, ent) for off, ent in entropy_results if ent < ENTROPY_PLAINTEXT_MAX
+        ]
+        suspect_blocks = [
+            (off, ent)
+            for off, ent in entropy_results
+            if ENTROPY_PLAINTEXT_MAX <= ent < ENTROPY_ENCRYPTED_MIN
+        ]
 
         evidence.append(f"Overall mean entropy: {overall_entropy:.3f} bits/byte")
         evidence.append(f"Total blocks analysed: {len(entropy_results)}")
@@ -161,7 +178,11 @@ class EntropyAnalyzer:
         step(
             f"Entropy analysis — {os.path.basename(firmware_path)}",
             f"Mean entropy: {overall_entropy:.4f} bits/byte | Low-entropy blocks: {len(low_entropy_blocks)} | Suspect: {len(suspect_blocks)}",
-            "PASS" if overall_entropy >= ENTROPY_ENCRYPTED_MIN else f"FAIL — entropy {overall_entropy:.3f} below threshold",
+            (
+                "PASS"
+                if overall_entropy >= ENTROPY_ENCRYPTED_MIN
+                else f"FAIL — entropy {overall_entropy:.3f} below threshold"
+            ),
         )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")

@@ -26,16 +26,55 @@ logger = logging.getLogger(__name__)
 
 # Accounts universally expected in any Linux-based firmware
 STANDARD_SYSTEM_ACCOUNTS = {
-    "root", "daemon", "bin", "sys", "sync", "games", "man", "lp",
-    "mail", "news", "uucp", "proxy", "www-data", "backup", "list",
-    "irc", "gnats", "nobody", "systemd-network", "systemd-resolve",
-    "messagebus", "halt", "shutdown", "operator", "nfsnobody",
-    "dbus", "vcsa", "rtkit", "avahi", "ntp", "sshd", "postfix",
-    "chrony", "tcpdump", "tss", "syslog", "uuidd", "systemd-timesync",
+    "root",
+    "daemon",
+    "bin",
+    "sys",
+    "sync",
+    "games",
+    "man",
+    "lp",
+    "mail",
+    "news",
+    "uucp",
+    "proxy",
+    "www-data",
+    "backup",
+    "list",
+    "irc",
+    "gnats",
+    "nobody",
+    "systemd-network",
+    "systemd-resolve",
+    "messagebus",
+    "halt",
+    "shutdown",
+    "operator",
+    "nfsnobody",
+    "dbus",
+    "vcsa",
+    "rtkit",
+    "avahi",
+    "ntp",
+    "sshd",
+    "postfix",
+    "chrony",
+    "tcpdump",
+    "tss",
+    "syslog",
+    "uuidd",
+    "systemd-timesync",
 }
 
 # Shells that indicate interactive (non-service) accounts
-INTERACTIVE_SHELLS = {"/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh", "/bin/csh", "/bin/tcsh"}
+INTERACTIVE_SHELLS = {
+    "/bin/sh",
+    "/bin/bash",
+    "/bin/ash",
+    "/bin/zsh",
+    "/bin/csh",
+    "/bin/tcsh",
+}
 # Shells for disabled / service accounts
 NOLOGIN_SHELLS = {"/sbin/nologin", "/usr/sbin/nologin", "/bin/false", "/dev/null"}
 
@@ -100,7 +139,11 @@ class AccountAuditor:
             shell = entry["shell"]
 
             # Check against declared list if provided
-            if declared and username not in declared and username not in STANDARD_SYSTEM_ACCOUNTS:
+            if (
+                declared
+                and username not in declared
+                and username not in STANDARD_SYSTEM_ACCOUNTS
+            ):
                 priv = "root" if uid == 0 else f"UID {uid}"
                 issues.append(
                     f"Undeclared account: '{username}' ({priv}, shell: {shell})"
@@ -139,9 +182,8 @@ class AccountAuditor:
 
         # Summarise accounts for report
         evidence.append(
-            "Accounts found: " + ", ".join(
-                f"{e['username']}(uid={e['uid']})" for e in passwd_entries
-            )
+            "Accounts found: "
+            + ", ".join(f"{e['username']}(uid={e['uid']})" for e in passwd_entries)
         )
 
         for issue in issues:
@@ -208,15 +250,17 @@ class AccountAuditor:
                     parts = line.split(":")
                     if len(parts) < 7:
                         continue
-                    entries.append({
-                        "username": parts[0],
-                        "password_field": parts[1],  # 'x' = shadow, '' = no pass
-                        "uid": int(parts[2]) if parts[2].isdigit() else -1,
-                        "gid": int(parts[3]) if parts[3].isdigit() else -1,
-                        "gecos": parts[4],
-                        "home": parts[5],
-                        "shell": parts[6],
-                    })
+                    entries.append(
+                        {
+                            "username": parts[0],
+                            "password_field": parts[1],  # 'x' = shadow, '' = no pass
+                            "uid": int(parts[2]) if parts[2].isdigit() else -1,
+                            "gid": int(parts[3]) if parts[3].isdigit() else -1,
+                            "gecos": parts[4],
+                            "home": parts[5],
+                            "shell": parts[6],
+                        }
+                    )
         except Exception as exc:
             logger.warning("Failed to parse %s: %s", path, exc)
         return entries
@@ -244,18 +288,27 @@ class AccountAuditor:
     @staticmethod
     def _assess_hash(hash_str: str) -> dict:
         if not hash_str:
-            return {"algorithm": "Empty password (no authentication)", "severity": "CRITICAL"}
+            return {
+                "algorithm": "Empty password (no authentication)",
+                "severity": "CRITICAL",
+            }
         if hash_str in ("!", "!!", "*"):
             return {"algorithm": "Locked/disabled", "severity": "INFO"}
         if hash_str == "x":
-            return {"algorithm": "Shadow password (see /etc/shadow)", "severity": "INFO"}
+            return {
+                "algorithm": "Shadow password (see /etc/shadow)",
+                "severity": "INFO",
+            }
         for prefix, (algo, sev) in HASH_ALGORITHMS.items():
             if hash_str.startswith(prefix):
                 return {"algorithm": algo, "severity": sev}
         # Unknown format — could be DES (13-char) or something else
         if len(hash_str) == 13:
             return {"algorithm": "DES crypt (deprecated)", "severity": "CRITICAL"}
-        return {"algorithm": f"Unknown format ({hash_str[:8]}...)", "severity": "MEDIUM"}
+        return {
+            "algorithm": f"Unknown format ({hash_str[:8]}...)",
+            "severity": "MEDIUM",
+        }
 
     @staticmethod
     def _manual_result(reason: str) -> dict:

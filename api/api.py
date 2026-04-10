@@ -30,13 +30,26 @@ from api.core import StaticAnalyzer
 
 # SP-151-5 modular checkers
 from api.core import (
-    DisabledServicesChecker, ServiceChecker,
-    AccountAuditor, ProcessAuditor, EntropyAnalyzer,
-    ChannelSecurityChecker, IntegrityChecker, FirmwareUploadTester,
-    TLSChecker, TelemetryMonitor,
-    EndpointDiscovery, AuthBypassChecker, InjectionChecker,
-    SessionSecurityChecker, XSSChecker, WLANIsolationChecker,
-    BruteForceTester, PasswordPolicyChecker, AuthPolicyTester, WPSTester,
+    DisabledServicesChecker,
+    ServiceChecker,
+    AccountAuditor,
+    ProcessAuditor,
+    EntropyAnalyzer,
+    ChannelSecurityChecker,
+    IntegrityChecker,
+    FirmwareUploadTester,
+    TLSChecker,
+    TelemetryMonitor,
+    EndpointDiscovery,
+    AuthBypassChecker,
+    InjectionChecker,
+    SessionSecurityChecker,
+    XSSChecker,
+    WLANIsolationChecker,
+    BruteForceTester,
+    PasswordPolicyChecker,
+    AuthPolicyTester,
+    WPSTester,
 )
 
 from api.constants import LISTEN_HOST, LISTEN_PORT, REPORT_DIR, VERSION
@@ -168,7 +181,9 @@ def _manual_check(test_id: str, title: str, reference: str, reason: str) -> dict
         "result": "MANUAL",
         "issues": [reason],
         "evidence": [],
-        "remediation": [f"Provide the required input and re-run the audit to execute this test"],
+        "remediation": [
+            f"Provide the required input and re-run the audit to execute this test"
+        ],
         "reference": reference,
         "checked_at": datetime.now().isoformat(),
     }
@@ -182,7 +197,12 @@ def run_audit(job_id: str, target: str, options: dict):
 
         results = {}
 
-        logger.debug("[AUDIT] Starting job %s | target=%s | options=%s", job_id[:8], target, options)
+        logger.debug(
+            "[AUDIT] Starting job %s | target=%s | options=%s",
+            job_id[:8],
+            target,
+            options,
+        )
 
         # ── 1. Network Scan ───────────────────────────────────────────────
         emit_progress(job_id, "scan", "Starting network scan...", 5)
@@ -195,7 +215,9 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 2. Service & Banner Grab ──────────────────────────────────────
         emit_progress(job_id, "enum", "Enumerating services & banners...", 25)
-        logger.debug("[STAGE] Service enumeration on %d host(s)", len(scan_data.get("hosts", [])))
+        logger.debug(
+            "[STAGE] Service enumeration on %d host(s)", len(scan_data.get("hosts", []))
+        )
         enum_data = scanner.enumerate_services(scan_data)
         results["enumeration"] = enum_data
         emit_progress(job_id, "enum", "Service enumeration complete", 40)
@@ -224,7 +246,10 @@ def run_audit(job_id: str, target: str, options: dict):
             job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks...", 70
         )
         vendor_info = {"vendor_url": options.get("vendor_url", "")}
-        logger.debug("[STAGE] CLS compliance checks | vendor_url=%s", vendor_info.get("vendor_url") or "(none)")
+        logger.debug(
+            "[STAGE] CLS compliance checks | vendor_url=%s",
+            vendor_info.get("vendor_url") or "(none)",
+        )
         cls_data = cls_checker.run_all(scan_data, enum_data, vendor_info)
         results["cls_compliance"] = cls_data
         summary = cls_data.get("summary", {})
@@ -243,8 +268,11 @@ def run_audit(job_id: str, target: str, options: dict):
         )
         firmware_path = options.get("firmware_path", "") or None
         questionnaire = options.get("questionnaire") or {}
-        logger.debug("[STAGE] Static analysis | firmware_path=%s questionnaire_keys=%s",
-                     firmware_path or "(none)", list(questionnaire.keys()) or "(none)")
+        logger.debug(
+            "[STAGE] Static analysis | firmware_path=%s questionnaire_keys=%s",
+            firmware_path or "(none)",
+            list(questionnaire.keys()) or "(none)",
+        )
         static_data = static_analyzer.run_all(
             firmware_path=firmware_path,
             questionnaire=questionnaire,
@@ -261,7 +289,9 @@ def run_audit(job_id: str, target: str, options: dict):
         )
 
         # ── 7. SP-151-5 §2.2 / §2.8 Port / Service Checks ────────────────
-        emit_progress(job_id, "ports", "Running §2.8.2 / §2.2.2 / §2.2.1 service checks...", 79)
+        emit_progress(
+            job_id, "ports", "Running §2.8.2 / §2.2.2 / §2.2.1 service checks...", 79
+        )
         logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
         results["ps2"] = svc_checker.run_2_8_2(scan_data)
         results["ps3"] = svc_checker.run_2_2_2(scan_data)
@@ -269,7 +299,9 @@ def run_audit(job_id: str, target: str, options: dict):
         emit_progress(job_id, "ports", "Port/service checks complete", 81)
 
         # ── 8. SP-151-5 §2.2 / §2.5 Communications / TLS Checks ──────────
-        emit_progress(job_id, "comms", "Running §2.2.1 / §2.5.2 / §2.5.3 TLS checks...", 82)
+        emit_progress(
+            job_id, "comms", "Running §2.2.1 / §2.5.2 / §2.5.3 TLS checks...", 82
+        )
         logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
         results["co1"] = tls_checker.run_2_2_1(scan_data)
         results["co2"] = tls_checker.run_2_5_2(scan_data)
@@ -281,26 +313,60 @@ def run_audit(job_id: str, target: str, options: dict):
         fw_raw = options.get("firmware_path", "") or None
         update_url = options.get("update_url", "") or None
         emit_progress(job_id, "firmware", "Running §2.3 / §2.4 firmware checks...", 84)
-        logger.debug("[STAGE] SP-151-5 §2.3/§2.4 firmware | firmware_dir=%s fw_raw=%s update_url=%s",
-                     firmware_dir or "(none)", fw_raw or "(none)", update_url or "(none)")
+        logger.debug(
+            "[STAGE] SP-151-5 §2.3/§2.4 firmware | firmware_dir=%s fw_raw=%s update_url=%s",
+            firmware_dir or "(none)",
+            fw_raw or "(none)",
+            update_url or "(none)",
+        )
         if firmware_dir:
             results["fw2"] = account_auditor.run_2_3_2(firmware_dir)
             results["fw3"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
             results["fu2"] = integrity_checker.run_2_4_3(firmware_dir)
             results["fu3"] = integrity_checker.run_2_4_4(firmware_dir)
         else:
-            results["fw2"] = _manual_check("FW-2.3.2", "Filesystem Account Audit", "SP-151-5 §2.3.2", "Provide firmware_dir to run this check")
-            results["fw3"] = _manual_check("FW-2.3.3", "Running Process Audit", "SP-151-5 §2.3.3", "Provide firmware_dir to run this check")
-            results["fu2"] = _manual_check("FU-2.4.3", "Firmware Integrity Verification", "SP-151-5 §2.4.3", "Provide firmware_dir to run this check")
-            results["fu3"] = _manual_check("FU-2.4.4", "Firmware Signing Verification", "SP-151-5 §2.4.4", "Provide firmware_dir to run this check")
+            results["fw2"] = _manual_check(
+                "FW-2.3.2",
+                "Filesystem Account Audit",
+                "SP-151-5 §2.3.2",
+                "Provide firmware_dir to run this check",
+            )
+            results["fw3"] = _manual_check(
+                "FW-2.3.3",
+                "Running Process Audit",
+                "SP-151-5 §2.3.3",
+                "Provide firmware_dir to run this check",
+            )
+            results["fu2"] = _manual_check(
+                "FU-2.4.3",
+                "Firmware Integrity Verification",
+                "SP-151-5 §2.4.3",
+                "Provide firmware_dir to run this check",
+            )
+            results["fu3"] = _manual_check(
+                "FU-2.4.4",
+                "Firmware Signing Verification",
+                "SP-151-5 §2.4.4",
+                "Provide firmware_dir to run this check",
+            )
         if fw_raw:
             results["fu5"] = entropy_analyzer.run_2_4_5(fw_raw)
         else:
-            results["fu5"] = _manual_check("FU-2.4.5", "Firmware Entropy Analysis", "SP-151-5 §2.4.5", "Provide firmware_path to run this check")
+            results["fu5"] = _manual_check(
+                "FU-2.4.5",
+                "Firmware Entropy Analysis",
+                "SP-151-5 §2.4.5",
+                "Provide firmware_path to run this check",
+            )
         if update_url:
             results["fu1"] = channel_checker.run_2_4_1(update_url)
         else:
-            results["fu1"] = _manual_check("FU-2.4.1", "Update Channel Security", "SP-151-5 §2.4.1", "Provide update_url to run this check")
+            results["fu1"] = _manual_check(
+                "FU-2.4.1",
+                "Update Channel Security",
+                "SP-151-5 §2.4.1",
+                "Provide update_url to run this check",
+            )
         emit_progress(job_id, "firmware", "Firmware checks complete", 85)
 
         # ── 10. SP-151-5 §2.6 / §2.8 / §2.10 Portal & Auth Checks ──────────
@@ -308,7 +374,9 @@ def run_audit(job_id: str, target: str, options: dict):
         p_user = options.get("portal_username", "") or None
         p_pass = options.get("portal_password", "") or None
         if portal_url:
-            emit_progress(job_id, "portal", "Running §2.6 portal security checks...", 86)
+            emit_progress(
+                job_id, "portal", "Running §2.6 portal security checks...", 86
+            )
 
             # §2.6.1: Endpoint discovery
             cp1 = endpoint_discovery.run_2_6_1(portal_url, p_user, p_pass)
@@ -318,7 +386,9 @@ def run_audit(job_id: str, target: str, options: dict):
                 for e in cp1.get("endpoints_discovered", [])
             ]
 
-            results["cp2"] = auth_bypass_checker.run_2_6_2(portal_url, protected_paths or None)
+            results["cp2"] = auth_bypass_checker.run_2_6_2(
+                portal_url, protected_paths or None
+            )
             results["cp3_cp4"] = injection_checker.run_2_6_3(portal_url, p_user, p_pass)
             results["cp5"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
             results["cp6"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass)
@@ -326,7 +396,9 @@ def run_audit(job_id: str, target: str, options: dict):
             emit_progress(job_id, "portal", "Portal checks complete", 88)
 
             # §2.8.1: Brute-force lockout
-            emit_progress(job_id, "auth", "Running §2.8 / §2.10 authentication checks...", 89)
+            emit_progress(
+                job_id, "auth", "Running §2.8 / §2.10 authentication checks...", 89
+            )
             results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url)
             results["au2_au3_au4"] = password_checker.run_2_8_2(
                 portal_url, p_user, p_pass
@@ -348,44 +420,166 @@ def run_audit(job_id: str, target: str, options: dict):
             results["fu4"] = fw_upload_tester.run_2_4_2(portal_url, p_user, p_pass)
             emit_progress(job_id, "auth", "Authentication checks complete", 90)
         else:
-            emit_progress(job_id, "portal", "No portal_url — marking portal/auth checks as MANUAL...", 86)
-            results["cp1"] = _manual_check("CP-2.6.1", "Endpoint Discovery", "SP-151-5 §2.6.1", "Provide portal_url to run this check")
-            results["cp2"] = _manual_check("CP-2.6.2", "Authentication Bypass Testing", "SP-151-5 §2.6.2", "Provide portal_url to run this check")
-            results["cp3_cp4"] = _manual_check("CP-2.6.3/4", "Injection & Command Injection Testing", "SP-151-5 §2.6.3 / §2.6.4", "Provide portal_url to run this check")
-            results["cp5"] = _manual_check("CP-2.6.5", "Session Security Testing", "SP-151-5 §2.6.5", "Provide portal_url to run this check")
-            results["cp6"] = _manual_check("CP-2.6.6", "XSS Testing", "SP-151-5 §2.6.6", "Provide portal_url to run this check")
-            results["cp7"] = _manual_check("CP-2.10.4", "WLAN Client Isolation", "SP-151-5 §2.10.4", "Provide portal_url to run this check")
-            results["au1"] = _manual_check("AU-2.8.1", "Brute-Force Lockout Testing", "SP-151-5 §2.8.1", "Provide portal_url to run this check")
-            results["au2_au3_au4"] = _manual_check("AU-2.8.2/3/4", "Password Policy & Default Credential Testing", "SP-151-5 §2.8.2 / §2.8.3 / §2.8.4", "Provide portal_url to run this check")
-            results["au5"] = _manual_check("AU-2.5.1", "Authentication Policy Testing", "SP-151-5 §2.5.1", "Provide portal_url to run this check")
-            results["au6"] = _manual_check("AU-2.10.1", "WPS Security Testing", "SP-151-5 §2.10.1", "Provide portal_url to run this check")
-            results["fu4"] = _manual_check("FU-2.4.2", "Firmware Upload Validation", "SP-151-5 §2.4.2", "Provide portal_url to run this check")
+            emit_progress(
+                job_id,
+                "portal",
+                "No portal_url — marking portal/auth checks as MANUAL...",
+                86,
+            )
+            results["cp1"] = _manual_check(
+                "CP-2.6.1",
+                "Endpoint Discovery",
+                "SP-151-5 §2.6.1",
+                "Provide portal_url to run this check",
+            )
+            results["cp2"] = _manual_check(
+                "CP-2.6.2",
+                "Authentication Bypass Testing",
+                "SP-151-5 §2.6.2",
+                "Provide portal_url to run this check",
+            )
+            results["cp3_cp4"] = _manual_check(
+                "CP-2.6.3/4",
+                "Injection & Command Injection Testing",
+                "SP-151-5 §2.6.3 / §2.6.4",
+                "Provide portal_url to run this check",
+            )
+            results["cp5"] = _manual_check(
+                "CP-2.6.5",
+                "Session Security Testing",
+                "SP-151-5 §2.6.5",
+                "Provide portal_url to run this check",
+            )
+            results["cp6"] = _manual_check(
+                "CP-2.6.6",
+                "XSS Testing",
+                "SP-151-5 §2.6.6",
+                "Provide portal_url to run this check",
+            )
+            results["cp7"] = _manual_check(
+                "CP-2.10.4",
+                "WLAN Client Isolation",
+                "SP-151-5 §2.10.4",
+                "Provide portal_url to run this check",
+            )
+            results["au1"] = _manual_check(
+                "AU-2.8.1",
+                "Brute-Force Lockout Testing",
+                "SP-151-5 §2.8.1",
+                "Provide portal_url to run this check",
+            )
+            results["au2_au3_au4"] = _manual_check(
+                "AU-2.8.2/3/4",
+                "Password Policy & Default Credential Testing",
+                "SP-151-5 §2.8.2 / §2.8.3 / §2.8.4",
+                "Provide portal_url to run this check",
+            )
+            results["au5"] = _manual_check(
+                "AU-2.5.1",
+                "Authentication Policy Testing",
+                "SP-151-5 §2.5.1",
+                "Provide portal_url to run this check",
+            )
+            results["au6"] = _manual_check(
+                "AU-2.10.1",
+                "WPS Security Testing",
+                "SP-151-5 §2.10.1",
+                "Provide portal_url to run this check",
+            )
+            results["fu4"] = _manual_check(
+                "FU-2.4.2",
+                "Firmware Upload Validation",
+                "SP-151-5 §2.4.2",
+                "Provide portal_url to run this check",
+            )
             emit_progress(job_id, "auth", "Portal/auth checks marked as MANUAL", 90)
 
         # ── 11. SP-151-5 §2.5.4 Telemetry / Traffic Analysis ─────────────
         pcap_path = options.get("pcap_path", "") or None
         if pcap_path:
-            emit_progress(job_id, "telemetry", "Analysing §2.5.4 network telemetry...", 91)
+            emit_progress(
+                job_id, "telemetry", "Analysing §2.5.4 network telemetry...", 91
+            )
             results["co4_co5"] = telemetry_monitor.run_2_5_4(pcap_path=pcap_path)
             emit_progress(job_id, "telemetry", "Telemetry analysis complete", 92)
         else:
-            results["co4_co5"] = _manual_check("CO-2.5.4/5", "Telemetry & Traffic Analysis", "SP-151-5 §2.5.4 / §2.5.5", "Provide pcap_path to run this check")
+            results["co4_co5"] = _manual_check(
+                "CO-2.5.4/5",
+                "Telemetry & Traffic Analysis",
+                "SP-151-5 §2.5.4 / §2.5.5",
+                "Provide pcap_path to run this check",
+            )
 
         # ── 11b. SP-151-5 §2.7 Mobile Application Tests ─────────────────
         emit_progress(job_id, "mobile", "Marking §2.7 mobile application checks...", 91)
-        results["ma1"] = _manual_check("MA-2.7.1", "Mobile App Binary Analysis", "SP-151-5 §2.7.1", "Requires mobile application binary — manual test")
-        results["ma2"] = _manual_check("MA-2.7.2", "Mobile App Data Storage Security", "SP-151-5 §2.7.2", "Requires mobile application binary — manual test")
-        results["ma3"] = _manual_check("MA-2.7.3", "Mobile App Network Security", "SP-151-5 §2.7.3", "Requires mobile application binary — manual test")
-        results["ma4"] = _manual_check("MA-2.7.4", "Mobile App Authentication", "SP-151-5 §2.7.4", "Requires mobile application binary — manual test")
-        results["ma5"] = _manual_check("MA-2.7.5", "Mobile App Platform Interaction", "SP-151-5 §2.7.5", "Requires mobile application binary — manual test")
-        results["ma6"] = _manual_check("MA-2.7.6", "Mobile App Code Quality", "SP-151-5 §2.7.6", "Requires mobile application binary — manual test")
+        results["ma1"] = _manual_check(
+            "MA-2.7.1",
+            "Mobile App Binary Analysis",
+            "SP-151-5 §2.7.1",
+            "Requires mobile application binary — manual test",
+        )
+        results["ma2"] = _manual_check(
+            "MA-2.7.2",
+            "Mobile App Data Storage Security",
+            "SP-151-5 §2.7.2",
+            "Requires mobile application binary — manual test",
+        )
+        results["ma3"] = _manual_check(
+            "MA-2.7.3",
+            "Mobile App Network Security",
+            "SP-151-5 §2.7.3",
+            "Requires mobile application binary — manual test",
+        )
+        results["ma4"] = _manual_check(
+            "MA-2.7.4",
+            "Mobile App Authentication",
+            "SP-151-5 §2.7.4",
+            "Requires mobile application binary — manual test",
+        )
+        results["ma5"] = _manual_check(
+            "MA-2.7.5",
+            "Mobile App Platform Interaction",
+            "SP-151-5 §2.7.5",
+            "Requires mobile application binary — manual test",
+        )
+        results["ma6"] = _manual_check(
+            "MA-2.7.6",
+            "Mobile App Code Quality",
+            "SP-151-5 §2.7.6",
+            "Requires mobile application binary — manual test",
+        )
 
         # ── 11c. SP-151-5 §2.9 Other Attacks ────────────────────────────
-        results["oa1"] = _manual_check("OA-2.9.1", "Physical Tamper Resistance", "SP-151-5 §2.9.1", "Requires physical access — manual test")
-        results["oa2"] = _manual_check("OA-2.9.2", "JTAG / Debug Port Testing", "SP-151-5 §2.9.2", "Requires physical access — manual test")
-        results["oa3"] = _manual_check("OA-2.9.3", "UART / Serial Console Testing", "SP-151-5 §2.9.3", "Requires physical access — manual test")
-        results["oa4"] = _manual_check("OA-2.9.4", "USB Attack Surface Testing", "SP-151-5 §2.9.4", "Requires physical access — manual test")
-        results["oa5"] = _manual_check("OA-2.9.5", "SPI / I2C / Bus Sniffing", "SP-151-5 §2.9.5", "Requires physical access — manual test")
+        results["oa1"] = _manual_check(
+            "OA-2.9.1",
+            "Physical Tamper Resistance",
+            "SP-151-5 §2.9.1",
+            "Requires physical access — manual test",
+        )
+        results["oa2"] = _manual_check(
+            "OA-2.9.2",
+            "JTAG / Debug Port Testing",
+            "SP-151-5 §2.9.2",
+            "Requires physical access — manual test",
+        )
+        results["oa3"] = _manual_check(
+            "OA-2.9.3",
+            "UART / Serial Console Testing",
+            "SP-151-5 §2.9.3",
+            "Requires physical access — manual test",
+        )
+        results["oa4"] = _manual_check(
+            "OA-2.9.4",
+            "USB Attack Surface Testing",
+            "SP-151-5 §2.9.4",
+            "Requires physical access — manual test",
+        )
+        results["oa5"] = _manual_check(
+            "OA-2.9.5",
+            "SPI / I2C / Bus Sniffing",
+            "SP-151-5 §2.9.5",
+            "Requires physical access — manual test",
+        )
 
         # ── 12. AI Analysis ───────────────────────────────────────────────
         emit_progress(job_id, "ai", "Running AI analysis & patch recommendations…", 92)
@@ -656,7 +850,9 @@ def questionnaire_schema():
 
 
 # ── Firmware upload & analysis ────────────────────────────────────────────────
-FIRMWARE_UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads", "firmware")
+FIRMWARE_UPLOAD_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "uploads", "firmware"
+)
 
 
 @app.route("/api/firmware/upload", methods=["POST"])
@@ -672,6 +868,7 @@ def firmware_upload():
     or to /api/firmware/analyse.
     """
     import zipfile
+
     os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
     result = {}
 
@@ -696,10 +893,20 @@ def firmware_upload():
                 os.remove(zip_dest)
                 result["firmware_dir"] = extract_dir
             except zipfile.BadZipFile:
-                return jsonify({"error": "Uploaded file is not a valid ZIP archive"}), 400
+                return (
+                    jsonify({"error": "Uploaded file is not a valid ZIP archive"}),
+                    400,
+                )
 
     if not result:
-        return jsonify({"error": "No firmware file uploaded. Use 'firmware_bin' or 'firmware_zip' field."}), 400
+        return (
+            jsonify(
+                {
+                    "error": "No firmware file uploaded. Use 'firmware_bin' or 'firmware_zip' field."
+                }
+            ),
+            400,
+        )
 
     return jsonify(result)
 
@@ -748,10 +955,15 @@ def firmware_analyse():
         results["fu1"] = channel_checker.run_2_4_1(update_url)
 
     if not results:
-        return jsonify({
-            "error": "Provide at least one of: firmware_dir, firmware_path, "
-                     "ps_aux_output, or update_url"
-        }), 400
+        return (
+            jsonify(
+                {
+                    "error": "Provide at least one of: firmware_dir, firmware_path, "
+                    "ps_aux_output, or update_url"
+                }
+            ),
+            400,
+        )
 
     return jsonify(results)
 
@@ -812,7 +1024,9 @@ def portal_check():
     if want("au5"):
         results["au5"] = auth_policy_tester.run_2_5_1(portal_url)
     if want("au6"):
-        results["au6"] = wps_tester.run_2_10_1(portal_url=portal_url, username=username, password=password)
+        results["au6"] = wps_tester.run_2_10_1(
+            portal_url=portal_url, username=username, password=password
+        )
     if want("fu4"):
         results["fu4"] = fw_upload_tester.run_2_4_2(portal_url, username, password)
 

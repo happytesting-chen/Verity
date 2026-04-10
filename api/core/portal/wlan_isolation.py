@@ -27,8 +27,12 @@ MGMT_PORTS = [80, 443, 8080, 8443, 23, 22]
 
 # Management subnet prefixes that should not be reachable from WLAN
 MGMT_SUBNET_HINTS = [
-    "192.168.0.", "192.168.1.", "192.168.2.",
-    "10.0.0.", "10.1.1.", "172.16.",
+    "192.168.0.",
+    "192.168.1.",
+    "192.168.2.",
+    "10.0.0.",
+    "10.1.1.",
+    "172.16.",
 ]
 
 
@@ -56,6 +60,7 @@ class WLANIsolationChecker:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -66,6 +71,7 @@ class WLANIsolationChecker:
         # Extract management IP from portal_url
         if not mgmt_ip:
             from urllib.parse import urlparse
+
             parsed = urlparse(portal_url)
             mgmt_ip = parsed.hostname
 
@@ -148,9 +154,15 @@ class WLANIsolationChecker:
                         f"Management port {port} reachable on {mgmt_ip} — "
                         "verify this is not reachable from WLAN subnet"
                     )
-                    step(f"TCP connect {mgmt_ip}:{port}", "Port open (reachable)", "Verify WLAN cannot reach this")
+                    step(
+                        f"TCP connect {mgmt_ip}:{port}",
+                        "Port open (reachable)",
+                        "Verify WLAN cannot reach this",
+                    )
                 else:
-                    evidence.append(f"Management port {port} not responding on {mgmt_ip}")
+                    evidence.append(
+                        f"Management port {port} not responding on {mgmt_ip}"
+                    )
             except Exception:
                 pass
 

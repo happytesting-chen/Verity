@@ -31,16 +31,25 @@ WPS_ENABLED_HTTP_INDICATORS = {
 
 # WPS probe paths (HTTP-based checks)
 WPS_PATHS = [
-    "/wireless_wps.asp", "/wps.asp", "/wps.html",
-    "/cgi-bin/wps.cgi", "/setup/wps", "/wifi/wps",
-    "/wireless/wps", "/admin/wps",
+    "/wireless_wps.asp",
+    "/wps.asp",
+    "/wps.html",
+    "/cgi-bin/wps.cgi",
+    "/setup/wps",
+    "/wifi/wps",
+    "/wireless/wps",
+    "/admin/wps",
 ]
 
 # WPS version indicators in page source
 WPS_V1_INDICATORS = ["wps 1.0", "wps version 1", "wps_version=1"]
 WPS_LOCK_INDICATORS = [
-    "wps lock", "wps locked", "pin locked", "lockout",
-    "too many", "pin attempts",
+    "wps lock",
+    "wps locked",
+    "pin locked",
+    "lockout",
+    "too many",
+    "pin attempts",
 ]
 
 
@@ -84,6 +93,7 @@ class WPSTester:
         if portal_url:
             import requests
             from urllib3.exceptions import InsecureRequestWarning
+
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
             base = portal_url.rstrip("/")
@@ -93,7 +103,9 @@ class WPSTester:
             session.verify = False
             if username and password:
                 self._login(session, base, username, password)
-                evidence.append(f"Authenticated as '{username}' for WPS page inspection")
+                evidence.append(
+                    f"Authenticated as '{username}' for WPS page inspection"
+                )
 
             # Check WPS page
             wps_issues, wps_ev = self._inspect_wps_page(session, base)
@@ -158,7 +170,9 @@ class WPSTester:
                     # Check for lockout indicators
                     has_lockout = any(ind in body for ind in WPS_LOCK_INDICATORS)
                     if has_lockout:
-                        evidence.append(f"WPS PIN lockout mechanism mentioned at {path} ✓")
+                        evidence.append(
+                            f"WPS PIN lockout mechanism mentioned at {path} ✓"
+                        )
                     else:
                         evidence.append(
                             f"WPS page found at {path} — no lockout indicator visible. "
@@ -188,19 +202,27 @@ class WPSTester:
 
     def _login(self, session, base: str, username: str, password: str) -> bool:
         import re
+
         login_paths = ["/login", "/admin/login", "/", "/admin", "/cgi-bin/login.cgi"]
         for path in login_paths:
             try:
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

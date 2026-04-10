@@ -45,17 +45,32 @@ WEAK_PASSWORD_TEST_CASES = [
 
 # Minimum complexity indicators in rejection messages
 COMPLEXITY_REJECTION_INDICATORS = [
-    "too short", "too simple", "minimum", "at least",
-    "must contain", "complexity", "requirement", "invalid password",
-    "not strong", "weak", "special character", "uppercase", "lowercase",
+    "too short",
+    "too simple",
+    "minimum",
+    "at least",
+    "must contain",
+    "complexity",
+    "requirement",
+    "invalid password",
+    "not strong",
+    "weak",
+    "special character",
+    "uppercase",
+    "lowercase",
 ]
 
 # Password change form paths
 PASSWORD_CHANGE_PATHS = [
-    "/admin/password", "/password", "/change_password",
-    "/admin/change_password", "/settings/password",
-    "/cgi-bin/password.cgi", "/management/password",
-    "/setup/password", "/user/password",
+    "/admin/password",
+    "/password",
+    "/change_password",
+    "/admin/change_password",
+    "/settings/password",
+    "/cgi-bin/password.cgi",
+    "/management/password",
+    "/setup/password",
+    "/user/password",
 ]
 
 # HIBP API endpoint for k-anonymity prefix lookup
@@ -87,6 +102,7 @@ class PasswordPolicyChecker:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -106,7 +122,9 @@ class PasswordPolicyChecker:
             session.verify = False
             logged_in = self._login(session, base, username, cur_pass)
             if logged_in:
-                evidence.append(f"Authenticated as '{username}' for password policy tests")
+                evidence.append(
+                    f"Authenticated as '{username}' for password policy tests"
+                )
                 au3_issues, au3_ev = self._check_password_complexity(session, base)
                 issues += au3_issues
                 evidence += au3_ev
@@ -122,7 +140,9 @@ class PasswordPolicyChecker:
                     issues += hibp_issues
                     evidence += hibp_ev
             else:
-                evidence.append("Authentication failed — AU-3/AU-4 complexity tests skipped")
+                evidence.append(
+                    "Authentication failed — AU-3/AU-4 complexity tests skipped"
+                )
         else:
             evidence.append(
                 "No credentials provided — AU-3/AU-4 tests require username/password. "
@@ -158,6 +178,7 @@ class PasswordPolicyChecker:
 
         # Try default credentials
         from api.core.ports.service_checks import DEFAULT_CREDENTIALS
+
         http_creds = [c for c in DEFAULT_CREDENTIALS if c["vendor"] == "generic"]
 
         for cred in http_creds[:8]:
@@ -168,6 +189,7 @@ class PasswordPolicyChecker:
                 import base64
                 import ssl
                 import urllib.request
+
                 cred_str = base64.b64encode(f"{user}:{pwd}".encode()).decode()
                 ctx = ssl.create_default_context()
                 ctx.check_hostname = False
@@ -195,7 +217,11 @@ class PasswordPolicyChecker:
                 pass
 
         if not issues:
-            step(f"Default credential sweep — {base}", "Tested common defaults, none accepted", "PASS")
+            step(
+                f"Default credential sweep — {base}",
+                "Tested common defaults, none accepted",
+                "PASS",
+            )
             evidence.append("Default credential check: no common defaults accepted ✓")
         return issues, evidence
 
@@ -232,7 +258,9 @@ class PasswordPolicyChecker:
                         )
                         body = resp.text.lower()
                         # Was it rejected?
-                        rejected = any(ind in body for ind in COMPLEXITY_REJECTION_INDICATORS)
+                        rejected = any(
+                            ind in body for ind in COMPLEXITY_REJECTION_INDICATORS
+                        )
                         if not rejected and resp.status_code == 200:
                             weak_accepted.append((weak_pwd, label))
                     except Exception:
@@ -250,8 +278,14 @@ class PasswordPolicyChecker:
                             f"FAIL — weak password accepted ({label})",
                         )
                 else:
-                    step(f"Password complexity — {url}", f"Tested {len(WEAK_PASSWORD_TEST_CASES)} weak passwords", "PASS — all rejected")
-                    evidence.append("Password complexity enforcement: weak passwords rejected ✓")
+                    step(
+                        f"Password complexity — {url}",
+                        f"Tested {len(WEAK_PASSWORD_TEST_CASES)} weak passwords",
+                        "PASS — all rejected",
+                    )
+                    evidence.append(
+                        "Password complexity enforcement: weak passwords rejected ✓"
+                    )
                 break
             except Exception:
                 pass
@@ -275,10 +309,16 @@ class PasswordPolicyChecker:
                     continue
                 body = r.text.lower()
                 # Check for forced rotation indicators
-                if any(kw in body for kw in [
-                    "password expiry", "password expires", "must change password",
-                    "days until password", "password rotation",
-                ]):
+                if any(
+                    kw in body
+                    for kw in [
+                        "password expiry",
+                        "password expires",
+                        "must change password",
+                        "days until password",
+                        "password rotation",
+                    ]
+                ):
                     issues.append(
                         f"Forced password rotation detected at {path} — "
                         "per NCSC/NIST guidance, mandatory rotation should not be enforced "
@@ -319,7 +359,11 @@ class PasswordPolicyChecker:
                     return issues, evidence
 
             evidence.append("Password not found in HIBP breach database ✓")
-            step(f"HIBP k-anonymity check [SHA1 prefix: {prefix}]", "Not found in breach database", "PASS")
+            step(
+                f"HIBP k-anonymity check [SHA1 prefix: {prefix}]",
+                "Not found in breach database",
+                "PASS",
+            )
         except Exception as exc:
             evidence.append(f"HIBP check inconclusive (API unreachable): {exc}")
             step(f"HIBP k-anonymity check", f"Exception: {exc}", "INCONCLUSIVE")
@@ -334,13 +378,20 @@ class PasswordPolicyChecker:
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:
@@ -366,9 +417,15 @@ class PasswordPolicyChecker:
         evidence = []
 
         DEFAULT_CREDS = [
-            ("admin", "admin"), ("admin", "password"), ("admin", "1234"),
-            ("admin", ""), ("root", "root"), ("root", ""), ("admin", "admin123"),
-            ("user", "user"), ("guest", "guest"),
+            ("admin", "admin"),
+            ("admin", "password"),
+            ("admin", "1234"),
+            ("admin", ""),
+            ("root", "root"),
+            ("root", ""),
+            ("admin", "admin123"),
+            ("user", "user"),
+            ("guest", "guest"),
         ]
 
         http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
@@ -388,7 +445,8 @@ class PasswordPolicyChecker:
                     ctx.check_hostname = False
                     ctx.verify_mode = _ssl.CERT_NONE
                     resp = urllib.request.urlopen(
-                        req, timeout=3,
+                        req,
+                        timeout=3,
                         context=ctx if scheme == "https" else None,
                     )
                     if resp.status == 200:

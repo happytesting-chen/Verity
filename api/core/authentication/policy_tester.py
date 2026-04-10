@@ -22,8 +22,15 @@ logger = logging.getLogger(__name__)
 
 # MFA/2FA indicators in page source
 MFA_INDICATORS = [
-    "two-factor", "2fa", "two factor", "authenticator", "otp",
-    "one-time password", "totp", "sms verification", "verification code",
+    "two-factor",
+    "2fa",
+    "two factor",
+    "authenticator",
+    "otp",
+    "one-time password",
+    "totp",
+    "sms verification",
+    "verification code",
     "second factor",
 ]
 
@@ -50,6 +57,7 @@ class AuthPolicyTester:
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
+
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
         step_begin()
@@ -111,24 +119,38 @@ class AuthPolicyTester:
             # Check if login page is served over HTTP
             for path in LOGIN_PATHS:
                 try:
-                    r = requests.get(base + path, timeout=4, verify=False, allow_redirects=False)
+                    r = requests.get(
+                        base + path, timeout=4, verify=False, allow_redirects=False
+                    )
                     if r.status_code == 200 and "password" in r.text.lower():
                         issues.append(
                             f"Login page served over plain HTTP at {base + path} — "
                             "credentials will be transmitted unencrypted"
                         )
-                        step(f"GET {base + path}", f"HTTP {r.status_code} — login form over plaintext", "FAIL — HTTP login")
+                        step(
+                            f"GET {base + path}",
+                            f"HTTP {r.status_code} — login form over plaintext",
+                            "FAIL — HTTP login",
+                        )
                         break
                     elif r.status_code in (301, 302, 307, 308):
                         loc = r.headers.get("Location", "")
                         if loc.startswith("https://"):
                             evidence.append(f"HTTP login page redirects to HTTPS ✓")
-                            step(f"GET {base + path}", f"HTTP {r.status_code} → {loc}", "PASS — redirects to HTTPS")
+                            step(
+                                f"GET {base + path}",
+                                f"HTTP {r.status_code} → {loc}",
+                                "PASS — redirects to HTTPS",
+                            )
                         break
                 except Exception:
                     pass
         else:
-            step(f"Login URL scheme check", f"URL begins with https://", "PASS — HTTPS login")
+            step(
+                f"Login URL scheme check",
+                f"URL begins with https://",
+                "PASS — HTTPS login",
+            )
             evidence.append(f"Login portal uses HTTPS ✓: {base}")
 
         return issues, evidence
@@ -146,7 +168,9 @@ class AuthPolicyTester:
                 # Check form method
                 forms = re.findall(r"<form[^>]*>", r.text, re.IGNORECASE)
                 for form_tag in forms:
-                    method_match = re.search(r'method=["\'](\w+)["\']', form_tag, re.IGNORECASE)
+                    method_match = re.search(
+                        r'method=["\'](\w+)["\']', form_tag, re.IGNORECASE
+                    )
                     if method_match:
                         method = method_match.group(1).upper()
                         if method == "GET":
@@ -182,14 +206,18 @@ class AuthPolicyTester:
                     r'<input[^>]*type=["\']password["\'][^>]*>', r.text, re.IGNORECASE
                 )
                 for inp in pwd_inputs:
-                    has_ac_disabled = any(p.search(inp) for p in AUTOCOMPLETE_DISABLED_PATTERNS)
+                    has_ac_disabled = any(
+                        p.search(inp) for p in AUTOCOMPLETE_DISABLED_PATTERNS
+                    )
                     if not has_ac_disabled:
                         issues.append(
                             f"Password field at {path} lacks autocomplete='off' — "
                             "browser may cache the admin password"
                         )
                     else:
-                        evidence.append(f"Password field autocomplete disabled at {path} ✓")
+                        evidence.append(
+                            f"Password field autocomplete disabled at {path} ✓"
+                        )
                 break
             except Exception:
                 pass
@@ -231,7 +259,11 @@ class AuthPolicyTester:
                     "Strict-Transport-Security (HSTS) header missing — "
                     "browsers may allow HTTP downgrade of management sessions"
                 )
-                step(f"GET {base}/", f"HTTP {r.status_code} — no Strict-Transport-Security header", "FAIL — HSTS missing")
+                step(
+                    f"GET {base}/",
+                    f"HTTP {r.status_code} — no Strict-Transport-Security header",
+                    "FAIL — HSTS missing",
+                )
             else:
                 max_age_match = re.search(r"max-age\s*=\s*(\d+)", hsts, re.IGNORECASE)
                 if max_age_match:
@@ -241,10 +273,16 @@ class AuthPolicyTester:
                             f"HSTS max-age too short ({max_age}s) — "
                             "recommend max-age=31536000 (1 year) minimum"
                         )
-                        step(f"GET {base}/", f"Strict-Transport-Security: {hsts}", f"FAIL — max-age={max_age}s < 31536000")
+                        step(
+                            f"GET {base}/",
+                            f"Strict-Transport-Security: {hsts}",
+                            f"FAIL — max-age={max_age}s < 31536000",
+                        )
                     else:
                         evidence.append(f"HSTS: {hsts} ✓")
-                        step(f"GET {base}/", f"Strict-Transport-Security: {hsts}", "PASS")
+                        step(
+                            f"GET {base}/", f"Strict-Transport-Security: {hsts}", "PASS"
+                        )
         except Exception as exc:
             evidence.append(f"HSTS check inconclusive: {exc}")
 

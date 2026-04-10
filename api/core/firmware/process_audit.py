@@ -24,53 +24,127 @@ logger = logging.getLogger(__name__)
 # Processes that legitimately must run as root or UID 0
 EXPECTED_ROOT_PROCESSES = {
     # Core OS
-    "init", "systemd", "kthreadd", "ksoftirqd", "migration", "watchdog",
-    "kworker", "kdevtmpfs", "netns", "kauditd", "kswapd", "kcompactd",
-    "khugepaged", "scsi_eh", "ata_sff", "md", "edac-poller",
+    "init",
+    "systemd",
+    "kthreadd",
+    "ksoftirqd",
+    "migration",
+    "watchdog",
+    "kworker",
+    "kdevtmpfs",
+    "netns",
+    "kauditd",
+    "kswapd",
+    "kcompactd",
+    "khugepaged",
+    "scsi_eh",
+    "ata_sff",
+    "md",
+    "edac-poller",
     # Network / routing (require raw socket / CAP_NET_ADMIN)
-    "dhclient", "dhcp", "dhcpd", "udhcpc", "ntpd", "ntpdate", "chronyd",
-    "hostapd", "wpa_supplicant", "pppd", "openvpn", "xl2tpd", "racoon",
-    "ipsec", "charon", "bird", "quagga", "zebra", "ripd", "ospfd",
+    "dhclient",
+    "dhcp",
+    "dhcpd",
+    "udhcpc",
+    "ntpd",
+    "ntpdate",
+    "chronyd",
+    "hostapd",
+    "wpa_supplicant",
+    "pppd",
+    "openvpn",
+    "xl2tpd",
+    "racoon",
+    "ipsec",
+    "charon",
+    "bird",
+    "quagga",
+    "zebra",
+    "ripd",
+    "ospfd",
     # Firewalling / packet capture
-    "iptables", "nftables", "tc", "ip", "tcpdump",
+    "iptables",
+    "nftables",
+    "tc",
+    "ip",
+    "tcpdump",
     # Hardware/device management
-    "udevd", "mdev", "devd", "hotplugd", "klogd", "syslogd", "syslog-ng",
-    "rsyslogd", "logd",
+    "udevd",
+    "mdev",
+    "devd",
+    "hotplugd",
+    "klogd",
+    "syslogd",
+    "syslog-ng",
+    "rsyslogd",
+    "logd",
     # Privilege management
-    "sshd", "sudo", "su",
+    "sshd",
+    "sudo",
+    "su",
     # Firmware / update daemons (often need raw flash access)
-    "updaterd", "fwupd", "rauc", "swupdate",
+    "updaterd",
+    "fwupd",
+    "rauc",
+    "swupdate",
     # Embedded / router-specific
-    "crond", "atd",
+    "crond",
+    "atd",
 }
 
 # Processes that almost never need root in production firmware
 SHOULD_NOT_BE_ROOT = {
     # Web servers
-    "httpd", "lighttpd", "nginx", "thttpd", "mini_httpd", "boa", "goahead",
-    "uhttpd", "mongoose",
+    "httpd",
+    "lighttpd",
+    "nginx",
+    "thttpd",
+    "mini_httpd",
+    "boa",
+    "goahead",
+    "uhttpd",
+    "mongoose",
     # Scripting / interpreters
-    "python", "python2", "python3", "lua", "node", "nodejs", "php", "php-fpm",
-    "perl", "ruby",
+    "python",
+    "python2",
+    "python3",
+    "lua",
+    "node",
+    "nodejs",
+    "php",
+    "php-fpm",
+    "perl",
+    "ruby",
     # Database
-    "sqlite3", "redis-server", "mosquitto",
+    "sqlite3",
+    "redis-server",
+    "mosquitto",
     # Telnet / remote access (should not exist at all, let alone as root)
-    "telnetd", "inetd", "xinetd",
+    "telnetd",
+    "inetd",
+    "xinetd",
     # Application-layer services
-    "smbd", "nmbd", "cupsd",
+    "smbd",
+    "nmbd",
+    "cupsd",
     # Scripted entrypoints
-    "sh", "bash", "ash", "dash",
+    "sh",
+    "bash",
+    "ash",
+    "dash",
 }
 
 # Systemd / init script patterns that suggest privilege dropping
 PRIV_DROP_PATTERNS = [
-    re.compile(r"User\s*=\s*(?!root)(\w+)", re.IGNORECASE),        # systemd User=
-    re.compile(r"Group\s*=\s*(?!root)(\w+)", re.IGNORECASE),       # systemd Group=
-    re.compile(r"setuid\s*\(", re.IGNORECASE),                      # C setuid()
-    re.compile(r"su\s+-\w+\s+", re.IGNORECASE),                    # su - username
-    re.compile(r"runuser\s+-", re.IGNORECASE),                      # runuser -
-    re.compile(r"--user\s+(?!root)\w+", re.IGNORECASE),            # --user <non-root>
-    re.compile(r"nobody|www-data|daemon|www|http", re.IGNORECASE),  # drop to service acct
+    re.compile(r"User\s*=\s*(?!root)(\w+)", re.IGNORECASE),  # systemd User=
+    re.compile(r"Group\s*=\s*(?!root)(\w+)", re.IGNORECASE),  # systemd Group=
+    re.compile(r"setuid\s*\(", re.IGNORECASE),  # C setuid()
+    re.compile(r"su\s+-\w+\s+", re.IGNORECASE),  # su - username
+    re.compile(r"runuser\s+-", re.IGNORECASE),  # runuser -
+    re.compile(r"--user\s+(?!root)\w+", re.IGNORECASE),  # --user <non-root>
+    re.compile(
+        r"nobody|www-data|daemon|www|http", re.IGNORECASE
+    ),  # drop to service acct
 ]
 
 # SUID/SGID modes in octal
@@ -102,7 +176,10 @@ class ProcessAuditor:
         evidence = []
 
         if ps_aux_output:
-            step("Process list analysis", f"Parsing ps aux output ({len(ps_aux_output)} chars)")
+            step(
+                "Process list analysis",
+                f"Parsing ps aux output ({len(ps_aux_output)} chars)",
+            )
             i, e = self._analyse_ps_output(ps_aux_output)
             issues += i
             evidence += e
@@ -181,7 +258,9 @@ class ProcessAuditor:
 
         evidence.append(f"Parsed ps output: {root_count} root processes found")
         if not flagged:
-            evidence.append("No obviously over-privileged processes detected in ps output ✓")
+            evidence.append(
+                "No obviously over-privileged processes detected in ps output ✓"
+            )
         return issues, evidence
 
     # ── Static init-script analysis ───────────────────────────────────────────
@@ -203,7 +282,7 @@ class ProcessAuditor:
             os.path.join(firmware_dir, "lib", "systemd", "system"),
             os.path.join(firmware_dir, "usr", "lib", "systemd", "system"),
             os.path.join(firmware_dir, "etc", "systemd", "system"),
-            os.path.join(firmware_dir, "etc", "config"),          # OpenWRT procd
+            os.path.join(firmware_dir, "etc", "config"),  # OpenWRT procd
         ]
 
         for sdir in search_dirs:
@@ -223,7 +302,9 @@ class ProcessAuditor:
                 # Does this script start a binary that should not be root?
                 for svc in SHOULD_NOT_BE_ROOT:
                     if svc in content.lower():
-                        has_priv_drop = any(p.search(content) for p in PRIV_DROP_PATTERNS)
+                        has_priv_drop = any(
+                            p.search(content) for p in PRIV_DROP_PATTERNS
+                        )
                         if not has_priv_drop:
                             issues.append(
                                 f"Init script '{fname}' starts '{svc}' with no "
@@ -249,8 +330,18 @@ class ProcessAuditor:
 
         # Standard SUID binaries that are expected and safe
         expected_suid = {
-            "sudo", "su", "passwd", "ping", "ping6", "traceroute",
-            "newgrp", "chsh", "chfn", "mount", "umount", "crontab",
+            "sudo",
+            "su",
+            "passwd",
+            "ping",
+            "ping6",
+            "traceroute",
+            "newgrp",
+            "chsh",
+            "chfn",
+            "mount",
+            "umount",
+            "crontab",
         }
 
         for root, dirs, files in os.walk(firmware_dir):
