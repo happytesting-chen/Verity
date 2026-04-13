@@ -20,6 +20,7 @@ import {
 import { AuditResult } from '@/components/audit-result'
 import { AuditProgress } from '@/components/audit-progress'
 import { EmptyState } from '@/components/empty-state'
+import { Badge } from '@/components/badge'
 
 export default function Home() {
   const [socket, setSocket] = useState<Socket | null>(null)
@@ -631,20 +632,20 @@ export default function Home() {
                   >
                     <div className="text-accent font-bold">{esc(job.target)}</div>
                     <div>
-                      <span
-                        className={clsx(
-                          'mt-0.75 inline-block rounded-[3px] px-1.75 py-0.5 text-[0.85em] uppercase',
+                      <Badge
+                        className="uppercase"
+                        color={
                           job.status == 'completed'
-                            ? 'bg-green/10 text-green'
+                            ? 'green'
                             : job.status == 'running'
-                              ? 'bg-accent/10 text-accent'
+                              ? 'cyan'
                               : job.status == 'failed'
-                                ? 'bg-red/10 text-red'
-                                : 'bg-orange/10 text-orange'
-                        )}
+                                ? 'red'
+                                : 'orange'
+                        }
                       >
                         {job.status}
-                      </span>
+                      </Badge>
                       <span className="text-muted ml-1.5 text-[0.79em]">
                         {new Date(job.created_at).toLocaleString()}
                       </span>

@@ -14,6 +14,7 @@ import { ScoreCard } from '@/components/score-card'
 import { StaticAnalysisResult } from '@/components/static-analysis-result'
 import { Sp151Result } from '@/components/sp151-result'
 import { Navbar, NavbarItem, NavbarSection } from '@/components/navbar'
+import { Badge } from '@/components/badge'
 
 interface AuditResultProps {
   job: AuditJob
@@ -247,15 +248,15 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         </div>
         <div className="mb-3.5 flex flex-wrap items-center gap-1.75">
           <span className="text-muted font-mono text-[0.73em]">Confidence:</span>
-          <span className={confidenceClassName.CONFIRMED}>
+          <Badge className="font-semibold" color="red" outline>
             ✓ CONFIRMED {vulns.confirmed || 0}
-          </span>
-          <span className={confidenceClassName.PROBABLE}>
+          </Badge>
+          <Badge className="font-semibold" color="orange" outline>
             ~ PROBABLE {vulns.probable || 0}
-          </span>
-          <span className={confidenceClassName.POSSIBLE}>
+          </Badge>
+          <Badge className="font-semibold" color="yellow" outline>
             ? POSSIBLE {vulns.possible || 0}
-          </span>
+          </Badge>
           <span className="text-muted font-mono text-[0.7em]">
             — Click row to expand evidence · 🔥 Generate Exploit uses your GPU
           </span>
