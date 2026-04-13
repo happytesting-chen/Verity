@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import Link from 'next/link'
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   confidenceClassName,
   esc,
@@ -13,13 +13,26 @@ import { AuditJob, Finding, StoredFinding } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
 import { StaticAnalysisResult } from '@/components/static-analysis-result'
 import { Sp151Result } from '@/components/sp151-result'
+import { Navbar, NavbarItem, NavbarSection } from '@/components/navbar'
 
 interface AuditResultProps {
   job: AuditJob
   openExploitModal: (finding: StoredFinding) => void
 }
 
+enum TAB {
+  FINDINGS = 'findings',
+  CLS = 'cls',
+  STATIC = 'static',
+  SP151 = 'sp151',
+  AI = 'ai',
+  EXPLOIT = 'exploits',
+  CHAT = 'chat',
+}
+
 export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
+  const [activeTab, setActiveTab] = useState<TAB>(TAB.FINDINGS)
+
   const jobId = job.job_id
   const vulns = job.results?.vulnerabilities || {}
   const ai = job.results?.ai_analysis || {}
@@ -74,30 +87,15 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
   ] as const
   const hasSp151 = job.results && sp151Keys.some((k) => k in job.results!)
 
+  useEffect(() => {
+    setActiveTab(TAB.FINDINGS)
+  }, [job])
+
   // ── Tabs ───────────────────────────────────────────────────────────────────
-  function switchTab(jobId: string, name: string): void {
-    const panel = document.getElementById(`results-${jobId}`)
-    if (!panel) {
-      return
+  const switchTab = (tab: TAB) => {
+    if (activeTab !== tab) {
+      setActiveTab(tab)
     }
-    const names = [
-      'findings',
-      'cls',
-      'static',
-      'sp151',
-      'ai',
-      'exploits',
-      'chat',
-    ].filter((n) => document.getElementById(`tab-${n}-${jobId}`))
-    panel
-      .querySelectorAll('.tab')
-      .forEach((t, i) => t.classList.toggle('active', names[i] === name))
-    names.forEach((n) => {
-      const el = document.getElementById(`tab-${n}-${jobId}`)
-      if (el) {
-        el.classList.toggle('active', n === name)
-      }
-    })
   }
 
   // ── Toggle evidence drawer ─────────────────────────────────────────────────
@@ -263,37 +261,61 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
           </span>
         </div>
 
-        <div className="tabs">
-          <div className="tab active" onClick={() => switchTab(jobId, 'findings')}>
-            Vulnerabilities
-          </div>
-          <div className="tab" onClick={() => switchTab(jobId, 'cls')}>
-            CLS Network (L4) ★
-          </div>
-          {staticData && (
-            <div className="tab" onClick={() => switchTab(jobId, 'static')}>
-              CLS Static (8 Provisions) ★
-            </div>
-          )}
-          {hasSp151 && (
-            <div className="tab" onClick={() => switchTab(jobId, 'sp151')}>
-              SP-151-5 Tests ★
-            </div>
-          )}
-          <div className="tab" onClick={() => switchTab(jobId, 'ai')}>
-            AI Analysis
-          </div>
-          {exploits && (
-            <div className="tab" onClick={() => switchTab(jobId, 'exploits')}>
-              Exploit Tests
-            </div>
-          )}
-          <div className="tab" onClick={() => switchTab(jobId, 'chat')}>
-            AI Chat
-          </div>
-        </div>
+        <Navbar className="border-border mb-4 border-b">
+          <NavbarSection className="max-lg:hidden">
+            <NavbarItem
+              current={activeTab === TAB.FINDINGS}
+              onClick={() => switchTab(TAB.FINDINGS)}
+            >
+              Vulnerabilities
+            </NavbarItem>
+            <NavbarItem
+              current={activeTab === TAB.CLS}
+              onClick={() => switchTab(TAB.CLS)}
+            >
+              CLS Network (L4) ★
+            </NavbarItem>
+            {staticData && (
+              <NavbarItem
+                current={activeTab === TAB.STATIC}
+                onClick={() => switchTab(TAB.STATIC)}
+              >
+                CLS Static (8 Provisions) ★
+              </NavbarItem>
+            )}
+            {hasSp151 && (
+              <NavbarItem
+                current={activeTab === TAB.SP151}
+                onClick={() => switchTab(TAB.SP151)}
+              >
+                SP-151-5 Tests ★
+              </NavbarItem>
+            )}
+            <NavbarItem
+              current={activeTab === TAB.AI}
+              onClick={() => switchTab(TAB.AI)}
+            >
+              AI Analysis
+            </NavbarItem>
+            {exploits && (
+              <NavbarItem
+                current={activeTab === TAB.EXPLOIT}
+                onClick={() => switchTab(TAB.EXPLOIT)}
+              >
+                Exploit Tests
+              </NavbarItem>
+            )}
+            <NavbarItem
+              current={activeTab === TAB.CHAT}
+              onClick={() => switchTab(TAB.CHAT)}
+            >
+              AI Chat
+            </NavbarItem>
+          </NavbarSection>
+        </Navbar>
 
-        <div className="tab-panel active" id={`tab-findings-${jobId}`}>
+        {/** ── Findings Panel ────────────────────────────────────────────────────────────── */}
+        <div className={clsx(activeTab === TAB.FINDINGS ? 'block' : 'hidden')}>
           <table className="ftable">
             <thead>
               <tr>
@@ -444,7 +466,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         </div>
 
         {/** ── CLS Panel ────────────────────────────────────────────────────────────── */}
-        <div className="tab-panel" id={`tab-cls-${jobId}`}>
+        <div className={clsx(activeTab === TAB.CLS ? 'block' : 'hidden')}>
           {!cls?.provisions && (
             <div className="text-muted p-5 font-mono">CLS data not available.</div>
           )}
@@ -601,7 +623,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
 
         {/* Static Analysis Tab */}
         {staticData && (
-          <div className="tab-panel" id={`tab-static-${jobId}`}>
+          <div className={clsx(activeTab === TAB.STATIC ? 'block' : 'hidden')}>
             {staticData?.provisions ? (
               <StaticAnalysisResult data={staticData} />
             ) : (
@@ -611,12 +633,12 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         )}
 
         {hasSp151 && job.results && (
-          <div className="tab-panel" id={`tab-sp151-${jobId}`}>
+          <div className={clsx(activeTab === TAB.SP151 ? 'block' : 'hidden')}>
             <Sp151Result results={job.results} />
           </div>
         )}
 
-        <div className="tab-panel" id={`tab-ai-${jobId}`}>
+        <div className={clsx(activeTab === TAB.AI ? 'block' : 'hidden')}>
           <div className="mb-3.5">
             <div className="text-accent mb-1.75 font-mono text-[0.84em]">SUMMARY</div>
             <div className="text-[0.9em] leading-[1.6]">{esc(ai.summary || 'N/A')}</div>
@@ -684,7 +706,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
 
         {/** ── Exploit validation tests ── */}
         {exploits?.tests?.length && (
-          <div className="tab-panel" id={`tab-exploits-${jobId}`}>
+          <div className={clsx(activeTab === TAB.EXPLOIT ? 'block' : 'hidden')}>
             <table className="ftable">
               <tr>
                 <th>Test</th>
@@ -714,7 +736,7 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
           </div>
         )}
 
-        <div className="tab-panel" id={`tab-chat-${jobId}`}>
+        <div className={clsx(activeTab === TAB.CHAT ? 'block' : 'hidden')}>
           <div className="flex flex-col gap-2.5" id={`chat-msgs-${jobId}`}>
             <div className="bg-surface2 border-border rounded-md border px-3.25 py-2.25 font-mono text-[0.81em] leading-[1.6]">
               Ask me anything about this audit — vulnerabilities, attack chains,

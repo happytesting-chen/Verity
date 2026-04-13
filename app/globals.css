@@ -66,15 +66,6 @@ select option {
   background: #0d1117;
 }
 
-/* Tab panels — toggled by JS */
-.tab-panel {
-  display: none;
-}
-
-.tab-panel.active {
-  display: block;
-}
-
 /* Provision bodies — toggled by JS */
 .prov-body {
   display: none;
@@ -105,36 +96,6 @@ tr.fdetail.hidden {
 
 .prov-rem::before {
   content: '→ ';
-}
-
-/* Tab styling (JS-toggled active state) */
-.tabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid #21262d;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
-}
-
-.tab {
-  padding: 8px 14px;
-  cursor: pointer;
-  font-size: 0.84em;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #8b949e;
-  border-bottom: 2px solid transparent;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.tab.active {
-  color: #00d4ff;
-  border-bottom-color: #00d4ff;
-}
-
-.tab:hover:not(.active) {
-  color: #c9d1d9;
 }
 
 /* Findings table th/td */
