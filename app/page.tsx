@@ -31,14 +31,17 @@ export default function Home() {
   const [auditJobs, setAuditJobs] = useState<Record<string, AuditJob>>({})
   const [activeJob, setActiveJob] = useState<AuditJob | null>(null)
   const [jobCompleted, setJobCompleted] = useState(false)
-  const [displayedJobs, setDisplayedJobs] = useState<Record<string, AuditJob>>({})
+  const [displayJob, setDisplayJob] = useState<AuditJob | null>(null)
 
   const [staticAnalyserIsOpen, setStaticAnalyserIsOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
   useEffect(() => {
     if (jobCompleted && activeJob !== null) {
-      updateDisplayedJobs(activeJob)
+      if (displayJob === null) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setDisplayJob(activeJob)
+      }
       setActiveJob(null)
       setJobCompleted(false)
     }
@@ -57,21 +60,6 @@ export default function Home() {
         timestamp: new Date(),
       })
     }
-  }
-
-  const updateDisplayedJobs = (job: AuditJob) => {
-    setDisplayedJobs({
-      ...displayedJobs,
-      [job.job_id]: job,
-    })
-  }
-
-  const unloadDisplayedJob = (job: AuditJob) => {
-    setDisplayedJobs((_prevState) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { [job.job_id]: _, ..._newState } = _prevState
-      return _newState
-    })
   }
 
   // ── Discover ───────────────────────────────────────────────────────────────
@@ -163,7 +151,6 @@ export default function Home() {
 
       const job: AuditJob = await response.json()
       setActiveJob(job)
-      updateDisplayedJobs(job)
       socket?.emit('subscribe', { job_id: job.job_id })
       refreshJobs()
     } catch (e) {
@@ -306,7 +293,7 @@ export default function Home() {
 
   async function loadJob(jobId: string): Promise<void> {
     const job: AuditJob = await (await fetch(`/api/audit/${jobId}`)).json()
-    updateDisplayedJobs(job)
+    setDisplayJob(job)
   }
 
   // ── Firmware Upload ────────────────────────────────────────────────────────
@@ -375,6 +362,7 @@ export default function Home() {
   useEffect(() => {
     // 1. Initialize the socket connection
     const _socket = io(`http://${process.env.NEXT_PUBLIC_API_SERVER}:5000`)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(_socket)
     _socket.on('connect', () => {
       console.log(
@@ -626,7 +614,7 @@ export default function Home() {
                     key={jobId}
                     className={clsx(
                       'mb-1.5 cursor-pointer rounded-md border p-2.5 font-mono text-[0.77em] transition-all',
-                      jobId in displayedJobs
+                      displayJob?.job_id === jobId || activeJob?.job_id === jobId
                         ? [
                             'bg-surface2 border-accent',
                             job.status !== 'completed' && 'hover:cursor-not-allowed',
@@ -634,10 +622,10 @@ export default function Home() {
                         : 'hover:bg-surface2 hover:border-border2 border-transparent'
                     )}
                     onClick={() => {
-                      if (!(jobId in displayedJobs)) {
+                      if (displayJob?.job_id !== jobId) {
                         loadJob(jobId)
                       } else if (activeJob?.job_id !== jobId) {
-                        unloadDisplayedJob(job)
+                        setDisplayJob(null)
                       }
                     }}
                   >
@@ -672,20 +660,13 @@ export default function Home() {
             className="bg-bg block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll p-6"
           >
             {activeJob && <AuditProgress job={activeJob} />}
-            {Object.values(displayedJobs)
-              .filter((_job) => _job.status === 'completed')
-              .sort((a, b) => b.created_at.localeCompare(a.created_at))
-              .map((_job) => (
-                <AuditResult
-                  key={_job.created_at}
-                  job={_job}
-                  openExploitModal={openExploitModal}
-                />
-              ))}
+            {displayJob && (
+              <AuditResult job={displayJob} openExploitModal={openExploitModal} />
+            )}
             <StaticAnalyser />
-            {activeJob == null &&
-              Object.keys(displayedJobs).length == 0 &&
-              !staticAnalyserIsOpen && <EmptyState />}
+            {activeJob == null && displayJob == null && !staticAnalyserIsOpen && (
+              <EmptyState />
+            )}
           </div>
         </div>
       </div>

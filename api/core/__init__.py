@@ -1,6 +1,6 @@
 from .scanner import NetworkScanner
 from .vuln_checker import VulnerabilityChecker
-from .ai_engine import AIEngine
+from .ai_services import AIEngine
 from .reporter import ReportGenerator
 from .cls_checker import CLSChecker
 from .static_analyzer import StaticAnalyzer
