@@ -190,6 +190,10 @@ class FirmwareUploadTester:
             url = base + path
             try:
                 r = requests.get(url, timeout=5, verify=False, allow_redirects=True)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code in (200, 401, 403):
                     evidence.append(
                         f"Upload endpoint candidate: {url} (HTTP {r.status_code})"
@@ -200,8 +204,8 @@ class FirmwareUploadTester:
                         kw in body for kw in ["firmware", "upgrade", "flash", "upload"]
                     ):
                         return url, evidence
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {url}", f"Exception: {exc}")
 
         return None, evidence
 
@@ -303,6 +307,10 @@ class FirmwareUploadTester:
 
         try:
             r = requests.get(upload_url, timeout=5, verify=False)
+            step(
+                f"GET {upload_url}",
+                f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+            )
             body = r.text
             has_csrf = any(p.search(body) for p in CSRF_FIELD_PATTERNS)
             if has_csrf:
@@ -313,6 +321,7 @@ class FirmwareUploadTester:
                     "upload endpoint may be vulnerable to cross-site request forgery"
                 )
         except Exception as exc:
+            step(f"GET {upload_url}", f"Exception: {exc}")
             evidence.append(f"CSRF check inconclusive: {exc}")
 
         return issues, evidence
@@ -326,6 +335,10 @@ class FirmwareUploadTester:
         for method in ("GET", "DELETE", "TRACE"):
             try:
                 r = requests.request(method, upload_url, timeout=4, verify=False)
+                step(
+                    f"{method} {upload_url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if method == "TRACE" and r.status_code == 200:
                     issues.append(
                         "HTTP TRACE enabled on firmware upload endpoint — "
@@ -336,8 +349,8 @@ class FirmwareUploadTester:
                         "HTTP DELETE accepted on firmware upload endpoint — "
                         "restrict to POST only"
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"{method} {upload_url}", f"Exception: {exc}")
 
         evidence.append("HTTP method restriction check complete")
         return issues, evidence

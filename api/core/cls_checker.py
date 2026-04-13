@@ -28,13 +28,13 @@ from datetime import datetime
 
 from api.core.evidence import step_begin, step, step_end
 
-from .ports.disabled_services import DisabledServicesChecker
-from .communications.tls_checks import TLSChecker
-from .authentication.password_checks import PasswordPolicyChecker
-from .authentication.brute_force import BruteForceTester
-from .firmware_update.channel_security import ChannelSecurityChecker
-from .portal.auth_bypass import AuthBypassChecker
-from .portal.injection import InjectionChecker
+from .checks.ports.disabled_services import DisabledServicesChecker
+from .checks.communications.tls_checks import TLSChecker
+from .checks.authentication.password_checks import PasswordPolicyChecker
+from .checks.authentication.brute_force import BruteForceTester
+from .checks.firmware_update.channel_security import ChannelSecurityChecker
+from .checks.portal.auth_bypass import AuthBypassChecker
+from .checks.portal.injection import InjectionChecker
 
 logger = logging.getLogger(__name__)
 

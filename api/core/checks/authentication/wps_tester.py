@@ -152,6 +152,10 @@ class WPSTester:
         for path in WPS_PATHS:
             try:
                 r = session.get(base + path, timeout=4)
+                step(
+                    f"GET {base + path}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code not in (200, 401, 403):
                     continue
                 body = r.text.lower()

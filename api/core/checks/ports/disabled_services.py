@@ -139,6 +139,10 @@ class DisabledServicesChecker:
                         body = e.read(256).decode(errors="ignore")
                     except Exception:
                         pass
+                    step(
+                        f"GET {scheme}://{ip}:{port}{path} [SOAPAction: GetDeviceSettings]",
+                        f"HTTP {e.code}\n{body[:500]}",
+                    )
                     if e.code in (200, 401, 405) or "hnap" in body.lower():
                         issues.append(
                             f"HNAP endpoint present at {scheme}://{ip}:{port}{path} "
@@ -150,8 +154,11 @@ class DisabledServicesChecker:
                             "FAIL — HNAP endpoint responded",
                         )
                         break
-                except Exception:
-                    pass
+                except Exception as exc:
+                    step(
+                        f"GET {scheme}://{ip}:{port}{path} [SOAPAction: GetDeviceSettings]",
+                        f"Exception: {exc}",
+                    )
 
         if not issues:
             step(f"HNAP probe — {ip}", "No HNAP endpoints found on HTTP ports", "PASS")
@@ -293,7 +300,12 @@ class DisabledServicesChecker:
                     resp = urllib.request.urlopen(
                         req, timeout=3, context=ctx if scheme == "https" else None
                     )
-                    body = resp.read(1024).decode(errors="ignore").lower()
+                    body = resp.read(1024).decode(errors="ignore")
+                    step(
+                        f"GET {scheme}://{ip}:{port}{path}",
+                        f"HTTP {resp.status} ({len(body)} bytes)\n{body[:500]}",
+                    )
+                    body = body.lower()
                     if "wps" in body:
                         # Check for enabled state indicators
                         for state in WPS_ENABLED_STATES:
@@ -309,8 +321,11 @@ class DisabledServicesChecker:
                                 f"WPS page at {path} — state unclear, manual beacon scan required"
                             )
                         break
-                except Exception:
-                    pass
+                except Exception as exc:
+                    step(
+                        f"GET {scheme}://{ip}:{port}{path}",
+                        f"Exception: {exc}",
+                    )
 
         if not wps_found_in_ui and not issues:
             evidence.append(
@@ -405,13 +420,15 @@ class DisabledServicesChecker:
                 s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 s.settimeout(3)
                 s.connect((ip, 5555))
+                step(f"TCP connect {ip}:5555", "connected")
                 banner = s.recv(512).decode(errors="ignore").strip()
                 s.close()
+                step(f"Banner grab {ip}:5555", banner[:500] or "(no banner)")
                 issues.append(
                     f"ADB debug interface confirmed on port 5555: {banner[:60]}"
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"TCP connect {ip}:5555", f"Exception: {exc}")
 
         if not any(p in ports for p in DEBUG_PORTS):
             evidence.append("No known debug interface ports detected ✓")

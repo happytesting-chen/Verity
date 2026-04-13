@@ -6,8 +6,15 @@ Generates HTML and JSON pentest reports.
 import os
 import json
 import logging
+import html as _html
 
 logger = logging.getLogger(__name__)
+
+
+def _esc(value) -> str:
+    """HTML-escape a value so it renders as text and cannot execute as markup."""
+    return _html.escape(str(value) if value is not None else "")
+
 
 SEVERITY_COLORS = {
     "CRITICAL": "#ff2d55",
@@ -57,24 +64,24 @@ class ReportGenerator:
             color = SEVERITY_COLORS.get(f.get("severity", "LOW"), "#636e72")
             finding_rows += f"""
             <tr>
-                <td><span class="badge" style="background:{color}">{f.get('severity','?')}</span></td>
-                <td><code>{f.get('cve_id','N/A')}</code></td>
-                <td>{f.get('ip','')}</td>
-                <td>{f.get('description','')}</td>
-                <td>{f.get('cvss','N/A')}</td>
-                <td class="patch-cell">{f.get('patch','')}</td>
+                <td><span class="badge" style="background:{color}">{_esc(f.get('severity','?'))}</span></td>
+                <td><code>{_esc(f.get('cve_id','N/A'))}</code></td>
+                <td>{_esc(f.get('ip',''))}</td>
+                <td>{_esc(f.get('description',''))}</td>
+                <td>{_esc(f.get('cvss','N/A'))}</td>
+                <td class="patch-cell">{_esc(f.get('patch',''))}</td>
             </tr>"""
 
         # Hosts table
         host_rows = ""
         for h in hosts:
-            ports_str = ", ".join(str(p["port"]) for p in h.get("ports", []))
+            ports_str = ", ".join(_esc(p["port"]) for p in h.get("ports", []))
             host_rows += f"""
             <tr>
-                <td>{h.get('ip','')}</td>
-                <td>{h.get('hostname','')}</td>
-                <td>{h.get('vendor','')}</td>
-                <td>{h.get('os',{}).get('name','Unknown')}</td>
+                <td>{_esc(h.get('ip',''))}</td>
+                <td>{_esc(h.get('hostname',''))}</td>
+                <td>{_esc(h.get('vendor',''))}</td>
+                <td>{_esc(h.get('os',{}).get('name','Unknown'))}</td>
                 <td><code>{ports_str}</code></td>
             </tr>"""
 
@@ -85,45 +92,51 @@ class ReportGenerator:
             color = SEVERITY_COLORS.get(ex.get("severity", "INFO"), "#636e72")
             exploit_rows += f"""
             <tr>
-                <td>{icon} {ex['test']}</td>
-                <td>{ex['ip']}:{ex['port']}</td>
-                <td><span class="badge" style="background:{color}">{ex.get('severity','')}</span></td>
-                <td>{ex.get('detail','')}</td>
+                <td>{icon} {_esc(ex['test'])}</td>
+                <td>{_esc(ex['ip'])}:{_esc(ex['port'])}</td>
+                <td><span class="badge" style="background:{color}">{_esc(ex.get('severity',''))}</span></td>
+                <td>{_esc(ex.get('detail',''))}</td>
             </tr>"""
 
         # AI section
         ai_raw = ai.get("raw_response", "")
         ai_html = (
-            f"<pre class='ai-raw'>{ai_raw}</pre>"
+            f"<pre class='ai-raw'>{_esc(ai_raw)}</pre>"
             if ai_raw
             else "<p>AI analysis used built-in engine.</p>"
         )
-        summary = ai.get("summary", "N/A")
-        attack_paths_html = "".join(f"<li>{p}</li>" for p in ai.get("attack_paths", []))
-        recs_html = "".join(f"<li>{r}</li>" for r in ai.get("recommendations", []))
+        summary = _esc(ai.get("summary", "N/A"))
+        attack_paths_html = "".join(f"<li>{_esc(p)}</li>" for p in ai.get("attack_paths", []))
+        recs_html = "".join(f"<li>{_esc(r)}</li>" for r in ai.get("recommendations", []))
         compliance_html = "".join(
-            f"<li>{c}</li>" for c in ai.get("compliance_notes", [])
+            f"<li>{_esc(c)}</li>" for c in ai.get("compliance_notes", [])
         )
 
-        # CLS Compliance provisions
-        cls_provisions_html = self._build_provisions_html(
+        # CLS Compliance provisions — returns (html, evidence_items)
+        cls_provisions_html, cls_evidence = self._build_provisions_html(
             cls.get("provisions", []), cls.get("summary", {})
         )
 
-        # Static Analysis provisions
-        static_provisions_html = self._build_provisions_html(
+        # Static Analysis provisions — returns (html, evidence_items)
+        static_provisions_html, static_evidence = self._build_provisions_html(
             static.get("provisions", []) if static else [],
             static.get("summary", {}) if static else {},
         )
 
-        # SP-151-5 test results
-        sp151_html = self._build_sp151_html(results)
+        # SP-151-5 test results — returns (html, evidence_groups)
+        sp151_html, sp151_evidence = self._build_sp151_html(results)
+
+        # Evidence appendix
+        exploit_tests = (exploits or {}).get("tests", [])
+        appendix_html = self._build_evidence_appendix_html(
+            scan, sp151_evidence, cls_evidence, static_evidence, exploit_tests
+        )
 
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>PenTest Report — {target}</title>
+<title>PenTest Report — {_esc(target)}</title>
 <style>
   *{{box-sizing:border-box;margin:0;padding:0}}
   body{{font-family:'Courier New',monospace;background:#0a0e1a;color:#c9d1d9;line-height:1.6}}
@@ -159,15 +172,22 @@ class ReportGenerator:
   .prov-title{{flex:1;font-weight:600;font-size:.88em}}
   .prov-detail{{font-size:.8em;color:#8b949e;margin:4px 0 4px 70px}}
   .prov-detail strong{{color:#c9d1d9}}
-  .step-block{{background:#0d1117;border:1px solid #30363d;border-radius:5px;margin:6px 0 6px 70px;font-family:'Courier New',monospace;font-size:.78em;overflow:hidden}}
-  .step-action{{padding:5px 10px;color:#79c0ff;border-bottom:1px solid #21262d}}
-  .step-response{{padding:5px 10px;color:#c9d1d9;white-space:pre-wrap;word-break:break-all}}
+  .step-block{{background:#0d1117;border:1px solid #30363d;border-radius:5px;margin:6px 0;font-family:'Courier New',monospace;font-size:.78em;overflow:hidden}}
+  .step-action{{padding:5px 10px;color:#79c0ff;border-bottom:1px solid #21262d;white-space:pre-wrap;word-break:break-word}}
+  .step-response{{padding:5px 10px;color:#c9d1d9;white-space:pre-wrap;word-break:break-word}}
+  .evidence-code{{background:#0d1117;border:1px solid #30363d;border-radius:4px;margin:4px 0;padding:6px 10px;font-family:'Courier New',monospace;font-size:.78em;color:#3fb950;white-space:pre;word-break:break-word;overflow-x:auto;display:block}}
   .step-verdict-pass{{padding:4px 10px;color:#3fb950;border-top:1px solid #21262d;font-size:.9em}}
   .step-verdict-fail{{padding:4px 10px;color:#da3633;border-top:1px solid #21262d;font-size:.9em}}
   .summary-bar{{display:flex;gap:15px;margin:15px 0;flex-wrap:wrap}}
   .summary-item{{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px 16px;text-align:center;min-width:80px}}
   .summary-item .val{{font-size:1.8em;font-weight:bold}} .summary-item .lbl{{font-size:.7em;color:#8b949e}}
   .group-header{{color:#58a6ff;font-size:.95em;font-weight:bold;margin:20px 0 8px;padding:8px 0;border-bottom:1px solid #30363d}}
+  .appendix-test{{margin:16px 0;border:1px solid #30363d;border-radius:6px;overflow:hidden}}
+  .appendix-test-header{{background:#21262d;padding:8px 14px;display:flex;align-items:center;gap:10px}}
+  .appendix-test-id{{color:#58a6ff;font-weight:bold;font-size:.85em;min-width:60px}}
+  .appendix-test-title{{color:#c9d1d9;font-size:.88em;font-weight:600}}
+  .appendix-test-body{{padding:12px 14px;background:#161b22}}
+  .appendix-label{{color:#636e72;font-size:.72em;letter-spacing:2px;margin-bottom:4px;margin-top:10px}}
   @media(max-width:768px){{.score-card{{flex-direction:column}}}}
 </style>
 </head>
@@ -175,10 +195,10 @@ class ReportGenerator:
 <div class="header">
   <h1>&#9889; CSA CLS(IoT) LEVEL 4 ASSESSMENT REPORT</h1>
   <div class="meta">
-    Target: <strong>{target}</strong> &nbsp;|&nbsp;
-    Job: <code>{job_id[:8]}</code> &nbsp;|&nbsp;
-    Generated: {timestamp} &nbsp;|&nbsp;
-    AI Model: {ai.get('model','built-in')}
+    Target: <strong>{_esc(target)}</strong> &nbsp;|&nbsp;
+    Job: <code>{_esc(job_id[:8])}</code> &nbsp;|&nbsp;
+    Generated: {_esc(timestamp)} &nbsp;|&nbsp;
+    AI Model: {_esc(ai.get('model','built-in'))}
   </div>
 </div>
 
@@ -211,7 +231,26 @@ class ReportGenerator:
     </div>
   </div>
 
-  <!-- CLS Network Compliance (SP-151-4) -->
+  <!-- §2.2 Hosts / Port Scan -->
+  <div class="section">
+    <div class="section-header"><h2>&#x1F5A5; §2.2 DISCOVERED HOSTS &amp; PORT SCAN ({len(hosts)})</h2></div>
+    <div class="section-body">
+      <table>
+        <tr><th>IP Address</th><th>Hostname</th><th>Vendor</th><th>OS</th><th>Open Ports</th></tr>
+        {host_rows or '<tr><td colspan="5">No hosts found</td></tr>'}
+      </table>
+    </div>
+  </div>
+
+  <!-- SP-151-5 Penetration Test Results (MTS §2.2–§2.9 order) -->
+  <div class="section">
+    <div class="section-header"><h2>&#x1F9EA; CCC SP-151-5 PENETRATION TEST RESULTS</h2></div>
+    <div class="section-body">
+      {sp151_html or '<p style="color:#8b949e">No SP-151-5 test data available.</p>'}
+    </div>
+  </div>
+
+  <!-- CLS SP-151-4 Network Compliance -->
   <div class="section">
     <div class="section-header"><h2>&#x1F6E1; CLS(IoT) SP-151-4 NETWORK COMPLIANCE</h2></div>
     <div class="section-body">
@@ -219,19 +258,11 @@ class ReportGenerator:
     </div>
   </div>
 
-  <!-- Static Analysis (SP-151-4 non-network provisions) -->
+  <!-- CLS SP-151-4 Static / Evidence-Based Analysis -->
   <div class="section">
     <div class="section-header"><h2>&#x1F50D; CLS(IoT) SP-151-4 STATIC / EVIDENCE-BASED ANALYSIS</h2></div>
     <div class="section-body">
       {static_provisions_html or '<p style="color:#8b949e">No static analysis data available.</p>'}
-    </div>
-  </div>
-
-  <!-- SP-151-5 Penetration Test Results -->
-  <div class="section">
-    <div class="section-header"><h2>&#x1F9EA; SP-151-5 PENETRATION TEST RESULTS</h2></div>
-    <div class="section-body">
-      {sp151_html or '<p style="color:#8b949e">No SP-151-5 test data available.</p>'}
     </div>
   </div>
 
@@ -272,31 +303,43 @@ class ReportGenerator:
     </div>
   </div>''' if exploits else ''}
 
-  <!-- Hosts -->
-  <div class="section">
-    <div class="section-header"><h2>&#x1F5A5; DISCOVERED HOSTS ({len(hosts)})</h2></div>
-    <div class="section-body">
-      <table>
-        <tr><th>IP Address</th><th>Hostname</th><th>Vendor</th><th>OS</th><th>Open Ports</th></tr>
-        {host_rows or '<tr><td colspan="5">No hosts found</td></tr>'}
-      </table>
-    </div>
-  </div>
+  <!-- Detailed Evidence Appendix -->
+  {appendix_html}
 </div>
 
 <div class="footer">
   Verity — CSA CLS(IoT) Level 4 Assessment Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
-  Report ID: {job_id} &nbsp;|&nbsp; {timestamp}
+  Report ID: {_esc(job_id)} &nbsp;|&nbsp; {_esc(timestamp)}
 </div>
 </body>
 </html>"""
+
+    @staticmethod
+    def _scan_evidence_html(scan: dict) -> str:
+        """Render the nmap command and raw output as evidence blocks."""
+        command = scan.get("command", "")
+        raw_output = scan.get("raw_output", "")
+        if not command and not raw_output:
+            return ""
+        parts = []
+        if command:
+            parts.append(
+                f'<div class="appendix-label">COMMAND</div>'
+                f'<pre class="evidence-code" style="color:#79c0ff">{_esc(command)}</pre>'
+            )
+        if raw_output:
+            parts.append(
+                f'<div class="appendix-label">OUTPUT</div>'
+                f'<pre class="evidence-code" style="color:#c9d1d9;max-height:500px;overflow-y:auto">{_esc(raw_output)}</pre>'
+            )
+        return "".join(parts)
 
     @staticmethod
     def _steps_html(steps: list) -> str:
         """Render test_steps as verifiable evidence blocks."""
         if not steps:
             return ""
-        html = '<div style="margin-left:70px;margin-top:8px"><div style="color:#636e72;font-size:.72em;letter-spacing:2px;margin-bottom:4px">EVIDENCE STEPS</div>'
+        html = '<div style="margin-top:8px"><div class="appendix-label">EVIDENCE STEPS</div>'
         for s in steps:
             action = s.get("action", "")
             response = s.get("response", "")
@@ -307,12 +350,12 @@ class ReportGenerator:
                 else "step-verdict-pass"
             )
             verdict_block = (
-                f'<div class="{verdict_cls}">{verdict}</div>' if verdict else ""
+                f'<div class="{verdict_cls}">{_esc(verdict)}</div>' if verdict else ""
             )
             html += (
                 f'<div class="step-block">'
-                f'<div class="step-action">&#x2192; {action}</div>'
-                f'<div class="step-response">&#x2190; {response}</div>'
+                f'<div class="step-action">&#x2192; {_esc(action)}</div>'
+                f'<div class="step-response">&#x2190; {_esc(response)}</div>'
                 f"{verdict_block}"
                 f"</div>"
             )
@@ -331,10 +374,17 @@ class ReportGenerator:
         css = cls_map.get(result, "badge-manual")
         return f'<span class="badge {css}">{result}</span>'
 
-    def _build_provisions_html(self, provisions: list, summary: dict) -> str:
-        """Build HTML for a list of CLS provisions with summary bar."""
+    def _build_provisions_html(
+        self, provisions: list, summary: dict
+    ) -> tuple[str, list]:
+        """
+        Build HTML for a list of CLS provisions with summary bar.
+        Returns (html, evidence_items) where evidence_items is a list of dicts:
+          {"id": ..., "title": ..., "evidence": [...], "steps": [...]}
+        """
         if not provisions:
-            return ""
+            return "", []
+
         total = summary.get("total", len(provisions))
         passed = summary.get("passed", 0)
         failed = summary.get("failed", 0)
@@ -359,56 +409,64 @@ class ReportGenerator:
             provisions, key=lambda p: priority.get(p.get("result", ""), 9)
         )
 
+        evidence_items = []
         for p in sorted_provs:
             badge = self._result_badge(p.get("result", "MANUAL"))
+            prov_id = p.get("provision", "")
+            title = p.get("title", "")
             issues_html = ""
             for issue in p.get("issues", []):
-                issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {issue}</div>'
-            evidence_html = ""
-            for ev in p.get("evidence", []):
-                evidence_html += (
-                    f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
-                )
+                issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {_esc(issue)}</div>'
             remediation_html = ""
             for rem in p.get("remediation", []):
-                remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {rem}</div>'
+                remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {_esc(rem)}</div>'
             ref = p.get("reference", "")
             ref_html = (
-                f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>'
+                f'<div class="prov-detail" style="color:#636e72;font-style:italic">{_esc(ref)}</div>'
                 if ref
                 else ""
             )
 
-            steps_html = self._steps_html(p.get("test_steps", []))
             html += f"""
             <div class="prov-row">
               <div class="prov-header">
-                <span class="prov-id">{p.get('provision','')}</span>
-                <span class="prov-title">{p.get('title','')}</span>
+                <span class="prov-id">{_esc(prov_id)}</span>
+                <span class="prov-title">{_esc(title)}</span>
                 {badge}
               </div>
-              {issues_html}{evidence_html}{steps_html}{remediation_html}{ref_html}
+              {issues_html}{remediation_html}{ref_html}
             </div>"""
 
-        return html
+            # Collect evidence for appendix
+            steps = p.get("test_steps", [])
+            evidence = p.get("evidence", [])
+            if evidence or steps:
+                evidence_items.append(
+                    {
+                        "id": prov_id,
+                        "title": title,
+                        "evidence": evidence,
+                        "steps": steps,
+                    }
+                )
 
-    def _build_sp151_html(self, results: dict) -> str:
-        """Build HTML for SP-151-5 penetration test results."""
+        return html, evidence_items
+
+    def _build_sp151_html(self, results: dict) -> tuple[str, list]:
+        """
+        Build HTML for SP-151-5 penetration test results.
+        Returns (html, evidence_groups) where evidence_groups is a list of dicts:
+          {"group": group_label, "checks": [{"id":..., "title":..., "evidence":[...], "steps":[...]}, ...]}
+        """
         groups = [
-            ("Port & Service Tests (§2.2 / §2.8)", ["ps2", "ps3", "ps4"]),
-            ("Firmware Analysis (§2.3)", ["fw2", "fw3"]),
-            ("Firmware Update (§2.4)", ["fu1", "fu2", "fu3", "fu4", "fu5"]),
-            ("Communications (§2.5)", ["co1", "co2", "co3", "co4_co5"]),
-            (
-                "Portal / Web Interface (§2.6)",
-                ["cp1", "cp2", "cp3_cp4", "cp5", "cp6", "cp7"],
-            ),
-            ("Authentication (§2.8 / §2.10)", ["au1", "au2_au3_au4", "au5", "au6"]),
-            ("Mobile Application (§2.7)", ["ma1", "ma2", "ma3", "ma4", "ma5", "ma6"]),
-            (
-                "Other Attacks — Physical / Hardware (§2.9)",
-                ["oa1", "oa2", "oa3", "oa4", "oa5"],
-            ),
+            ("§2.2 Ports and Services", ["ps2", "ps3", "ps4"]),
+            ("§2.3 Firmware", ["fw2", "fw3"]),
+            ("§2.4 Firmware Updates", ["fu1", "fu2", "fu3", "fu4", "fu5"]),
+            ("§2.5 Communications", ["co1", "co2", "co3", "co4_co5"]),
+            ("§2.6 Configuration Portal", ["cp1", "cp2", "cp3_cp4", "cp5", "cp6", "cp7"]),
+            ("§2.7 Mobile Application", ["ma1", "ma2", "ma3", "ma4", "ma5", "ma6"]),
+            ("§2.8 Authentication", ["au1", "au2_au3_au4", "au5", "au6"]),
+            ("§2.9 Other Attacks", ["oa1", "oa2", "oa3", "oa4", "oa5"]),
         ]
 
         all_checks = []
@@ -419,7 +477,7 @@ class ReportGenerator:
                     all_checks.append(check)
 
         if not all_checks:
-            return ""
+            return "", []
 
         # Summary
         counts = {"PASS": 0, "FAIL": 0, "WARNING": 0, "MANUAL": 0}
@@ -441,42 +499,178 @@ class ReportGenerator:
           <div class="summary-item"><div class="val" style="color:#58a6ff">{total}</div><div class="lbl">TOTAL</div></div>
         </div>"""
 
+        evidence_groups = []
         for group_label, keys in groups:
             checks = [results.get(k) for k in keys if results.get(k)]
             if not checks:
                 continue
             html += f'<div class="group-header">{group_label}</div>'
+            group_ev_checks = []
             for c in checks:
                 badge = self._result_badge(c.get("result", "MANUAL"))
                 test_id = c.get("test_id", "")
                 title = c.get("title", "")
                 issues_html = ""
                 for issue in c.get("issues", []):
-                    issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {issue}</div>'
-                evidence_html = ""
-                for ev in c.get("evidence", []):
-                    evidence_html += (
-                        f'<div class="prov-detail" style="color:#3fb950">{ev}</div>'
-                    )
+                    issues_html += f'<div class="prov-detail" style="color:#da3633">&#x26A0; {_esc(issue)}</div>'
                 remediation_html = ""
                 for rem in c.get("remediation", []):
-                    remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {rem}</div>'
+                    remediation_html += f'<div class="prov-detail" style="color:#d29922">&#x1F527; {_esc(rem)}</div>'
                 ref = c.get("reference", "")
                 ref_html = (
-                    f'<div class="prov-detail" style="color:#636e72;font-style:italic">{ref}</div>'
+                    f'<div class="prov-detail" style="color:#636e72;font-style:italic">{_esc(ref)}</div>'
                     if ref
                     else ""
                 )
 
-                steps_html = self._steps_html(c.get("test_steps", []))
                 html += f"""
                 <div class="prov-row">
                   <div class="prov-header">
-                    <span class="prov-id">{test_id}</span>
-                    <span class="prov-title">{title}</span>
+                    <span class="prov-id">{_esc(test_id)}</span>
+                    <span class="prov-title">{_esc(title)}</span>
                     {badge}
                   </div>
-                  {issues_html}{evidence_html}{steps_html}{remediation_html}{ref_html}
+                  {issues_html}{remediation_html}{ref_html}
                 </div>"""
 
-        return html
+                # Collect evidence for appendix
+                steps = c.get("test_steps", [])
+                evidence = c.get("evidence", [])
+                if evidence or steps:
+                    group_ev_checks.append(
+                        {
+                            "id": test_id,
+                            "title": title,
+                            "evidence": evidence,
+                            "steps": steps,
+                        }
+                    )
+
+            if group_ev_checks:
+                evidence_groups.append(
+                    {"group": group_label, "checks": group_ev_checks}
+                )
+
+        return html, evidence_groups
+
+    def _build_evidence_appendix_html(
+        self,
+        scan: dict,
+        sp151_evidence: list,
+        cls_evidence: list,
+        static_evidence: list,
+        exploit_tests: list | None = None,
+    ) -> str:
+        """
+        Build the Detailed Evidence Appendix section at the bottom of the report.
+        Order: Port scan → SP-151-5 tests (§2.2–§2.9) → SP-151-4 Network →
+               SP-151-4 Static → Exploit Validation
+        """
+        exploit_tests = exploit_tests or []
+        exploit_with_steps = [t for t in exploit_tests if t.get("test_steps")]
+
+        has_scan = scan.get("command") or scan.get("raw_output")
+        has_sp151 = any(g["checks"] for g in sp151_evidence)
+        has_cls = bool(cls_evidence)
+        has_static = bool(static_evidence)
+        has_exploit = bool(exploit_with_steps)
+
+        if not (has_scan or has_sp151 or has_cls or has_static or has_exploit):
+            return ""
+
+        body = ""
+
+        # Port scan evidence
+        if has_scan:
+            scan_ev = self._scan_evidence_html(scan)
+            body += f"""
+            <div class="appendix-test">
+              <div class="appendix-test-header">
+                <span class="appendix-test-id">§2.2</span>
+                <span class="appendix-test-title">Port Scan — nmap</span>
+              </div>
+              <div class="appendix-test-body">{scan_ev}</div>
+            </div>"""
+
+        # SP-151-5 grouped evidence
+        for group in sp151_evidence:
+            group_label = group["group"]
+            body += f'<div class="group-header" style="margin-top:24px">{_esc(group_label)}</div>'
+            for chk in group["checks"]:
+                ev_html = ""
+                for ev in chk.get("evidence", []):
+                    ev_html += f'<pre class="evidence-code">{_esc(ev)}</pre>'
+                steps_html = self._steps_html(chk.get("steps", []))
+                body += f"""
+                <div class="appendix-test">
+                  <div class="appendix-test-header">
+                    <span class="appendix-test-id">{_esc(chk['id'])}</span>
+                    <span class="appendix-test-title">{_esc(chk['title'])}</span>
+                  </div>
+                  <div class="appendix-test-body">{ev_html}{steps_html}</div>
+                </div>"""
+
+        # SP-151-4 Network Compliance evidence
+        if cls_evidence:
+            body += '<div class="group-header" style="margin-top:24px">SP-151-4 Network Compliance</div>'
+            for item in cls_evidence:
+                ev_html = ""
+                for ev in item.get("evidence", []):
+                    ev_html += f'<pre class="evidence-code">{_esc(ev)}</pre>'
+                steps_html = self._steps_html(item.get("steps", []))
+                body += f"""
+                <div class="appendix-test">
+                  <div class="appendix-test-header">
+                    <span class="appendix-test-id">{_esc(item['id'])}</span>
+                    <span class="appendix-test-title">{_esc(item['title'])}</span>
+                  </div>
+                  <div class="appendix-test-body">{ev_html}{steps_html}</div>
+                </div>"""
+
+        # SP-151-4 Static Analysis evidence
+        if static_evidence:
+            body += '<div class="group-header" style="margin-top:24px">SP-151-4 Static Analysis</div>'
+            for item in static_evidence:
+                ev_html = ""
+                for ev in item.get("evidence", []):
+                    ev_html += f'<pre class="evidence-code">{_esc(ev)}</pre>'
+                steps_html = self._steps_html(item.get("steps", []))
+                body += f"""
+                <div class="appendix-test">
+                  <div class="appendix-test-header">
+                    <span class="appendix-test-id">{_esc(item['id'])}</span>
+                    <span class="appendix-test-title">{_esc(item['title'])}</span>
+                  </div>
+                  <div class="appendix-test-body">{ev_html}{steps_html}</div>
+                </div>"""
+
+        # Exploit validation evidence
+        if exploit_with_steps:
+            body += '<div class="group-header" style="margin-top:24px">Exploit Validation</div>'
+            for t in exploit_with_steps:
+                test_name = t.get("test", "")
+                ip = t.get("ip", "")
+                port = t.get("port", 0)
+                detail = t.get("detail", "")
+                ev_str = t.get("evidence", "")
+                steps_html = self._steps_html(t.get("test_steps", []))
+                ev_html = (
+                    f'<pre class="evidence-code">{_esc(ev_str)}</pre>'
+                    if ev_str
+                    else ""
+                )
+                target_str = f"{ip}:{port}" if port else ip
+                body += f"""
+                <div class="appendix-test">
+                  <div class="appendix-test-header">
+                    <span class="appendix-test-id" style="min-width:120px">{_esc(test_name)}</span>
+                    <span class="appendix-test-title">{_esc(target_str)} — {_esc(detail)}</span>
+                  </div>
+                  <div class="appendix-test-body">{ev_html}{steps_html}</div>
+                </div>"""
+
+        return f"""
+  <div class="section">
+    <div class="section-header"><h2>&#x1F4CB; DETAILED EVIDENCE APPENDIX</h2></div>
+    <div class="section-body">{body}</div>
+  </div>"""

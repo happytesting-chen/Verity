@@ -384,33 +384,42 @@ class ServiceChecker:
         """Probe an HTTP path for directory traversal indicators."""
         for port in ports[:1]:
             scheme = "https" if port in (443, 8443) else "http"
+            url = f"{scheme}://{ip}:{port}/{path.lstrip('/')}"
             try:
                 ctx = ssl.create_default_context()
                 ctx.check_hostname = False
                 ctx.verify_mode = ssl.CERT_NONE
                 req = urllib.request.Request(
-                    f"{scheme}://{ip}:{port}/{path.lstrip('/')}",
+                    url,
                     headers={"User-Agent": "Mozilla/5.0"},
                 )
                 resp = urllib.request.urlopen(
                     req, timeout=4, context=ctx if scheme == "https" else None
                 )
                 body = resp.read(256).decode(errors="ignore")
+                step(
+                    f"GET {url}",
+                    f"HTTP {resp.status} ({len(body)} bytes)\n{body[:500]}",
+                )
                 return "root:" in body or "bin/sh" in body
-            except Exception:
-                pass
+            except urllib.error.HTTPError as e:
+                body = e.read(256).decode(errors="ignore") if hasattr(e, "read") else ""
+                step(f"GET {url}", f"HTTP {e.code}\n{body[:500]}")
+            except Exception as exc:
+                step(f"GET {url}", f"Exception: {exc}")
         return False
 
     def _try_http_auth(
         self, ip: str, port: int, username: str, password: str, scheme: str
     ) -> bool:
+        url = f"{scheme}://{ip}:{port}/"
         try:
             creds = base64.b64encode(f"{username}:{password}".encode()).decode()
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
             req = urllib.request.Request(
-                f"{scheme}://{ip}:{port}/",
+                url,
                 headers={
                     "Authorization": f"Basic {creds}",
                     "User-Agent": "Mozilla/5.0",
@@ -419,10 +428,28 @@ class ServiceChecker:
             resp = urllib.request.urlopen(
                 req, timeout=3, context=ctx if scheme == "https" else None
             )
+            body = resp.read(500).decode(errors="ignore")
+            step(
+                f"GET {url} [Basic {username}:{password or '(blank)'}]",
+                f"HTTP {resp.status} ({len(body)} bytes)\n{body[:500]}",
+            )
             return resp.status == 200
         except urllib.error.HTTPError as e:
+            body = ""
+            try:
+                body = e.read(256).decode(errors="ignore")
+            except Exception:
+                pass
+            step(
+                f"GET {url} [Basic {username}:{password or '(blank)'}]",
+                f"HTTP {e.code}\n{body[:500]}",
+            )
             return e.code == 200
-        except Exception:
+        except Exception as exc:
+            step(
+                f"GET {url} [Basic {username}:{password or '(blank)'}]",
+                f"Exception: {exc}",
+            )
             return False
 
     @staticmethod

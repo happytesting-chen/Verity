@@ -197,6 +197,10 @@ class AuthBypassChecker:
                 r = requests.get(
                     test_url, timeout=4, verify=False, allow_redirects=False
                 )
+                step(
+                    f"GET {test_url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if self._is_auth_bypass(r, baseline):
                     issues.append(
                         f"Auth bypass via query param '{param}' on {url} — "
@@ -208,8 +212,8 @@ class AuthBypassChecker:
                         "FAIL — auth bypass via query param",
                     )
                     break
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {test_url}", f"Exception: {exc}")
 
         if not issues:
             step(
@@ -230,8 +234,12 @@ class AuthBypassChecker:
                 r = requests.get(
                     url, headers=headers, timeout=4, verify=False, allow_redirects=False
                 )
+                header_name = list(headers.keys())[0]
+                step(
+                    f"GET {url} [{header_name}: 127.0.0.1]",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if self._is_auth_bypass(r, baseline):
-                    header_name = list(headers.keys())[0]
                     issues.append(
                         f"Auth bypass via spoofed header '{header_name}: 127.0.0.1' on {url} — "
                         "device trusts X-Forwarded-For for access control"
@@ -242,8 +250,9 @@ class AuthBypassChecker:
                         f"FAIL — bypass via {header_name}",
                     )
                     break
-            except Exception:
-                pass
+            except Exception as exc:
+                header_name = list(headers.keys())[0]
+                step(f"GET {url} [{header_name}: 127.0.0.1]", f"Exception: {exc}")
 
         if not issues:
             step(
@@ -264,6 +273,10 @@ class AuthBypassChecker:
                 r = requests.get(
                     url, cookies=cookie, timeout=4, verify=False, allow_redirects=False
                 )
+                step(
+                    f"GET {url} [Cookie: {cookie}]",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if self._is_auth_bypass(r, baseline):
                     issues.append(
                         f"Auth bypass via forged cookie {cookie} on {url} — "
@@ -275,8 +288,8 @@ class AuthBypassChecker:
                         f"FAIL — bypass via forged cookie {cookie}",
                     )
                     break
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {url} [Cookie: {cookie}]", f"Exception: {exc}")
 
         if not issues:
             step(

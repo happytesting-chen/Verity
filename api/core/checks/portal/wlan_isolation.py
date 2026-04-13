@@ -156,15 +156,20 @@ class WLANIsolationChecker:
                     )
                     step(
                         f"TCP connect {mgmt_ip}:{port}",
-                        "Port open (reachable)",
+                        "connected",
                         "Verify WLAN cannot reach this",
                     )
                 else:
                     evidence.append(
                         f"Management port {port} not responding on {mgmt_ip}"
                     )
-            except Exception:
-                pass
+                    step(
+                        f"TCP connect {mgmt_ip}:{port}",
+                        f"connection refused or filtered (code {conn_result})",
+                        "PASS — port not reachable",
+                    )
+            except Exception as exc:
+                step(f"TCP connect {mgmt_ip}:{port}", f"Exception: {exc}")
 
         return issues, evidence
 
@@ -178,6 +183,10 @@ class WLANIsolationChecker:
 
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
+            step(
+                f"GET {base}/",
+                f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+            )
             body = r.text.lower()
             if "lan only" in body or "lan interface" in body:
                 evidence.append("Admin portal indicates LAN-only binding in UI ✓")

@@ -450,13 +450,21 @@ class TLSChecker:
         opener = urllib.request.build_opener(NoRedirect())
         try:
             opener.open(f"http://{ip}:{port}/", timeout=3)
+            step(
+                f"GET http://{ip}:{port}/",
+                "HTTP 200 — no redirect to HTTPS",
+            )
             return False  # Got 200 — no redirect
         except urllib.error.HTTPError as e:
+            loc = e.headers.get("Location", "")
+            step(
+                f"GET http://{ip}:{port}/",
+                f"HTTP {e.code} Location: {loc}",
+            )
             if e.code in (301, 302, 307, 308):
-                loc = e.headers.get("Location", "")
                 return loc.startswith("https://")
-        except Exception:
-            pass
+        except Exception as exc:
+            step(f"GET http://{ip}:{port}/", f"Exception: {exc}")
         return False
 
     @staticmethod

@@ -260,6 +260,10 @@ class EndpointDiscovery:
 
             try:
                 r = session.get(url, timeout=5, allow_redirects=True)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
 

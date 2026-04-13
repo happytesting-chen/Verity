@@ -243,6 +243,10 @@ class BruteForceTester:
         for path in LOGIN_PATHS:
             try:
                 r = requests.get(base + path, timeout=5, verify=False)
+                step(
+                    f"GET {base + path}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if "password" in r.text.lower():
                     login_url = base + path
                     action_match = re.search(
@@ -256,8 +260,8 @@ class BruteForceTester:
                     else:
                         login_action = login_url
                     break
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {base + path}", f"Exception: {exc}")
 
         if not login_url:
             evidence.append("HTTP brute-force test: no login form found")
@@ -348,12 +352,21 @@ class BruteForceTester:
             s.connect((ip, port))
             banner = s.recv(256).decode(errors="ignore").strip()
             s.close()
+            step(
+                f"TCP connect {ip}:{port}",
+                "connected",
+            )
+            step(
+                f"Banner grab {ip}:{port}",
+                banner[:500] or "(no banner)",
+            )
             evidence.append(f"SSH service on {ip}:{port}: {banner[:60]}")
             evidence.append(
                 "SSH brute-force lockout requires paramiko or manual testing — "
                 "verify MaxAuthTries and fail2ban/DenyHosts are configured on the device"
             )
         except Exception as exc:
+            step(f"TCP connect {ip}:{port}", f"Exception: {exc}")
             evidence.append(f"SSH not reachable on {ip}:{port}: {exc}")
 
         return issues, evidence

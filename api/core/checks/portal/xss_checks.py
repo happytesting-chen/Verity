@@ -224,6 +224,10 @@ class XSSChecker:
         for path in ["/", "/login", "/status"]:
             try:
                 r = requests.get(base + path, timeout=4, verify=False)
+                step(
+                    f"GET {base + path}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
                 for pattern in DOM_SINK_PATTERNS:
@@ -232,8 +236,8 @@ class XSSChecker:
                             f"Potential DOM XSS sink '{pattern.pattern}' found in {base + path} — "
                             "verify that attacker-controlled data does not reach this sink"
                         )
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {base + path}", f"Exception: {exc}")
 
         if not issues:
             evidence.append("DOM sink analysis: no obvious sinks in scanned pages ✓")
@@ -263,6 +267,10 @@ class XSSChecker:
                         timeout=4,
                         verify=False,
                     )
+                    step(
+                        f"GET {url}?{param}={payload[:200]}",
+                        f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                    )
                     if r.status_code == 200:
                         # Check if probe string appears unencoded in response
                         raw_payload = payload.replace('"', "").replace("'", "")
@@ -273,8 +281,8 @@ class XSSChecker:
                                 "input is not HTML-encoded before rendering"
                             )
                             break
-                except Exception:
-                    pass
+                except Exception as exc:
+                    step(f"GET {url}?{param}={payload[:200]}", f"Exception: {exc}")
 
         if not issues:
             evidence.append(
@@ -294,14 +302,26 @@ class XSSChecker:
             url = base + path
             try:
                 r = session.get(url, timeout=4)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
                 for field in fields:
                     try:
                         # Submit probe as field value
-                        session.post(url, data={field: probe}, timeout=5)
+                        rp = session.post(url, data={field: probe}, timeout=5)
+                        step(
+                            f"POST {url}\nBody: {field}={probe[:200]}",
+                            f"HTTP {rp.status_code} ({len(rp.content)} bytes)\n{rp.text[:5000]}",
+                        )
                         # Re-fetch the page to check if probe is reflected
                         r2 = session.get(url, timeout=4)
+                        step(
+                            f"GET {url}",
+                            f"HTTP {r2.status_code} ({len(r2.content)} bytes)\n{r2.text[:5000]}",
+                        )
                         if probe in r2.text:
                             issues.append(
                                 f"Stored XSS: probe stored and reflected unencoded "
@@ -313,10 +333,10 @@ class XSSChecker:
                                 f"Stored XSS probe not reflected in {field} at {path} ✓"
                             )
                         break
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+                    except Exception as exc:
+                        step(f"POST {url}\nBody: {field}={probe[:200]}", f"Exception: {exc}")
+            except Exception as exc:
+                step(f"GET {url}", f"Exception: {exc}")
 
         if not issues and not evidence:
             evidence.append(

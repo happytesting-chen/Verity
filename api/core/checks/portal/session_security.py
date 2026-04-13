@@ -244,6 +244,10 @@ class SessionSecurityChecker:
         for path in ["/", "/login", "/setup", "/config"]:
             try:
                 r = requests.get(base + path, timeout=4, verify=False)
+                step(
+                    f"GET {base + path}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
                 forms = re.findall(
@@ -357,6 +361,10 @@ class SessionSecurityChecker:
             replay_session.cookies.update(session_cookies)
 
             r = replay_session.get(base + "/status", timeout=5)
+            step(
+                f"GET {base}/status",
+                f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+            )
             body = r.text.lower()
             if r.status_code == 200 and not any(
                 kw in body for kw in ["login", "password", "sign in"]

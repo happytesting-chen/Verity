@@ -3,6 +3,10 @@ modules/scanner.py
 Network scanning using python-nmap (wraps nmap binary).
 """
 
+import os
+import subprocess
+import tempfile
+
 import nmap
 import socket
 import logging
@@ -14,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 # ── Scanning arguments ────────────────────────────────────────────────────────
 NETWORK_DISCOVERY_ARGS = "-sn"
-HOST_SCANNING_ARGS = "-sV -O -sU -sT --script=banner --min-rate 300 -p-"
+HOST_SCANNING_ARGS = "-sV -O -sT --script=banner --min-rate 300 -p-"
 
 
 class NetworkScanner:
@@ -57,9 +61,38 @@ class NetworkScanner:
 
     # ── Full port scan ────────────────────────────────────────────────────────
     def scan(self, target: str) -> dict[str, Any]:
+        cmd = ["nmap"] + HOST_SCANNING_ARGS.split() + [target]
+        cmd_str = " ".join(cmd)
+        logger.debug("[CMD] %s", cmd_str)
+
+        # Run nmap once: human-readable output to stdout, XML to a temp file.
+        # The XML is fed into python-nmap for structured parsing; stdout is kept
+        # verbatim so the report can show the exact nmap output.
+        xml_fd, xml_path = tempfile.mkstemp(suffix=".xml")
+        os.close(xml_fd)
+        raw_output = ""
+        xml_data = ""
+        try:
+            proc = subprocess.run(
+                cmd + ["-oX", xml_path],
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            raw_output = proc.stdout or ""
+            with open(xml_path) as f:
+                xml_data = f.read()
+        except Exception as exc:
+            logger.warning("nmap subprocess error: %s", exc)
+        finally:
+            try:
+                os.unlink(xml_path)
+            except OSError:
+                pass
+
         nm = nmap.PortScanner()
-        logger.debug("[CMD] nmap %s %s", HOST_SCANNING_ARGS, target)
-        nm.scan(hosts=target, arguments=HOST_SCANNING_ARGS)
+        if xml_data.strip():
+            nm.analyse_nmap_xml_scan(xml_data)
 
         hosts = []
         for host in nm.all_hosts():
@@ -94,7 +127,12 @@ class NetworkScanner:
                     "ports": open_ports,
                 }
             )
-        return {"target": target, "hosts": hosts}
+        return {
+            "target": target,
+            "hosts": hosts,
+            "command": cmd_str,
+            "raw_output": raw_output,
+        }
 
     def enumerate_services(self, scan_data: dict) -> dict:
         """Extract and enrich service info from scan results."""

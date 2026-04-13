@@ -177,7 +177,7 @@ class PasswordPolicyChecker:
         evidence = []
 
         # Try default credentials
-        from api.core.ports.service_checks import DEFAULT_CREDENTIALS
+        from api.core.checks.ports.service_checks import DEFAULT_CREDENTIALS
 
         http_creds = [c for c in DEFAULT_CREDENTIALS if c["vendor"] == "generic"]
 
@@ -236,6 +236,10 @@ class PasswordPolicyChecker:
             url = base + path
             try:
                 r = session.get(url, timeout=4)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
                 if "password" not in r.text.lower():
@@ -256,6 +260,10 @@ class PasswordPolicyChecker:
                             },
                             timeout=5,
                         )
+                        step(
+                            f"POST {url}\nBody: new_password={weak_pwd!r}",
+                            f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:5000]}",
+                        )
                         body = resp.text.lower()
                         # Was it rejected?
                         rejected = any(
@@ -263,8 +271,11 @@ class PasswordPolicyChecker:
                         )
                         if not rejected and resp.status_code == 200:
                             weak_accepted.append((weak_pwd, label))
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        step(
+                            f"POST {url}\nBody: new_password={weak_pwd!r}",
+                            f"Exception: {exc}",
+                        )
 
                 if weak_accepted:
                     for pwd, label in weak_accepted:
@@ -305,6 +316,10 @@ class PasswordPolicyChecker:
         for path in PASSWORD_CHANGE_PATHS + ["/settings", "/admin/settings"]:
             try:
                 r = session.get(base + path, timeout=4)
+                step(
+                    f"GET {base + path}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
                 body = r.text.lower()
@@ -348,6 +363,10 @@ class PasswordPolicyChecker:
             )
             resp = urllib.request.urlopen(req, timeout=5)
             body = resp.read().decode()
+            step(
+                f"GET {HIBP_API_URL + prefix}",
+                f"HTTP {resp.status} ({len(body)} bytes)",
+            )
 
             for line in body.splitlines():
                 hash_suffix, count = line.strip().split(":")
@@ -355,6 +374,11 @@ class PasswordPolicyChecker:
                     issues.append(
                         f"Current/test password found in {int(count):,} breach records "
                         "(HIBP k-anonymity check) — device should reject breached passwords"
+                    )
+                    step(
+                        f"HIBP k-anonymity check [SHA1 prefix: {prefix}]",
+                        f"Found in breach database ({int(count):,} occurrences)",
+                        "FAIL — breached password",
                     )
                     return issues, evidence
 

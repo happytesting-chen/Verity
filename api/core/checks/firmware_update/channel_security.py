@@ -249,13 +249,21 @@ class ChannelSecurityChecker:
             try:
                 resp = opener.open(req, timeout=4)
                 # Got 200 on HTTP — server is serving content without redirect
+                step(
+                    f"GET http://{host}/",
+                    f"HTTP 200 — no redirect to HTTPS",
+                )
                 issues.append(
                     f"Firmware update server {host} serves content over plain HTTP (200) — "
                     "should redirect HTTP → HTTPS"
                 )
             except urllib.error.HTTPError as e:
+                loc = e.headers.get("Location", "")
+                step(
+                    f"GET http://{host}/",
+                    f"HTTP {e.code} Location: {loc}",
+                )
                 if e.code in (301, 302, 307, 308):
-                    loc = e.headers.get("Location", "")
                     if loc.startswith("https://"):
                         evidence.append(f"HTTP → HTTPS redirect in place on {host} ✓")
                     else:
@@ -268,7 +276,8 @@ class ChannelSecurityChecker:
                     )
                 else:
                     evidence.append(f"HTTP on {host} returns {e.code}")
-        except Exception:
+        except Exception as exc:
+            step(f"GET http://{host}/", f"Exception: {exc}")
             pass  # Host may not have port 80 open; not a failure
 
         return issues, evidence

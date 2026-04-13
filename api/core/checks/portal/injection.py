@@ -191,6 +191,10 @@ class InjectionChecker:
             url = base + path
             try:
                 r = requests.get(url, timeout=4, verify=False)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if "password" not in r.text.lower():
                     continue
                 # Found login form
@@ -205,6 +209,10 @@ class InjectionChecker:
                             },
                             timeout=5,
                             verify=False,
+                        )
+                        step(
+                            f"POST {url}\nBody: username={payload!r}, password=test",
+                            f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:5000]}",
                         )
                         body = resp.text.lower()
                         if any(ind in body for ind in SQL_ERROR_INDICATORS):
@@ -243,11 +251,14 @@ class InjectionChecker:
                                 f"FAIL — SQL injection auth bypass ({label})",
                             )
                             break
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        step(
+                            f"POST {url}\nBody: username={payload!r}, password=test",
+                            f"Exception: {exc}",
+                        )
                 break  # Only test the first found login form
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {url}", f"Exception: {exc}")
 
         if not issues:
             step(
@@ -269,11 +280,19 @@ class InjectionChecker:
             url = base + path
             try:
                 r = session.get(url, timeout=4)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code != 200:
                     continue
                 for payload, label in SQL_PAYLOADS[:4]:
                     try:
                         resp = session.get(f"{url}?q={payload}", timeout=5)
+                        step(
+                            f"GET {url}?q={payload}",
+                            f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:5000]}",
+                        )
                         body = resp.text.lower()
                         if any(ind in body for ind in SQL_ERROR_INDICATORS):
                             issues.append(
@@ -281,10 +300,10 @@ class InjectionChecker:
                                 "SQL error visible in response"
                             )
                             break
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+                    except Exception as exc:
+                        step(f"GET {url}?q={payload}", f"Exception: {exc}")
+            except Exception as exc:
+                step(f"GET {url}", f"Exception: {exc}")
 
         if not issues:
             evidence.append("SQL injection on authenticated pages: no errors found ✓")
@@ -301,6 +320,10 @@ class InjectionChecker:
             url = base + path
             try:
                 r = session.get(url, timeout=4)
+                step(
+                    f"GET {url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
+                )
                 if r.status_code not in (200, 401, 403):
                     continue
                 tested = True
@@ -313,6 +336,10 @@ class InjectionChecker:
                                 url,
                                 data={field: test_input},
                                 timeout=6,
+                            )
+                            step(
+                                f"POST {url}\nBody: {field}={test_input[:200]}",
+                                f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:5000]}",
                             )
                             body = resp.text.lower()
                             if any(ind in body for ind in CMD_SUCCESS_INDICATORS):
@@ -327,12 +354,15 @@ class InjectionChecker:
                                     f"FAIL — command injection ({label})",
                                 )
                                 break
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            step(
+                                f"POST {url}\nBody: {field}={test_input[:200]}",
+                                f"Exception: {exc}",
+                            )
                     if issues:
                         break
-            except Exception:
-                pass
+            except Exception as exc:
+                step(f"GET {url}", f"Exception: {exc}")
 
         if not tested:
             step(
