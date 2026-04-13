@@ -6,7 +6,7 @@ Supports: llama3, mistral, phi3, codellama, etc.
 
 import logging
 
-from api.core.ai_services import ServiceManager
+from .service_manager import ServiceManager
 
 logger = logging.getLogger(__name__)
 
