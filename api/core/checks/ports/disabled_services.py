@@ -362,9 +362,10 @@ class DisabledServicesChecker:
             7547: "TR-069 — should be disabled by default",
         }
 
-        # Ports expected to be open on routers and IP cameras
+        # Ports expected to be open on routers and IP cameras.
+        # SSH (22) is intentionally excluded: consumer devices should not
+        # expose SSH by default — any open SSH port warrants justification.
         EXPECTED_PORTS = {
-            22: "SSH — remote management",
             53: "DNS — router LAN resolver",
             80: "HTTP — device admin interface",
             443: "HTTPS — device admin interface (secure)",
