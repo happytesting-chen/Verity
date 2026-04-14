@@ -21,6 +21,8 @@ import { AuditResult } from '@/components/audit-result'
 import { AuditProgress } from '@/components/audit-progress'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/badge'
+import { Dialog, DialogBody, DialogTitle } from '@/components/dialog'
+import { AuditForm, AuditFormData } from '@/components/audit-form'
 
 export default function Home() {
   const [socket, setSocket] = useState<Socket | null>(null)
@@ -29,13 +31,14 @@ export default function Home() {
   const [discoverMessage, setDiscoverMessage] = useState('')
   const [discoveredHosts, setDiscoveredHosts] = useState<Host[]>()
 
+  const [targetIP, setTargetIP] = useState<string>('')
+  const [auditFormIsOpen, setAuditFormIsOpen] = useState(false)
   const [auditJobs, setAuditJobs] = useState<Record<string, AuditJob>>({})
   const [activeJob, setActiveJob] = useState<AuditJob | null>(null)
   const [jobCompleted, setJobCompleted] = useState(false)
   const [displayJob, setDisplayJob] = useState<AuditJob | null>(null)
 
   const [staticAnalyserIsOpen, setStaticAnalyserIsOpen] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   useEffect(() => {
     if (jobCompleted && activeJob !== null) {
@@ -87,60 +90,24 @@ export default function Home() {
   }
 
   const auditHost = (ip: string): void => {
-    ;(document.getElementById('target-ip') as HTMLInputElement).value = ip
-    startAudit(socket)
+    setTargetIP(ip)
+    startAudit(ip, {})
   }
 
   // ── Start Audit ────────────────────────────────────────────────────────────
-  const startAudit = async (socket: Socket | null): Promise<void> => {
-    const target = (
-      document.getElementById('target-ip') as HTMLInputElement
-    ).value.trim()
-    if (!target) {
+  const startAudit = async (ip: string, formData: AuditFormData): Promise<void> => {
+    if (!ip.trim()) {
       alert('Enter a target IP or subnet')
       return
     }
-
-    const portalUrl = (
-      document.getElementById('portal-url') as HTMLInputElement
-    ).value.trim()
-    const portalUsername = (
-      document.getElementById('portal-username') as HTMLInputElement
-    ).value.trim()
-    const portalPassword = (
-      document.getElementById('portal-password') as HTMLInputElement
-    ).value.trim()
-    const firmwareDir = (
-      document.getElementById('firmware-dir') as HTMLInputElement
-    ).value.trim()
-    const firmwarePath = (
-      document.getElementById('firmware-path') as HTMLInputElement
-    ).value.trim()
-    const updateUrl = (
-      document.getElementById('update-url') as HTMLInputElement
-    ).value.trim()
-    const pcapPath = (
-      document.getElementById('pcap-path') as HTMLInputElement
-    ).value.trim()
 
     try {
       const response: Response = await fetch('/api/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          target,
-          test_exploits: (document.getElementById('opt-exploits') as HTMLInputElement)
-            .checked,
-          vendor_url: (
-            document.getElementById('vendor-url') as HTMLInputElement
-          ).value.trim(),
-          portal_url: portalUrl || undefined,
-          portal_username: portalUsername || undefined,
-          portal_password: portalPassword || undefined,
-          firmware_dir: firmwareDir || undefined,
-          firmware_path: firmwarePath || undefined,
-          update_url: updateUrl || undefined,
-          pcap_path: pcapPath || undefined,
+          target: ip,
+          ...formData,
         }),
       })
 
@@ -154,6 +121,7 @@ export default function Home() {
       setActiveJob(job)
       socket?.emit('subscribe', { job_id: job.job_id })
       refreshJobs()
+      setAuditFormIsOpen(false)
     } catch (e) {
       alert('Failed: ' + (e as Error).message)
       setActiveJob(null)
@@ -330,16 +298,16 @@ export default function Home() {
       if (data.firmware_dir) {
         ;(document.getElementById('firmware-dir') as HTMLInputElement).value =
           data.firmware_dir
-        if (!advancedOpen) {
-          setAdvancedOpen(true)
-        }
+        // if (!advancedOpen) {
+        //   setAdvancedOpen(true)
+        // }
       }
       if (data.firmware_path) {
         ;(document.getElementById('firmware-path') as HTMLInputElement).value =
           data.firmware_path
-        if (!advancedOpen) {
-          setAdvancedOpen(true)
-        }
+        // if (!advancedOpen) {
+        //   setAdvancedOpen(true)
+        // }
       }
     } catch (e) {
       statusEl.textContent = 'Upload failed: ' + (e as Error).message
@@ -408,103 +376,12 @@ export default function Home() {
             className="bg-surface border-border flex min-h-0 w-75 flex-none flex-col overflow-x-hidden overflow-y-auto border-r"
           >
             <div className="border-border border-b p-4">
-              <div className="text-muted mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
-                Target
-              </div>
-              <input
-                className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-                id="target-ip"
-                placeholder="192.168.1.1 or 192.168.1.0/24"
-              />
-              <div className="mt-2.5">
-                <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
-                  <input type="checkbox" id="opt-exploits" className="accent-accent" />{' '}
-                  Run exploit validation tests
-                </label>
-                <label className="text-muted hover:text-text mt-1 flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
-                  <input
-                    type="checkbox"
-                    id="opt-cls"
-                    defaultChecked
-                    className="accent-accent"
-                  />{' '}
-                  CSA CLS(IoT) Level 4 audit
-                </label>
-              </div>
-              <input
-                className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mt-2 mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.8em] transition-colors outline-none"
-                id="vendor-url"
-                placeholder="Vendor URL for VDP check (optional)"
-              />
-
-              {/* Advanced / SP-151-5 options */}
-              <button
-                className="text-muted hover:text-text mt-2 mb-1 flex w-full cursor-pointer items-center gap-1.5 border-none bg-transparent p-0 font-mono text-[0.72em] tracking-[1.5px] uppercase transition-colors"
-                onClick={() => setAdvancedOpen((o) => !o)}
-                type="button"
-              >
-                <span>{advancedOpen ? '▾' : '▸'}</span>
-                <span>SP-151-5 Options</span>
-              </button>
-
-              {advancedOpen && (
-                <div className="border-border2 mt-0.5 mb-1.5 flex flex-col gap-1.5 rounded-md border p-2.5">
-                  <div className="text-muted mb-0.5 font-mono text-[0.66em] tracking-[1.5px] uppercase">
-                    Portal / Web Interface
-                  </div>
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="portal-url"
-                    placeholder="Portal URL (e.g. http://192.168.1.1)"
-                  />
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="portal-username"
-                    placeholder="Admin username (optional)"
-                    autoComplete="off"
-                  />
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="portal-password"
-                    type="password"
-                    placeholder="Admin password (optional)"
-                    autoComplete="new-password"
-                  />
-                  <div className="text-muted mt-1 mb-0.5 font-mono text-[0.66em] tracking-[1.5px] uppercase">
-                    Firmware
-                  </div>
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="firmware-dir"
-                    placeholder="Extracted firmware dir path (FW-2/FW-3)"
-                  />
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="firmware-path"
-                    placeholder="Raw firmware binary path (FU-5)"
-                  />
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="update-url"
-                    placeholder="Update channel URL (FU-1)"
-                  />
-                  <div className="text-muted mt-1 mb-0.5 font-mono text-[0.66em] tracking-[1.5px] uppercase">
-                    Traffic Capture
-                  </div>
-                  <input
-                    className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-                    id="pcap-path"
-                    placeholder="PCAP file path (CO-4/CO-5)"
-                  />
-                </div>
-              )}
-
               <Button
                 colorful
                 disabled={activeJob !== null}
-                onClick={() => startAudit(socket)}
+                onClick={() => setAuditFormIsOpen(true)}
               >
-                ▶ START AUDIT
+                CONDUCT AUDIT
               </Button>
             </div>
 
@@ -718,6 +595,17 @@ export default function Home() {
           </div>
         </div>
       </div>
+
+      <Dialog size="2xl" open={auditFormIsOpen} onClose={setAuditFormIsOpen}>
+        <DialogTitle>New Audit</DialogTitle>
+        <DialogBody>
+          <AuditForm
+            targetIP={targetIP}
+            setTargetIP={(ip) => setTargetIP(ip)}
+            startAudit={startAudit}
+          />
+        </DialogBody>
+      </Dialog>
     </>
   )
 }
