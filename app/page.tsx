@@ -91,7 +91,7 @@ export default function Home() {
 
   const auditHost = (ip: string): void => {
     setTargetIP(ip)
-    startAudit(ip, {})
+    setAuditFormIsOpen(true)
   }
 
   // ── Start Audit ────────────────────────────────────────────────────────────
