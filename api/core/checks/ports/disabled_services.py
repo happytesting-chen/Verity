@@ -362,17 +362,41 @@ class DisabledServicesChecker:
             7547: "TR-069 — should be disabled by default",
         }
 
+        # Ports expected to be open on routers and IP cameras
+        EXPECTED_PORTS = {
+            22: "SSH — remote management",
+            53: "DNS — router LAN resolver",
+            80: "HTTP — device admin interface",
+            443: "HTTPS — device admin interface (secure)",
+            554: "RTSP — IP camera video streaming",
+            8080: "HTTP alternate — admin interface",
+            8443: "HTTPS alternate — admin interface (secure)",
+            8554: "RTSP alternate — IP camera streaming",
+        }
+
         for port, reason in RISKY_UNNECESSARY.items():
             if port in ports:
                 issues.append(f"Port {port} open: {reason}")
 
-        if len(ports) > 10:
+        # Flag ports that are neither risky-known nor expected for this device class
+        unexpected = [
+            p for p in ports
+            if p not in RISKY_UNNECESSARY and p not in EXPECTED_PORTS
+        ]
+        for port in sorted(unexpected):
             issues.append(
-                f"{len(ports)} ports open — excessive attack surface "
-                "(SP-151-5 §2.2.1 requires disabling unused interfaces)"
+                f"Port {port} open — not a standard router/camera port; "
+                "verify this service is required"
             )
 
         evidence.append(f"Total open ports: {len(ports)} — {sorted(ports)}")
+        if EXPECTED_PORTS:
+            expected_open = sorted(p for p in ports if p in EXPECTED_PORTS)
+            if expected_open:
+                evidence.append(
+                    f"Expected ports open: {expected_open} "
+                    f"({', '.join(EXPECTED_PORTS[p].split(' — ')[0] for p in expected_open)})"
+                )
 
         result = "FAIL" if issues else "PASS"
         return {
