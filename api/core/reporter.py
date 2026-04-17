@@ -174,8 +174,8 @@ class ReportGenerator:
   .prov-detail strong{{color:#c9d1d9}}
   .step-block{{background:#0d1117;border:1px solid #30363d;border-radius:5px;margin:6px 0;font-family:'Courier New',monospace;font-size:.78em;overflow:hidden}}
   .step-action{{padding:5px 10px;color:#79c0ff;border-bottom:1px solid #21262d;white-space:pre-wrap;word-break:break-word}}
-  .step-response{{padding:5px 10px;color:#c9d1d9;white-space:pre-wrap;word-break:break-word}}
-  .evidence-code{{background:#0d1117;border:1px solid #30363d;border-radius:4px;margin:4px 0;padding:6px 10px;font-family:'Courier New',monospace;font-size:.78em;color:#3fb950;white-space:pre;word-break:break-word;overflow-x:auto;display:block}}
+  .step-response{{padding:5px 10px;color:#c9d1d9;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto}}
+  .evidence-code{{background:#0d1117;border:1px solid #30363d;border-radius:4px;margin:4px 0;padding:6px 10px;font-family:'Courier New',monospace;font-size:.78em;color:#3fb950;white-space:pre-wrap;word-break:break-word;overflow-x:auto;overflow-y:auto;max-height:300px;display:block}}
   .step-verdict-pass{{padding:4px 10px;color:#3fb950;border-top:1px solid #21262d;font-size:.9em}}
   .step-verdict-fail{{padding:4px 10px;color:#da3633;border-top:1px solid #21262d;font-size:.9em}}
   .summary-bar{{display:flex;gap:15px;margin:15px 0;flex-wrap:wrap}}
@@ -523,6 +523,11 @@ class ReportGenerator:
                     else ""
                 )
 
+                evidence_html = ""
+                for ev in c.get("evidence", []):
+                    evidence_html += f'<div class="appendix-label">EVIDENCE</div><pre class="evidence-code">{_esc(ev)}</pre>'
+                steps_html = self._steps_html(c.get("test_steps", []))
+
                 html += f"""
                 <div class="prov-row">
                   <div class="prov-header">
@@ -530,10 +535,10 @@ class ReportGenerator:
                     <span class="prov-title">{_esc(title)}</span>
                     {badge}
                   </div>
-                  {issues_html}{remediation_html}{ref_html}
+                  {issues_html}{remediation_html}{ref_html}{evidence_html}{steps_html}
                 </div>"""
 
-                # Collect evidence for appendix
+                # Collect for appendix (kept for CLS/static/exploit use; SP-151-5 appendix removed)
                 steps = c.get("test_steps", [])
                 evidence = c.get("evidence", [])
                 if evidence or steps:
@@ -563,19 +568,18 @@ class ReportGenerator:
     ) -> str:
         """
         Build the Detailed Evidence Appendix section at the bottom of the report.
-        Order: Port scan → SP-151-5 tests (§2.2–§2.9) → SP-151-4 Network →
-               SP-151-4 Static → Exploit Validation
+        SP-151-5 evidence is now inline under each check, so the appendix covers:
+        Port scan → SP-151-4 Network → SP-151-4 Static → Exploit Validation
         """
         exploit_tests = exploit_tests or []
         exploit_with_steps = [t for t in exploit_tests if t.get("test_steps")]
 
         has_scan = scan.get("command") or scan.get("raw_output")
-        has_sp151 = any(g["checks"] for g in sp151_evidence)
         has_cls = bool(cls_evidence)
         has_static = bool(static_evidence)
         has_exploit = bool(exploit_with_steps)
 
-        if not (has_scan or has_sp151 or has_cls or has_static or has_exploit):
+        if not (has_scan or has_cls or has_static or has_exploit):
             return ""
 
         body = ""
@@ -591,24 +595,6 @@ class ReportGenerator:
               </div>
               <div class="appendix-test-body">{scan_ev}</div>
             </div>"""
-
-        # SP-151-5 grouped evidence
-        for group in sp151_evidence:
-            group_label = group["group"]
-            body += f'<div class="group-header" style="margin-top:24px">{_esc(group_label)}</div>'
-            for chk in group["checks"]:
-                ev_html = ""
-                for ev in chk.get("evidence", []):
-                    ev_html += f'<pre class="evidence-code">{_esc(ev)}</pre>'
-                steps_html = self._steps_html(chk.get("steps", []))
-                body += f"""
-                <div class="appendix-test">
-                  <div class="appendix-test-header">
-                    <span class="appendix-test-id">{_esc(chk['id'])}</span>
-                    <span class="appendix-test-title">{_esc(chk['title'])}</span>
-                  </div>
-                  <div class="appendix-test-body">{ev_html}{steps_html}</div>
-                </div>"""
 
         # SP-151-4 Network Compliance evidence
         if cls_evidence:
