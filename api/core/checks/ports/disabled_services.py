@@ -64,7 +64,7 @@ class DisabledServicesChecker:
             issues += i
             evidence += e
 
-            i, e = self._check_nat_pmp(ip)
+            i, e = self._check_nat_pmp(ip, ports)
             issues += i
             evidence += e
 
@@ -168,15 +168,32 @@ class DisabledServicesChecker:
     # ── UPnP / SSDP check ────────────────────────────────────────────────────
 
     def _check_upnp(self, ip: str, ports: list) -> tuple[list, list]:
-        """Send SSDP M-SEARCH to port 1900 and to unicast; check for response."""
+        """
+        Confirm UPnP status using the nmap scan result for UDP/1900.
+
+        If the scan found port 1900 open (or open|filtered), send an active
+        SSDP M-SEARCH probe to confirm.  If the scan did not find 1900 at all,
+        record it as not detected without probing.
+        """
         issues = []
         evidence = []
 
         if 1900 not in ports:
-            evidence.append(f"UPnP port 1900 not open on {ip} ✓")
+            evidence.append(
+                f"UPnP UDP/1900 not found in nmap scan on {ip} — likely disabled ✓"
+            )
+            step(
+                f"UPnP check — {ip}",
+                "UDP/1900 not present in scan results",
+                "PASS — port not detected",
+            )
             return issues, evidence
 
-        # Port is open — try unicast SSDP to confirm it responds
+        step(
+            f"UPnP check — {ip}",
+            "UDP/1900 found in scan results — sending SSDP M-SEARCH probe",
+        )
+        # Port is open/open|filtered — try unicast SSDP to confirm it responds
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.settimeout(3)
@@ -220,10 +237,33 @@ class DisabledServicesChecker:
 
     # ── NAT-PMP check ─────────────────────────────────────────────────────────
 
-    def _check_nat_pmp(self, ip: str) -> tuple[list, list]:
-        """Send a NAT-PMP external address request to UDP/5351."""
+    def _check_nat_pmp(self, ip: str, ports: list) -> tuple[list, list]:
+        """
+        Confirm NAT-PMP status using the nmap scan result for UDP/5351.
+
+        If the scan found port 5351 open (or open|filtered), send an active
+        NAT-PMP external-address probe to confirm.  If the scan did not find
+        5351 at all, record it as not detected without probing.
+        """
         issues = []
         evidence = []
+
+        if 5351 not in ports:
+            evidence.append(
+                f"NAT-PMP UDP/5351 not found in nmap scan on {ip} — likely disabled ✓"
+            )
+            step(
+                f"NAT-PMP check — {ip}",
+                "UDP/5351 not present in scan results",
+                "PASS — port not detected",
+            )
+            return issues, evidence
+
+        # Port was detected by the scan — send active probe to confirm
+        step(
+            f"NAT-PMP check — {ip}",
+            "UDP/5351 found in scan results — sending active probe",
+        )
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.settimeout(2)
@@ -243,7 +283,8 @@ class DisabledServicesChecker:
                 )
             else:
                 evidence.append(
-                    f"NAT-PMP UDP/5351 probe returned empty response on {ip}"
+                    f"NAT-PMP UDP/5351 probe returned empty response on {ip} — "
+                    "port detected in scan but no protocol response"
                 )
                 step(
                     f"NAT-PMP external-address request → {ip}:5351/UDP",
@@ -251,14 +292,17 @@ class DisabledServicesChecker:
                     "INCONCLUSIVE",
                 )
         except socket.timeout:
-            evidence.append(f"NAT-PMP UDP/5351 timed out on {ip} — likely disabled ✓")
+            evidence.append(
+                f"NAT-PMP UDP/5351 timed out on {ip} — "
+                "port seen in scan but no response to probe ✓"
+            )
             step(
                 f"NAT-PMP external-address request → {ip}:5351/UDP",
-                "Timeout — no response",
-                "PASS — likely disabled",
+                "Timeout — no response to probe",
+                "PASS — likely disabled or filtered",
             )
-        except Exception:
-            evidence.append(f"NAT-PMP UDP/5351 not responding on {ip} ✓")
+        except Exception as exc:
+            evidence.append(f"NAT-PMP UDP/5351 probe inconclusive on {ip}: {exc}")
 
         return issues, evidence
 
@@ -366,10 +410,11 @@ class DisabledServicesChecker:
         # SSH (22) is intentionally excluded: consumer devices should not
         # expose SSH by default — any open SSH port warrants justification.
         EXPECTED_PORTS = {
-            53: "DNS — router LAN resolver",
-            80: "HTTP — device admin interface",
-            443: "HTTPS — device admin interface (secure)",
-            554: "RTSP — IP camera video streaming",
+            53:   "DNS — router LAN resolver",
+            67:   "DHCP server",
+            80:   "HTTP — device admin interface",
+            443:  "HTTPS — device admin interface (secure)",
+            554:  "RTSP — IP camera video streaming",
             8080: "HTTP alternate — admin interface",
             8443: "HTTPS alternate — admin interface (secure)",
             8554: "RTSP alternate — IP camera streaming",
