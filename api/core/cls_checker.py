@@ -56,12 +56,29 @@ class CLSChecker:
         self._injection = InjectionChecker()
 
     def run_all(
-        self, scan_data: dict, enum_data: dict, vendor_info: dict | None = None
+        self,
+        scan_data: dict,
+        enum_data: dict,
+        vendor_info: dict | None = None,
+        prior_sp151: dict | None = None,
     ) -> dict:
         """
         Entry point — runs all automated CLS checks.
-        vendor_info: optional dict with keys: vendor_url, vendor_name
+
+        Args:
+            scan_data:    Nmap scan result dict (from NetworkScanner.scan).
+            enum_data:    Service enumeration dict.
+            vendor_info:  Optional dict with keys: vendor_url, vendor_name.
+            prior_sp151:  Optional dict of already-computed SP-151-5 results
+                          (keys: 'co2', 'co3') produced by TLSChecker.  When
+                          present, the matching CLS TLS provisions are derived
+                          from those results instead of re-probing each host,
+                          eliminating duplicate TLS handshakes.
+                          Expected keys:
+                            co2 → SP-151-5 §2.5.2 result (run_2_5_2)
+                            co3 → SP-151-5 §2.5.3 result (run_2_5_3)
         """
+        ps = prior_sp151 or {}
         hosts = scan_data.get("hosts", [])
         results = []
 
@@ -79,30 +96,79 @@ class CLSChecker:
                 for p in host.get("ports", [])
             }
 
-            results += [
-                # §2.8.2 — Default passwords (SP-151-4 §5.1-1)
-                self._passwords.check_2_8_2_network(ip, ports, banners),
-                # §2.5.2 — TLS on auth channels (SP-151-4 §5.1-3)
-                self._tls.check_2_5_2_auth_channel(ip, ports, banners),
-                # §2.8.1 — Brute-force protection (SP-151-4 §5.1-5)
-                self._brute_force.check_2_8_1_network(ip, ports),
-                # §2.4.1 — Encrypted update channel (SP-151-4 §5.3-7)
-                self._channel.check_2_4_1_network(ip, ports, banners),
-                # §2.5.2 — Secure comms / cleartext protocols (SP-151-4 §5.5-1)
-                self._tls.check_2_5_2_network(ip, ports, banners),
-                # §2.6.2 — Auth before security-relevant changes (SP-151-4 §5.5-5)
-                self._auth_bypass.check_2_6_2_network(ip, ports),
-                # §2.5.3 — Remote access TLS (SP-151-4 §5.5-7)
-                self._tls.check_2_5_3_remote_access(ip, ports, banners),
-                # §2.2.1 — Unused interfaces disabled (SP-151-4 §5.6-1)
-                self._disabled_svc.check_2_2_1_network(ip, ports, banners),
-                # §2.6.2 — No unauthenticated info disclosure (SP-151-4 §5.6-2)
-                self._auth_bypass.check_2_6_2_disclosure(ip, ports, banners),
-                # §2.9.3 — Debug interfaces disabled (SP-151-4 §5.6-4)
-                self._disabled_svc.check_2_9_3(ip, ports),
-                # §2.6.3 — Input validation / fuzzing (SP-151-4 §5.13-1)
-                self._injection.check_2_6_3_network(ip, ports),
-            ]
+            # §2.8.2 — Default passwords (SP-151-4 §5.1-1)
+            results.append(self._passwords.check_2_8_2_network(ip, ports, banners))
+
+            # §2.5.2 — TLS on auth channels (SP-151-4 §5.1-3)
+            # Skipped per-host when co2 SP-151-5 result is available (added below).
+            if "co2" not in ps:
+                results.append(self._tls.check_2_5_2_auth_channel(ip, ports, banners))
+
+            # §2.8.1 — Brute-force protection (SP-151-4 §5.1-5)
+            results.append(self._brute_force.check_2_8_1_network(ip, ports))
+
+            # §2.4.1 — Encrypted update channel (SP-151-4 §5.3-7)
+            results.append(self._channel.check_2_4_1_network(ip, ports, banners))
+
+            # §2.5.2 — Secure comms / cleartext protocols (SP-151-4 §5.5-1)
+            # Skipped per-host when co2 SP-151-5 result is available (added below).
+            if "co2" not in ps:
+                results.append(self._tls.check_2_5_2_network(ip, ports, banners))
+
+            # §2.6.2 — Auth before security-relevant changes (SP-151-4 §5.5-5)
+            results.append(self._auth_bypass.check_2_6_2_network(ip, ports))
+
+            # §2.5.3 — Remote access TLS (SP-151-4 §5.5-7)
+            # Skipped per-host when co3 SP-151-5 result is available (added below).
+            if "co3" not in ps:
+                results.append(self._tls.check_2_5_3_remote_access(ip, ports, banners))
+
+            # §2.2.1 — Unused interfaces disabled (SP-151-4 §5.6-1)
+            results.append(self._disabled_svc.check_2_2_1_network(ip, ports, banners))
+
+            # §2.6.2 — No unauthenticated info disclosure (SP-151-4 §5.6-2)
+            results.append(self._auth_bypass.check_2_6_2_disclosure(ip, ports, banners))
+
+            # §2.9.3 — Debug interfaces disabled (SP-151-4 §5.6-4)
+            results.append(self._disabled_svc.check_2_9_3(ip, ports))
+
+            # §2.6.3 — Input validation / fuzzing (SP-151-4 §5.13-1)
+            results.append(self._injection.check_2_6_3_network(ip, ports))
+
+        # Derive CLS provisions from prior SP-151-5 results where available,
+        # replacing the per-host probes that were skipped in the loop above.
+        if "co2" in ps:
+            # co2 covers cleartext management → maps to 5.1-3 (auth channel crypto)
+            # and 5.5-1 (secure comms / cleartext protocols).
+            results.append(
+                self._sp151_to_cls(
+                    ps["co2"],
+                    provision="5.1-3",
+                    title="Best-Practice Cryptography on Authentication",
+                    cls_level=1,
+                    reference="CCC SP-151-4 §5.1-3 | CCC SP-151-5 §2.5.2",
+                )
+            )
+            results.append(
+                self._sp151_to_cls(
+                    ps["co2"],
+                    provision="5.5-1",
+                    title="Secure Communications (Best-Practice Cryptography)",
+                    cls_level=2,
+                    reference="CCC SP-151-4 §5.5-1 | CCC SP-151-5 §2.5.2",
+                )
+            )
+        if "co3" in ps:
+            # co3 covers TLS quality → maps to 5.5-7 (remote access via TLS only).
+            results.append(
+                self._sp151_to_cls(
+                    ps["co3"],
+                    provision="5.5-7",
+                    title="Remote Access Protected (TLS Only / Disabled by Default)",
+                    cls_level=2,
+                    reference="CCC SP-151-4 §5.5-7 | CCC SP-151-5 §2.5.3",
+                )
+            )
 
         # Network-independent checks
         vendor_url = (vendor_info or {}).get("vendor_url", "")
@@ -249,6 +315,32 @@ class CLSChecker:
                 "update procedures until resolution",
             ],
             "reference": "CCC SP-151-4 §5.2-1 | ISO/IEC 29147:2018",
+        }
+
+    @staticmethod
+    def _sp151_to_cls(
+        sp151_result: dict,
+        provision: str,
+        title: str,
+        cls_level: int,
+        reference: str,
+    ) -> dict:
+        """Convert an aggregated SP-151-5 check result into a CLS provision dict.
+
+        Used to map SP-151-5 results computed earlier in the audit pipeline into
+        the CLS provision schema, so the CLS checker does not re-probe the same
+        network targets.
+        """
+        return {
+            "provision": provision,
+            "title": title,
+            "cls_level": cls_level,
+            "result": sp151_result.get("result", "MANUAL"),
+            "issues": list(sp151_result.get("issues", [])),
+            "evidence": list(sp151_result.get("evidence", [])),
+            "test_steps": sp151_result.get("test_steps", []),
+            "remediation": list(sp151_result.get("remediation", [])),
+            "reference": reference,
         }
 
     @staticmethod
