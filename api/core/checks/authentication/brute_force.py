@@ -23,7 +23,7 @@ from api.core.evidence import step_begin, step, step_end
 logger = logging.getLogger(__name__)
 
 # Number of rapid attempts before expecting lockout
-LOCKOUT_ATTEMPT_THRESHOLD = 5
+LOCKOUT_ATTEMPT_THRESHOLD = 10
 # Dummy credentials for lockout testing
 WRONG_CREDENTIALS = [
     ("admin", "wrongpassword1"),
@@ -32,9 +32,11 @@ WRONG_CREDENTIALS = [
     ("admin", "wrongpassword4"),
     ("admin", "wrongpassword5"),
     ("admin", "wrongpassword6"),
+    ("admin", "wrongpassword7"),
+    ("admin", "wrongpassword8"),
+    ("admin", "wrongpassword9"),
+    ("admin", "wrongpassword10"),
 ]
-
-LOGIN_PATHS = ["/login", "/admin/login", "/", "/admin", "/cgi-bin/login.cgi"]
 
 # Response indicators that suggest lockout is active
 LOCKOUT_INDICATORS = [
@@ -71,6 +73,7 @@ class BruteForceTester:
     def run_2_8_1(
         self,
         portal_url: str | None = None,
+        username: str | None = None,
         ssh_ip: str | None = None,
         ssh_port: int = 22,
     ) -> dict:
@@ -79,6 +82,9 @@ class BruteForceTester:
 
         Args:
             portal_url: Base URL of the admin portal for HTTP auth testing.
+            username:   Portal username from the audit form.  When None, the
+                        login form is treated as password-only and no username
+                        field is submitted during brute-force attempts.
             ssh_ip: IP of the SSH service for SSH lockout testing.
             ssh_port: SSH port (default 22).
         """
@@ -87,7 +93,7 @@ class BruteForceTester:
         evidence = []
 
         if portal_url:
-            http_issues, http_ev = self._test_http_lockout(portal_url)
+            http_issues, http_ev = self._test_http_lockout(portal_url, username)
             issues += http_issues
             evidence += http_ev
 
@@ -127,87 +133,39 @@ class BruteForceTester:
 
     def check_2_8_1_network(self, ip: str, ports: list) -> dict:
         """
-        2.8.1 — Verify brute-force lockout on network-accessible auth interfaces.
+        2.8.1 — Verify brute-force lockout on non-web auth interfaces (SSH, Telnet, FTP).
+        HTTP brute-force is handled by run_2_8_1 / _test_http_lockout.
         Network-scan level check used by the CLS compliance assessment.
         """
-        import base64
-        import ssl as _ssl
-        import urllib.request
-        import urllib.error
-
         issues = []
         evidence = []
 
-        http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
-        for port in http_ports[:1]:
-            scheme = "https" if port in (443, 8443) else "http"
-            locked_out = False
-            attempts = 0
-            for i in range(12):
-                try:
-                    cred = base64.b64encode(f"admin:wrongpassword{i}".encode()).decode()
-                    req = urllib.request.Request(
-                        f"{scheme}://{ip}:{port}/",
-                        headers={
-                            "Authorization": f"Basic {cred}",
-                            "User-Agent": "Mozilla/5.0",
-                        },
-                    )
-                    ctx = _ssl.create_default_context()
-                    ctx.check_hostname = False
-                    ctx.verify_mode = _ssl.CERT_NONE
-                    try:
-                        urllib.request.urlopen(
-                            req,
-                            timeout=3,
-                            context=ctx if scheme == "https" else None,
-                        )
-                    except urllib.error.HTTPError as e:
-                        attempts += 1
-                        if e.code == 429:
-                            locked_out = True
-                            break
-                        elif e.code == 403 and i >= 5:
-                            locked_out = True
-                            break
-                except Exception:
-                    break
+        # ── SSH (port 22) ───────────────────────────────────────────────────────
+        ssh_ports = [p for p in ports if p == 22]
+        for port in ssh_ports:
+            ssh_issues, ssh_ev = self._test_ssh_lockout_network(ip, port)
+            issues += ssh_issues
+            evidence += ssh_ev
 
-            if locked_out:
-                evidence.append(
-                    f"Rate limiting confirmed on port {port} after {attempts} attempts ✓"
-                )
-                if attempts > 0:
-                    charset, pw_len = 94, 8
-                    keyspace = charset**pw_len
-                    days = keyspace / (attempts * 2 * 2)
-                    if days >= 100:
-                        evidence.append(
-                            f"Brute-force estimate: {days:.0f} days (≥100 ✓)"
-                        )
-                    else:
-                        issues.append(
-                            f"Rate limiting insufficient — brute-force feasible in "
-                            f"{days:.0f} days (CSA requires ≥100 days)"
-                        )
-            else:
-                issues.append(
-                    f"No rate limiting on port {port} after {attempts} attempts — "
-                    "brute-force attack not mitigated"
-                )
+        # ── Telnet (ports 23, 2323) ─────────────────────────────────────────────
+        telnet_ports = [p for p in ports if p in (23, 2323)]
+        for port in telnet_ports:
+            tel_issues, tel_ev = self._test_telnet_lockout(ip, port)
+            issues += tel_issues
+            evidence += tel_ev
 
-        if 22 in ports:
-            banner = ""
-            try:
-                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                s.settimeout(3)
-                s.connect((ip, 22))
-                banner = s.recv(256).decode(errors="ignore").strip()
-                s.close()
-            except Exception:
-                pass
-            if banner:
-                evidence.append(f"SSH on port 22: {banner[:80]}")
+        # ── FTP (port 21) ───────────────────────────────────────────────────────
+        ftp_ports = [p for p in ports if p == 21]
+        for port in ftp_ports:
+            ftp_issues, ftp_ev = self._test_ftp_lockout(ip, port)
+            issues += ftp_issues
+            evidence += ftp_ev
+
+        if not ssh_ports and not telnet_ports and not ftp_ports:
+            evidence.append(
+                "No non-web auth interfaces (SSH/Telnet/FTP) detected — "
+                "brute-force protection on those services not applicable"
+            )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
@@ -218,16 +176,200 @@ class BruteForceTester:
             "issues": issues,
             "evidence": evidence,
             "remediation": [
-                "Implement account lockout after 5–10 failed attempts",
+                "Implement account lockout after 5–10 failed attempts on SSH/Telnet/FTP",
                 "Ensure brute-force takes ≥100 days (CSA SP-151-4 §5.1-5 formula)",
                 "Apply per-IP rate limiting for all auth endpoints",
+                "Disable Telnet and FTP entirely — use SSH and SFTP instead",
             ],
             "reference": "CCC SP-151-4 §5.1-5 | CCC SP-151-5 §2.8.1",
         }
 
+    def _test_ssh_lockout_network(self, ip: str, port: int) -> tuple[list, list]:
+        """Attempt repeated SSH authentication and detect lockout or rate-limiting."""
+        issues = []
+        evidence = []
+
+        try:
+            import paramiko
+        except ImportError:
+            # Fallback: just grab the SSH banner as evidence
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.settimeout(4)
+                s.connect((ip, port))
+                banner = s.recv(256).decode(errors="ignore").strip()
+                s.close()
+                evidence.append(f"SSH on {ip}:{port}: {banner[:80]}")
+                evidence.append(
+                    "paramiko not installed — SSH lockout test requires manual verification"
+                )
+            except Exception as exc:
+                evidence.append(f"SSH {ip}:{port} unreachable: {exc}")
+            return issues, evidence
+
+        locked_out = False
+        attempts = 0
+        for i in range(LOCKOUT_ATTEMPT_THRESHOLD + 2):
+            try:
+                client = paramiko.SSHClient()
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+                client.connect(
+                    ip, port=port,
+                    username="admin", password=f"wrongpassword{i}",
+                    timeout=5, banner_timeout=5, auth_timeout=5,
+                    allow_agent=False, look_for_keys=False,
+                )
+                client.close()
+                attempts += 1
+            except paramiko.AuthenticationException:
+                attempts += 1
+            except Exception:
+                # Connection refused / reset — possible lockout
+                if attempts > 0:
+                    locked_out = True
+                break
+            time.sleep(4)
+
+        if locked_out:
+            evidence.append(
+                f"SSH on {ip}:{port}: connection refused/reset after {attempts} attempts — "
+                "lockout likely active ✓"
+            )
+        elif attempts >= LOCKOUT_ATTEMPT_THRESHOLD:
+            issues.append(
+                f"SSH on {ip}:{port}: no lockout after {attempts} failed attempts — "
+                "brute-force protection not detected"
+            )
+        elif attempts > 0:
+            evidence.append(
+                f"SSH on {ip}:{port}: {attempts} attempts completed, result inconclusive"
+            )
+
+        return issues, evidence
+
+    def _test_telnet_lockout(self, ip: str, port: int) -> tuple[list, list]:
+        """Send repeated Telnet login attempts and detect lockout response."""
+        issues = []
+        evidence = []
+
+        locked_out = False
+        attempts = 0
+
+        for i in range(LOCKOUT_ATTEMPT_THRESHOLD + 2):
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.settimeout(5)
+                s.connect((ip, port))
+                # Drain banner / IAC negotiation
+                banner = b""
+                try:
+                    banner = s.recv(1024)
+                except Exception:
+                    pass
+                banner_text = banner.decode(errors="ignore").lower()
+
+                if any(ind in banner_text for ind in LOCKOUT_INDICATORS):
+                    locked_out = True
+                    s.close()
+                    break
+
+                # Send credentials
+                if "login:" in banner_text or "username:" in banner_text:
+                    s.sendall(b"admin\r\n")
+                    time.sleep(0.5)
+                    s.recv(256)  # consume prompt
+                s.sendall(f"wrongpassword{i}\r\n".encode())
+                time.sleep(0.5)
+                resp = s.recv(512).decode(errors="ignore").lower()
+                s.close()
+                attempts += 1
+
+                if any(ind in resp for ind in LOCKOUT_INDICATORS):
+                    locked_out = True
+                    break
+            except ConnectionRefusedError:
+                if attempts > 0:
+                    locked_out = True
+                break
+            except Exception:
+                break
+            time.sleep(4)
+
+        if locked_out:
+            evidence.append(
+                f"Telnet on {ip}:{port}: lockout detected after {attempts} attempts ✓"
+            )
+        elif attempts >= LOCKOUT_ATTEMPT_THRESHOLD:
+            issues.append(
+                f"Telnet on {ip}:{port}: no lockout after {attempts} failed attempts — "
+                "brute-force protection not detected. "
+                "Telnet should also be disabled in favour of SSH."
+            )
+        elif attempts > 0:
+            evidence.append(
+                f"Telnet on {ip}:{port}: {attempts} attempts completed, result inconclusive"
+            )
+        else:
+            evidence.append(f"Telnet on {ip}:{port}: could not connect for lockout test")
+
+        return issues, evidence
+
+    def _test_ftp_lockout(self, ip: str, port: int) -> tuple[list, list]:
+        """Send repeated FTP USER/PASS pairs and detect lockout response."""
+        issues = []
+        evidence = []
+
+        locked_out = False
+        attempts = 0
+
+        for i in range(LOCKOUT_ATTEMPT_THRESHOLD + 2):
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.settimeout(5)
+                s.connect((ip, port))
+                s.recv(512)  # 220 banner
+                s.sendall(b"USER admin\r\n")
+                s.recv(256)  # 331 Password required
+                s.sendall(f"PASS wrongpassword{i}\r\n".encode())
+                resp = s.recv(256).decode(errors="ignore")
+                s.sendall(b"QUIT\r\n")
+                s.close()
+                attempts += 1
+
+                resp_lower = resp.lower()
+                if resp.startswith("421") or any(ind in resp_lower for ind in LOCKOUT_INDICATORS):
+                    locked_out = True
+                    break
+            except ConnectionRefusedError:
+                if attempts > 0:
+                    locked_out = True
+                break
+            except Exception:
+                break
+            time.sleep(4)
+
+        if locked_out:
+            evidence.append(
+                f"FTP on {ip}:{port}: lockout / connection refused after {attempts} attempts ✓"
+            )
+        elif attempts >= LOCKOUT_ATTEMPT_THRESHOLD:
+            issues.append(
+                f"FTP on {ip}:{port}: no lockout after {attempts} failed attempts — "
+                "brute-force protection not detected. "
+                "FTP should also be disabled in favour of SFTP."
+            )
+        elif attempts > 0:
+            evidence.append(
+                f"FTP on {ip}:{port}: {attempts} attempts completed, result inconclusive"
+            )
+        else:
+            evidence.append(f"FTP on {ip}:{port}: could not connect for lockout test")
+
+        return issues, evidence
+
     # ── HTTP lockout test ──────────────────────────────────────────────────────
 
-    def _test_http_lockout(self, portal_url: str) -> tuple[list, list]:
+    def _test_http_lockout(self, portal_url: str, username: str | None = None) -> tuple[list, list]:
         import requests
         from urllib3.exceptions import InsecureRequestWarning
 
@@ -235,57 +377,107 @@ class BruteForceTester:
 
         issues = []
         evidence = []
-        base = portal_url.rstrip("/")
 
-        # Find login form
-        login_url = None
-        login_action = None
-        for path in LOGIN_PATHS:
-            try:
-                r = requests.get(base + path, timeout=5, verify=False)
+        # ── Step 1: detect the actual login form fields via Playwright ──────
+        field_info = None
+        login_action = portal_url
+        try:
+            from api.core.checks.authentication.portal_browser import PortalBrowser
+
+            field_info = PortalBrowser().detect_login_fields(portal_url)
+            if field_info:
+                login_action = field_info["form_action"]
+                field_desc = (
+                    f"username ({field_info['username_field']!r}) + "
+                    f"password ({field_info['password_field']!r})"
+                    if field_info["has_username"]
+                    else f"password only ({field_info['password_field']!r})"
+                )
                 step(
-                    f"GET {base + path}",
+                    f"Playwright field detection — {portal_url}",
+                    f"Detected fields: {field_desc}\n"
+                    f"Form action: {login_action}",
+                )
+                evidence.append(f"Login form fields detected: {field_desc}")
+        except ImportError:
+            pass
+
+        # ── Fallback: derive form action from page HTML if Playwright is
+        #    unavailable or found no password field ──────────────────────────
+        if field_info is None:
+            try:
+                r = requests.get(portal_url, timeout=5, verify=False)
+                step(
+                    f"GET {portal_url}",
                     f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
                 )
-                if "password" in r.text.lower():
-                    login_url = base + path
-                    action_match = re.search(
-                        r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                if "password" not in r.text.lower():
+                    evidence.append(
+                        "HTTP brute-force test: no login form found at portal URL"
                     )
-                    if action_match:
-                        action = action_match.group(1)
-                        login_action = (
-                            action if action.startswith("http") else base + action
-                        )
-                    else:
-                        login_action = login_url
-                    break
+                    return issues, evidence
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
+                if action_match:
+                    action = action_match.group(1)
+                    login_action = (
+                        action
+                        if action.startswith("http")
+                        else portal_url.rstrip("/") + "/" + action.lstrip("/")
+                    )
             except Exception as exc:
-                step(f"GET {base + path}", f"Exception: {exc}")
+                step(f"GET {portal_url}", f"Exception: {exc}")
+                evidence.append(
+                    f"HTTP brute-force test: could not load login page — {exc}"
+                )
+                return issues, evidence
 
-        if not login_url:
-            evidence.append("HTTP brute-force test: no login form found")
-            return issues, evidence
+        # ── Step 2: build POST data using only the fields that actually exist ─
+        # If no username was supplied in the audit form, treat the portal as
+        # password-only and never submit a username field.
+        def make_cred_data(user: str, pwd: str) -> dict:
+            data: dict = {}
+            if field_info is not None:
+                if username and field_info["has_username"] and field_info["username_field"]:
+                    data[field_info["username_field"]] = user
+                data[field_info["password_field"]] = pwd
+                for ef in field_info["extra_fields"]:
+                    data[ef["name"]] = ef["value"]
+            else:
+                # Playwright unavailable — fall back to guessed field names
+                if username:
+                    data["username"] = user
+                data["password"] = pwd
+            return data
+
+        # ── Step 3: throttled login attempts (4 s between each) ─────────────────
+        # Use the caller-supplied username (or None for password-only portals).
+        # Wrong passwords are taken from WRONG_CREDENTIALS; the stored usernames
+        # in that list are ignored — we always use what the auditor provided.
+        wrong_passwords = [pwd for _, pwd in WRONG_CREDENTIALS]
 
         responses = []
         start = time.time()
-        for i, (user, pwd) in enumerate(WRONG_CREDENTIALS):
+        for i, pwd in enumerate(wrong_passwords):
+            cred_label = f"{username}:{pwd}" if username else pwd
             try:
                 r = requests.post(
                     login_action,
-                    data={"username": user, "password": pwd},
+                    data=make_cred_data(username or "", pwd),
                     timeout=4,
                     verify=False,
                     allow_redirects=True,
                 )
                 responses.append((i + 1, r.status_code, r.text.lower(), r.headers))
                 step(
-                    f"POST {login_action} [attempt {i+1}: {user}:{pwd}]",
-                    f"HTTP {r.status_code}",
+                    f"POST {login_action} [attempt {i+1}: {cred_label}]",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:3000]}",
                 )
             except Exception as exc:
                 evidence.append(f"HTTP lockout test attempt {i + 1} failed: {exc}")
                 break
+            time.sleep(4)
 
         elapsed = time.time() - start
         evidence.append(f"Made {len(responses)} rapid login attempts in {elapsed:.1f}s")
