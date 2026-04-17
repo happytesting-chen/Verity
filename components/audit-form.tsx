@@ -9,6 +9,7 @@ export type AuditFormData = {
   portal_url?: string
   portal_username?: string
   portal_password?: string
+  portal_password_empty?: boolean
   firmware_dir?: string
   firmware_path?: string
   update_url?: string
@@ -115,9 +116,20 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
             type="password"
             placeholder="Admin password (optional)"
             autoComplete="new-password"
-            value={formData.portal_password ?? ''}
+            disabled={formData.portal_password_empty}
+            value={formData.portal_password_empty ? '' : (formData.portal_password ?? '')}
             onChange={handleInputChange}
           />
+          <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
+            <input
+              type="checkbox"
+              name="portal_password_empty"
+              className="accent-accent"
+              checked={formData.portal_password_empty ?? false}
+              onChange={handleCheckboxChange}
+            />{' '}
+            Use empty string as password
+          </label>
         </div>
       </div>
 
