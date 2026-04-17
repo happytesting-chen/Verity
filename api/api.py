@@ -216,7 +216,36 @@ def run_audit(job_id: str, target: str, options: dict):
             results["exploits"] = exploit_data
             emit_progress(job_id, "exploit", "Exploit testing complete", 68)
 
-        # ── 5. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
+        # ── 5. SP-151-5 §2.2 / §2.8 Port / Service Checks ────────────────
+        # PS-3 runs first so its device fingerprints can be reused by PS-2,
+        # avoiding duplicate active-probe network round-trips per host.
+        emit_progress(
+            job_id, "ports", "Running §2.2.2 / §2.8.2 / §2.2.1 service checks...", 62
+        )
+        logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
+        results["ps3"] = svc_checker.run_2_2_2(scan_data)
+        results["ps2"] = svc_checker.run_2_8_2(
+            scan_data,
+            fingerprints=results["ps3"].get("fingerprints"),
+        )
+        results["ps4"] = disabled_svc_checker.run_2_2_1(scan_data)
+        emit_progress(job_id, "ports", "Port/service checks complete", 65)
+
+        # ── 6. SP-151-5 §2.2 / §2.5 Communications / TLS Checks ──────────
+        # Run before CLS so co2/co3 can be forwarded as prior_sp151, letting
+        # CLS skip redundant per-host TLS probes for §5.1-3, §5.5-1, §5.5-7.
+        emit_progress(
+            job_id, "comms", "Running §2.2.1 / §2.5.2 / §2.5.3 TLS checks...", 66
+        )
+        logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
+        results["co1"] = tls_checker.run_2_2_1(scan_data)
+        results["co2"] = tls_checker.run_2_5_2(scan_data)
+        results["co3"] = tls_checker.run_2_5_3(scan_data)
+        emit_progress(job_id, "comms", "Communications checks complete", 68)
+
+        # ── 7. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
+        # co2/co3 SP-151-5 results are passed in so CLS can short-circuit
+        # redundant per-host TLS probes for provisions 5.1-3, 5.5-1, 5.5-7.
         emit_progress(
             job_id, "cls", "Running CSA CLS(IoT) Level 4 compliance checks...", 70
         )
@@ -225,7 +254,15 @@ def run_audit(job_id: str, target: str, options: dict):
             "[STAGE] CLS compliance checks | vendor_url=%s",
             vendor_info.get("vendor_url") or "(none)",
         )
-        cls_data = cls_checker.run_all(scan_data, enum_data, vendor_info)
+        cls_data = cls_checker.run_all(
+            scan_data,
+            enum_data,
+            vendor_info,
+            prior_sp151={
+                "co2": results["co2"],
+                "co3": results["co3"],
+            },
+        )
         results["cls_compliance"] = cls_data
         summary = cls_data.get("summary", {})
         emit_progress(
@@ -237,7 +274,7 @@ def run_audit(job_id: str, target: str, options: dict):
             75,
         )
 
-        # ── 6. Static / Evidence-Based Analysis (8 non-network provisions) ─
+        # ── 8. Static / Evidence-Based Analysis (8 non-network provisions) ─
         emit_progress(
             job_id, "static", "Running static analysis & evidence checks...", 76
         )
@@ -262,26 +299,6 @@ def run_audit(job_id: str, target: str, options: dict):
             f"{s_summary.get('manual',0)} require manual review",
             78,
         )
-
-        # ── 7. SP-151-5 §2.2 / §2.8 Port / Service Checks ────────────────
-        emit_progress(
-            job_id, "ports", "Running §2.8.2 / §2.2.2 / §2.2.1 service checks...", 79
-        )
-        logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
-        results["ps2"] = svc_checker.run_2_8_2(scan_data)
-        results["ps3"] = svc_checker.run_2_2_2(scan_data)
-        results["ps4"] = disabled_svc_checker.run_2_2_1(scan_data)
-        emit_progress(job_id, "ports", "Port/service checks complete", 81)
-
-        # ── 8. SP-151-5 §2.2 / §2.5 Communications / TLS Checks ──────────
-        emit_progress(
-            job_id, "comms", "Running §2.2.1 / §2.5.2 / §2.5.3 TLS checks...", 82
-        )
-        logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
-        results["co1"] = tls_checker.run_2_2_1(scan_data)
-        results["co2"] = tls_checker.run_2_5_2(scan_data)
-        results["co3"] = tls_checker.run_2_5_3(scan_data)
-        emit_progress(job_id, "comms", "Communications checks complete", 83)
 
         # ── 9. SP-151-5 §2.3 / §2.4 Firmware Analysis ────────────────────
         firmware_dir = options.get("firmware_dir", "") or None
@@ -347,14 +364,23 @@ def run_audit(job_id: str, target: str, options: dict):
         # ── 10. SP-151-5 §2.6 / §2.8 / §2.10 Portal & Auth Checks ──────────
         portal_url = options.get("portal_url", "") or None
         p_user = options.get("portal_username", "") or None
-        p_pass = options.get("portal_password", "") or None
+        p_pass = (
+            ""
+            if options.get("portal_password_empty")
+            else (options.get("portal_password", "") or None)
+        )
         if portal_url:
             emit_progress(
                 job_id, "portal", "Running §2.6 portal security checks...", 86
             )
 
-            # §2.6.1: Endpoint discovery
+            # §2.6.1: Endpoint discovery — also does the Playwright crawl so
+            # CP-3 can reuse the form map without a second browser session.
             cp1 = endpoint_discovery.run_2_6_1(portal_url, p_user, p_pass)
+            # Extract the internal crawl data (form_map + login cookies) before
+            # storing cp1 — it must not be written into the JSON report because
+            # it contains live session cookies for the device admin portal.
+            prior_crawl = cp1.pop("_playwright_crawl", None)
             results["cp1"] = cp1
             protected_paths = [
                 e.replace(portal_url.rstrip("/"), "")
@@ -364,17 +390,22 @@ def run_audit(job_id: str, target: str, options: dict):
             results["cp2"] = auth_bypass_checker.run_2_6_2(
                 portal_url, protected_paths or None
             )
-            results["cp3_cp4"] = injection_checker.run_2_6_3(portal_url, p_user, p_pass)
+            results["cp3_cp4"] = injection_checker.run_2_6_3(
+                portal_url,
+                p_user,
+                p_pass,
+                prior_crawl=prior_crawl,
+            )
             results["cp5"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
             results["cp6"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass)
             results["cp7"] = wlan_checker.run_2_10_4(portal_url)
             emit_progress(job_id, "portal", "Portal checks complete", 88)
 
-            # §2.8.1: Brute-force lockout
+            # §2.8.2 / §2.8.3 / §2.8.4 / §2.5.1 / §2.10.1 — run first while the
+            # session is still clean (brute-force check runs last to avoid lockout)
             emit_progress(
                 job_id, "auth", "Running §2.8 / §2.10 authentication checks...", 89
             )
-            results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url)
             results["au2_au3_au4"] = password_checker.run_2_8_2(
                 portal_url, p_user, p_pass
             )
@@ -393,6 +424,11 @@ def run_audit(job_id: str, target: str, options: dict):
 
             # §2.4.2: Firmware upload test (needs portal)
             results["fu4"] = fw_upload_tester.run_2_4_2(portal_url, p_user, p_pass)
+
+            # §2.8.1: Brute-force lockout — intentionally last so that repeated
+            # failed login attempts do not lock out the account before the checks
+            # above (spidering, injection, XSS, password policy) have completed.
+            results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url, username=p_user)
             emit_progress(job_id, "auth", "Authentication checks complete", 90)
         else:
             emit_progress(
@@ -614,6 +650,7 @@ def start_audit():
         "portal_url": data.get("portal_url", ""),
         "portal_username": data.get("portal_username", ""),
         "portal_password": data.get("portal_password", ""),
+        "portal_password_empty": bool(data.get("portal_password_empty", False)),
         # Firmware update channel
         "update_url": data.get("update_url", ""),
         # Traffic capture for telemetry analysis
@@ -948,13 +985,18 @@ def portal_check():
       portal_url: base URL of the admin portal (required)
       username: admin username (optional — enables authenticated tests)
       password: admin password (optional — enables authenticated tests)
+      password_empty: set true to use an empty string as the password
       checks: list of check IDs to run, e.g. ["cp1","cp2","au1"]
               (default: all checks)
     """
     data = request.json or {}
     portal_url = (data.get("portal_url", "") or "").strip()
     username = data.get("username") or None
-    password = data.get("password") or None
+    password = (
+        ""
+        if data.get("password_empty")
+        else (data.get("password") or None)
+    )
     requested = set(data.get("checks") or [])
 
     if not portal_url:
@@ -967,6 +1009,9 @@ def portal_check():
 
     if want("cp1"):
         cp1 = endpoint_discovery.run_2_6_1(portal_url, username, password)
+        # Strip internal crawl data (contains live session cookies) before
+        # returning — it is only used to share context between CP-1 and CP-3.
+        prior_crawl = cp1.pop("_playwright_crawl", None)
         results["cp1"] = cp1
         protected = [
             e.replace(portal_url.rstrip("/"), "")
@@ -974,19 +1019,20 @@ def portal_check():
         ]
     else:
         protected = None
+        prior_crawl = None
 
     if want("cp2"):
         results["cp2"] = auth_bypass_checker.run_2_6_2(portal_url, protected)
     if want("cp3_cp4"):
-        results["cp3_cp4"] = injection_checker.run_2_6_3(portal_url, username, password)
+        results["cp3_cp4"] = injection_checker.run_2_6_3(
+            portal_url, username, password, prior_crawl=prior_crawl
+        )
     if want("cp5"):
         results["cp5"] = session_checker.run_2_6_5(portal_url, username, password)
     if want("cp6"):
         results["cp6"] = xss_checker.run_2_6_6(portal_url, username, password)
     if want("cp7"):
         results["cp7"] = wlan_checker.run_2_10_4(portal_url)
-    if want("au1"):
-        results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url)
     if want("au2_au3_au4"):
         results["au2_au3_au4"] = password_checker.run_2_8_2(
             portal_url, username, password
@@ -999,6 +1045,10 @@ def portal_check():
         )
     if want("fu4"):
         results["fu4"] = fw_upload_tester.run_2_4_2(portal_url, username, password)
+    # Brute-force last — repeated failed attempts may trigger lockout, which
+    # would break all authenticated checks above if run earlier.
+    if want("au1"):
+        results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url, username=username)
 
     return jsonify(results)
 
