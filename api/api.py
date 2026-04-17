@@ -223,6 +223,7 @@ def run_audit(job_id: str, target: str, options: dict):
             job_id, "ports", "Running §2.2.2 / §2.8.2 / §2.2.1 service checks...", 62
         )
         logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
+        results["ps1"] = svc_checker.run_2_2_1(scan_data)
         results["ps3"] = svc_checker.run_2_2_2(scan_data)
         results["ps2"] = svc_checker.run_2_8_2(
             scan_data,
@@ -231,14 +232,14 @@ def run_audit(job_id: str, target: str, options: dict):
         results["ps4"] = disabled_svc_checker.run_2_2_1(scan_data)
         emit_progress(job_id, "ports", "Port/service checks complete", 65)
 
-        # ── 6. SP-151-5 §2.2 / §2.5 Communications / TLS Checks ──────────
+        # ── 6. SP-151-5 §2.5 Communications / TLS Checks ─────────────────
         # Run before CLS so co2/co3 can be forwarded as prior_sp151, letting
         # CLS skip redundant per-host TLS probes for §5.1-3, §5.5-1, §5.5-7.
         emit_progress(
-            job_id, "comms", "Running §2.2.1 / §2.5.2 / §2.5.3 TLS checks...", 66
+            job_id, "comms", "Running §2.5.1 / §2.5.2 / §2.5.3 comms checks...", 66
         )
         logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
-        results["co1"] = tls_checker.run_2_2_1(scan_data)
+        results["co1"] = tls_checker.run_2_5_1(scan_data)
         results["co2"] = tls_checker.run_2_5_2(scan_data)
         results["co3"] = tls_checker.run_2_5_3(scan_data)
         emit_progress(job_id, "comms", "Communications checks complete", 68)

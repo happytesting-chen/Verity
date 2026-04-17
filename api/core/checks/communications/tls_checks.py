@@ -1,8 +1,10 @@
 """
 communications/tls_checks.py — CLS SP-151-5 §7 Tests CO-1, CO-2, CO-3
 
-CO-1: Verify no unnecessary network ports are exposed (beyond what is needed).
-      (Port-level check; CO-1 uses scan_data from PS-1.)
+CO-1: Verify that default communication settings employ secure protocols.
+      Wi-Fi: beacon frames must advertise WPA2/WPA3 (AES-CCMP); WEP and
+      TKIP must not be offered.  IoT protocols: MQTT and CoAP must default
+      to their TLS/DTLS variants (ports 8883 and 5684).
 
 CO-2: Verify that management interfaces use encrypted/authenticated protocols.
       Telnet, HTTP (non-TLS), and FTP management must not be present.
@@ -12,10 +14,12 @@ CO-3: Assess TLS quality on all HTTPS services.
       BEAST, CRIME, BREACH, ROBOT, weak ciphers, expired certificates.
 """
 
+import re
 import ssl
 import socket
 import struct
 import logging
+import subprocess
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone
@@ -24,29 +28,7 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# ── CO-1: Ports that should not be open on consumer IoT devices ───────────────
-UNNECESSARY_PORTS = {
-    # Remote management / debug
-    23: "Telnet — plaintext remote shell",
-    2323: "Telnet (alt) — plaintext remote shell",
-    512: "rexec — cleartext remote execution",
-    513: "rlogin — cleartext remote login",
-    514: "rsh — cleartext remote shell",
-    1900: "UPnP SSDP — should be disabled (PS-4)",
-    5555: "Android Debug Bridge (ADB) — debug interface",
-    7547: "TR-069 CWMP — ISP management (should be WAN-only or disabled)",
-    # File transfer
-    21: "FTP — cleartext file transfer",
-    69: "TFTP — unauthenticated file transfer",
-    # Legacy protocols
-    79: "Finger — user enumeration",
-    111: "RPC portmapper",
-    135: "MS-RPC",
-    139: "NetBIOS session",
-    445: "SMB",
-}
-
-# Management protocols that must use encryption
+# ── CO-2: Management protocols that must use encryption ───────────────────────
 CLEARTEXT_MGMT = {23, 2323, 21, 512, 513, 514, 80}
 
 # ── CO-3: Weak TLS parameters ─────────────────────────────────────────────────
@@ -106,56 +88,206 @@ _HB_REQUEST = (
 
 class TLSChecker:
     """
-    CO-1 / CO-2 / CO-3 — Port policy, management encryption, TLS quality.
+    CO-1 / CO-2 / CO-3 — Secure protocol defaults, management encryption, TLS quality.
     """
 
-    def run_2_2_1(self, scan_data: dict) -> dict:
-        """2.2.1 — Unnecessary exposed ports."""
+    def run_2_5_1(self, scan_data: dict) -> dict:
+        """CO-1 — Verify default communication settings employ secure protocols.
+
+        Two sub-checks:
+        1. Wi-Fi beacon scan: assert WPA2/WPA3 AES-CCMP; flag WEP and TKIP.
+        2. IoT protocol defaults from nmap scan: MQTT must use TLS (8883),
+           CoAP must use DTLS (5684) rather than plaintext variants.
+        """
         step_begin()
         issues = []
         evidence = []
 
+        # 1. Wi-Fi beacon analysis
+        wifi_issues, wifi_ev = self._check_wifi_encryption()
+        issues += wifi_issues
+        evidence += wifi_ev
+
+        # 2. IoT protocol defaults
         for host in scan_data.get("hosts", []):
             ip = host["ip"]
-            open_ports = [p["port"] for p in host.get("ports", [])]
-            ports_str = ", ".join(str(p) for p in open_ports) or "none"
-            step(
-                f"nmap scan result — {ip}",
-                f"Open ports: {ports_str}",
-            )
-
-            for port in open_ports:
-                if port in UNNECESSARY_PORTS:
-                    issues.append(
-                        f"Unnecessary port open on {ip}: {port}/tcp — "
-                        f"{UNNECESSARY_PORTS[port]}"
-                    )
-                    step(
-                        f"Port classification — {ip}:{port}/tcp",
-                        UNNECESSARY_PORTS[port],
-                        f"FAIL — unnecessary port exposed",
-                    )
-                else:
-                    evidence.append(f"Port {port} open on {ip}")
-
-        if not issues:
-            evidence.append("No obviously unnecessary ports found ✓")
+            ports = [p["port"] for p in host.get("ports", [])]
+            proto_issues, proto_ev = self._check_iot_protocol_defaults(ip, ports)
+            issues += proto_issues
+            evidence += proto_ev
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
-            "2.2.1",
-            "No Unnecessary Network Ports Exposed",
+            "2.5.1",
+            "Secure Communication Protocol Defaults",
             result,
             issues,
             evidence,
             [
-                "Disable Telnet (port 23/2323) — use SSH instead",
-                "Disable FTP (port 21) — use SFTP/SCP",
-                "Disable UPnP (port 1900) if not required",
-                "Remove debug interfaces (ADB port 5555, TR-069 port 7547) from consumer builds",
-                "Use firewall rules to block all ports not required for device operation",
+                "Configure WPA2 or WPA3 with AES-CCMP as the sole default Wi-Fi security mode",
+                "Disable WEP and WPA/TKIP support entirely — do not offer as fallback options",
+                "Use MQTT over TLS (port 8883) — do not expose plaintext MQTT (1883) by default",
+                "Use CoAP over DTLS (port 5684) — do not expose plaintext CoAP (5683) by default",
             ],
         )
+
+    # ── CO-1 helpers ───────────────────────────────────────────────────────────
+
+    def _check_wifi_encryption(self) -> tuple[list, list]:
+        """
+        Scan visible Wi-Fi beacon frames using iw or nmcli.
+        Flags any network advertising WEP or WPA/TKIP (without CCMP).
+        """
+        issues = []
+        evidence = []
+
+        # Try iw first — preferred because it gives raw RSN IE details
+        try:
+            iw_dev = subprocess.run(
+                ["iw", "dev"], capture_output=True, text=True, timeout=5
+            )
+            ifaces = re.findall(r"Interface\s+(\S+)", iw_dev.stdout)
+            if ifaces:
+                iface = ifaces[0]
+                scan = subprocess.run(
+                    ["iw", "dev", iface, "scan"],
+                    capture_output=True, text=True, timeout=30
+                )
+                output = scan.stdout
+                step(f"iw dev {iface} scan", output[:3000] or "(no output)")
+                if output.strip():
+                    return self._parse_iw_scan(output)
+                evidence.append(f"Wi-Fi scan on {iface}: no networks in range")
+                return issues, evidence
+        except FileNotFoundError:
+            pass
+        except subprocess.TimeoutExpired:
+            evidence.append("Wi-Fi scan timed out — check manually")
+            return issues, evidence
+
+        # Fall back to nmcli
+        try:
+            nm = subprocess.run(
+                ["nmcli", "-t", "-f", "SSID,SECURITY", "device", "wifi", "list"],
+                capture_output=True, text=True, timeout=15
+            )
+            if nm.returncode == 0 and nm.stdout.strip():
+                step("nmcli wifi scan", nm.stdout[:3000])
+                return self._parse_nmcli_scan(nm.stdout)
+        except FileNotFoundError:
+            pass
+
+        evidence.append(
+            "Wi-Fi encryption scan skipped — iw and nmcli not available. "
+            "Manually verify WPA2/WPA3 AES-CCMP is the default; WEP and TKIP must not be offered."
+        )
+        step("Wi-Fi encryption scan", "iw and nmcli not available", "MANUAL")
+        return issues, evidence
+
+    def _parse_iw_scan(self, output: str) -> tuple[list, list]:
+        """Parse `iw dev <iface> scan` output for RSN/WPA/WEP indicators."""
+        issues = []
+        evidence = []
+
+        for block in re.split(r"(?=BSS [0-9a-f:]+)", output):
+            if not block.strip():
+                continue
+            ssid_m = re.search(r"SSID:\s*(.+)", block)
+            ssid = ssid_m.group(1).strip() if ssid_m else "(hidden)"
+
+            has_rsn = bool(re.search(r"\bRSN\b", block))
+            has_ccmp = "CCMP" in block
+            has_tkip_only = "TKIP" in block and not has_ccmp
+            has_wep = bool(
+                re.search(r"capability:.*Privacy", block) and not has_rsn
+            )
+            is_wpa3 = bool(re.search(r"\bSAE\b|\bSuite-B\b|\bOWE\b", block))
+
+            if has_wep:
+                issues.append(
+                    f"Wi-Fi '{ssid}': WEP detected — "
+                    "WEP is cryptographically broken; upgrade to WPA2/WPA3"
+                )
+                step(f"Wi-Fi beacon — {ssid}", "WEP (Privacy bit, no RSN IE)", "FAIL")
+            elif has_tkip_only:
+                issues.append(
+                    f"Wi-Fi '{ssid}': WPA/TKIP only (no AES-CCMP) — "
+                    "TKIP is deprecated; configure AES-CCMP"
+                )
+                step(f"Wi-Fi beacon — {ssid}", "TKIP without CCMP", "FAIL")
+            elif has_rsn and has_ccmp:
+                label = "WPA3" if is_wpa3 else "WPA2"
+                evidence.append(f"Wi-Fi '{ssid}': {label}/AES-CCMP ✓")
+                step(f"Wi-Fi beacon — {ssid}", f"{label} AES-CCMP", "PASS")
+            elif has_rsn:
+                issues.append(
+                    f"Wi-Fi '{ssid}': RSN IE present but AES-CCMP not advertised — "
+                    "verify cipher suite configuration"
+                )
+                step(f"Wi-Fi beacon — {ssid}", "RSN without CCMP", "FAIL")
+
+        if not issues and not evidence:
+            evidence.append("Wi-Fi beacon scan: no networks detected")
+
+        return issues, evidence
+
+    def _parse_nmcli_scan(self, output: str) -> tuple[list, list]:
+        """Parse `nmcli -t -f SSID,SECURITY device wifi list` terse output."""
+        issues = []
+        evidence = []
+
+        for line in output.splitlines():
+            parts = line.split(":")
+            if len(parts) < 2:
+                continue
+            ssid = parts[0].strip() or "(hidden)"
+            security = parts[1].strip().upper()
+
+            if not security or security == "--":
+                issues.append(
+                    f"Wi-Fi '{ssid}': open network (no security) — configure WPA2/WPA3"
+                )
+            elif "WEP" in security:
+                issues.append(
+                    f"Wi-Fi '{ssid}': WEP detected — upgrade to WPA2/WPA3 AES-CCMP"
+                )
+            elif "WPA3" in security or "WPA2" in security:
+                evidence.append(f"Wi-Fi '{ssid}': {security} ✓")
+            elif "WPA" in security:
+                issues.append(
+                    f"Wi-Fi '{ssid}': WPA/TKIP only — configure WPA2/WPA3 AES-CCMP"
+                )
+
+        return issues, evidence
+
+    def _check_iot_protocol_defaults(self, ip: str, ports: list) -> tuple[list, list]:
+        """Check that MQTT and CoAP default to their encrypted variants."""
+        issues = []
+        evidence = []
+
+        # MQTT: plaintext=1883, TLS=8883
+        if 1883 in ports and 8883 not in ports:
+            issues.append(
+                f"MQTT plaintext port 1883 open on {ip} with no TLS port 8883 — "
+                "device communicates over unencrypted MQTT by default"
+            )
+            step(f"MQTT default — {ip}", "Port 1883 open, 8883 absent", "FAIL")
+        elif 8883 in ports:
+            evidence.append(f"MQTT TLS (port 8883) open on {ip} ✓")
+            step(f"MQTT default — {ip}", "Port 8883 (TLS) present", "PASS")
+
+        # CoAP: plaintext=5683 UDP, DTLS=5684 UDP
+        if 5683 in ports and 5684 not in ports:
+            issues.append(
+                f"CoAP plaintext port 5683 open on {ip} with no DTLS port 5684 — "
+                "CoAP traffic is unencrypted by default"
+            )
+            step(f"CoAP default — {ip}", "Port 5683 open, 5684 absent", "FAIL")
+        elif 5684 in ports:
+            evidence.append(f"CoAP DTLS (port 5684) open on {ip} ✓")
+            step(f"CoAP default — {ip}", "Port 5684 (DTLS) present", "PASS")
+
+        return issues, evidence
 
     def run_2_5_2(self, scan_data: dict) -> dict:
         """2.5.2 — Management interfaces must use encrypted protocols."""

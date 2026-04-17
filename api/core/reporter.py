@@ -459,7 +459,7 @@ class ReportGenerator:
           {"group": group_label, "checks": [{"id":..., "title":..., "evidence":[...], "steps":[...]}, ...]}
         """
         groups = [
-            ("§2.2 Ports and Services", ["ps2", "ps3", "ps4"]),
+            ("§2.2 Ports and Services", ["ps1", "ps2", "ps3", "ps4"]),
             ("§2.3 Firmware", ["fw2", "fw3"]),
             ("§2.4 Firmware Updates", ["fu1", "fu2", "fu3", "fu4", "fu5"]),
             ("§2.5 Communications", ["co1", "co2", "co3", "co4_co5"]),
