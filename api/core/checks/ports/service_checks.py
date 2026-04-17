@@ -1,302 +1,247 @@
 """
 ports/service_checks.py — CLS SP-151-5 §4 Tests PS-2 and PS-3
 
-PS-2: Test for default or known credentials on services.
-PS-3: Validate device security against known exploits using scanning/exploitation tools.
-
-These tests run after port discovery to enumerate credentials and
-attempt service-level exploit probes matched to detected versions.
+PS-2: Test for default or known credentials on non-web services (Telnet, FTP, SSH).
+      Web credential checking is handled by authentication/password_checks.py.
+PS-3: Validate device security against known exploits — device is fingerprinted
+      from nmap data and active probes, then matched against the Routersploit and
+      Metasploit exploit databases. Matching modules are run with check() only
+      (never run/exploit) to confirm vulnerability.
 """
 
 import socket
-import base64
 import logging
-import ssl
-import urllib.request
-import urllib.error
 from datetime import datetime
 
 from api.core.evidence import step_begin, step, step_end
+from .exploit_tester import ExploitTester
 
 logger = logging.getLogger(__name__)
 
-# ── Default credentials ────────────────────────────────────────────────────────
-# Extended list: generic + major IoT/router vendors
-DEFAULT_CREDENTIALS: list[dict] = [
-    # Generic
-    {"vendor": "generic", "username": "admin", "password": "admin"},
-    {"vendor": "generic", "username": "admin", "password": "password"},
-    {"vendor": "generic", "username": "admin", "password": "1234"},
-    {"vendor": "generic", "username": "admin", "password": "12345"},
-    {"vendor": "generic", "username": "admin", "password": ""},
-    {"vendor": "generic", "username": "root", "password": "root"},
-    {"vendor": "generic", "username": "root", "password": ""},
-    {"vendor": "generic", "username": "user", "password": "user"},
-    {"vendor": "generic", "username": "guest", "password": "guest"},
-    {"vendor": "generic", "username": "guest", "password": ""},
-    # Vendors
-    {"vendor": "tp-link", "username": "admin", "password": "admin"},
-    {"vendor": "tp-link", "username": "admin", "password": ""},
-    {"vendor": "netgear", "username": "admin", "password": "password"},
-    {"vendor": "netgear", "username": "admin", "password": "1234"},
-    {"vendor": "dlink", "username": "admin", "password": ""},
-    {"vendor": "dlink", "username": "admin", "password": "admin"},
-    {"vendor": "asus", "username": "admin", "password": "admin"},
-    {"vendor": "linksys", "username": "", "password": "admin"},
-    {"vendor": "belkin", "username": "", "password": ""},
-    {"vendor": "huawei", "username": "admin", "password": "admin"},
-    {"vendor": "huawei", "username": "telecomadmin", "password": "admintelecom"},
-    {"vendor": "zyxel", "username": "admin", "password": "1234"},
-    {"vendor": "zyxel", "username": "support", "password": ""},
-    {"vendor": "hikvision", "username": "admin", "password": "12345"},
-    {"vendor": "dahua", "username": "admin", "password": "admin"},
-    {"vendor": "mikrotik", "username": "admin", "password": ""},
-    {"vendor": "ubiquiti", "username": "ubnt", "password": "ubnt"},
-    {"vendor": "zte", "username": "admin", "password": "admin"},
-    {"vendor": "zte", "username": "user", "password": "user"},
-]
 
-# ── Known version-based exploit fingerprints (PS-3) ───────────────────────────
-# Maps (service_keyword, version_keyword) → CVE info
-# Only includes CVEs with network-exploitable, unauthenticated attack vectors
-# relevant to common IoT/router platforms.
-KNOWN_EXPLOIT_SIGNATURES: list[dict] = [
-    {
-        "service_keywords": ["rompage", "rompager"],
-        "version_keywords": [],
-        "cve": "CVE-2014-9222",
-        "description": "Misfortune Cookie — RomPager HTTP cookie handling RCE (affects millions of routers)",
-        "severity": "CRITICAL",
-        "cvss": 10.0,
-        "test_method": "http_banner",
-    },
-    {
-        "service_keywords": ["dnsmasq"],
-        "version_keywords": ["2.7", "2.6", "2.5", "2.4", "2.3"],
-        "cve": "CVE-2017-14491",
-        "description": "Dnsmasq heap overflow — remote code execution via DNS (KRACK-era embedded devices)",
-        "severity": "CRITICAL",
-        "cvss": 9.8,
-        "test_method": "banner",
-    },
-    {
-        "service_keywords": ["busybox"],
-        "version_keywords": ["1.1", "1.2", "1.3", "1.4", "1.5"],
-        "cve": "CVE-2011-5325",
-        "description": "BusyBox tar path traversal — known to affect many embedded Linux routers",
-        "severity": "HIGH",
-        "cvss": 7.5,
-        "test_method": "banner",
-    },
-    {
-        "service_keywords": ["lighttpd"],
-        "version_keywords": ["1.4.3", "1.4.2", "1.4.1"],
-        "cve": "CVE-2022-22707",
-        "description": "lighttpd use-after-free in HTTP/1.1 pipelining",
-        "severity": "HIGH",
-        "cvss": 7.0,
-        "test_method": "http_banner",
-    },
-    {
-        "service_keywords": ["mini_httpd", "mini-httpd"],
-        "version_keywords": [],
-        "cve": "CVE-2018-18778",
-        "description": "mini_httpd arbitrary file read via directory traversal — common in ISP-supplied routers",
-        "severity": "HIGH",
-        "cvss": 6.5,
-        "test_method": "http_path_probe",
-        "probe_path": "/etc/passwd",
-    },
-    {
-        "service_keywords": ["thttpd"],
-        "version_keywords": ["2.2", "2.1", "2.0"],
-        "cve": "CVE-2017-10671",
-        "description": "thttpd directory traversal — common in embedded web servers",
-        "severity": "HIGH",
-        "cvss": 7.5,
-        "test_method": "http_path_probe",
-        "probe_path": "/../../../etc/passwd",
-    },
-    {
-        "service_keywords": ["goahead"],
-        "version_keywords": ["2.", "3.0", "3.1", "3.2", "3.3", "3.4"],
-        "cve": "CVE-2017-17562",
-        "description": "GoAhead web server CGI initializer RCE — affects millions of IoT devices",
-        "severity": "CRITICAL",
-        "cvss": 9.8,
-        "test_method": "http_banner",
-    },
-    {
-        "service_keywords": ["cwmp", "tr-069", "tr069"],
-        "version_keywords": [],
-        "cve": "CVE-2014-9222",
-        "description": "TR-069 port exposure — enables ISP-side RCE on vulnerable CPE devices",
-        "severity": "HIGH",
-        "cvss": 8.0,
-        "test_method": "port",
-        "ports": [7547],
-    },
-    {
-        "service_keywords": ["upnp", "miniupnp", "miniupnpd"],
-        "version_keywords": [],
-        "cve": "CVE-2013-0229",
-        "description": "UPnP buffer overflow — affects Portable UPnP SDK used in many routers",
-        "severity": "HIGH",
-        "cvss": 7.8,
-        "test_method": "port",
-        "ports": [1900],
-    },
-    {
-        "service_keywords": ["ssh", "openssh"],
-        "version_keywords": [
-            "6.6",
-            "6.5",
-            "6.4",
-            "6.3",
-            "6.2",
-            "6.1",
-            "6.0",
-            "5.",
-            "4.",
-            "3.",
-            "2.",
-        ],
-        "cve": "CVE-2016-6515",
-        "description": "OpenSSH <7.4 — multiple vulnerabilities including user enumeration",
-        "severity": "MEDIUM",
-        "cvss": 5.3,
-        "test_method": "banner",
-    },
-    {
-        "service_keywords": ["dropbear"],
-        "version_keywords": ["201", "2014", "2015", "2016"],
-        "cve": "CVE-2016-7406",
-        "description": "Dropbear SSH <2016.74 — format string vulnerability",
-        "severity": "CRITICAL",
-        "cvss": 9.8,
-        "test_method": "banner",
-    },
+# ── Fallback credentials for non-web services (Telnet, FTP, SSH) ──────────────
+# Used when no Routersploit creds module matches the device fingerprint.
+_FALLBACK_SERVICE_CREDS: list[tuple[str, str]] = [
+    ("admin",   "admin"),
+    ("admin",   ""),
+    ("admin",   "1234"),
+    ("admin",   "12345"),
+    ("admin",   "password"),
+    ("root",    ""),
+    ("root",    "root"),
+    ("user",    "user"),
+    ("guest",   "guest"),
+    ("guest",   ""),
+    # Common vendor defaults for Telnet/FTP
+    ("admin",   "admin123"),
+    ("telecomadmin", "admintelecom"),   # Huawei
+    ("ubnt",    "ubnt"),                # Ubiquiti
+    ("support", ""),                    # Zyxel
+    ("mikrotik", ""),                   # MikroTik
 ]
 
 
 class ServiceChecker:
     """
-    PS-2: Default credential testing across discovered services.
-    PS-3: Known exploit probe matching by service banner / version / port.
+    PS-2: Default credential testing on non-web services (Telnet, FTP, SSH).
+    PS-3: Dynamic exploit validation via Routersploit and Metasploit.
     """
 
-    def run_2_8_2(self, scan_data: dict) -> dict:
-        """2.8.2 — Default / known credential testing (unique pre-installed passwords)."""
+    def __init__(self):
+        self._exploit_tester = ExploitTester()
+
+    def run_2_8_2(self, scan_data: dict, fingerprints: dict | None = None) -> dict:
+        """2.8.2 — Default / known credential testing on non-web services.
+
+        Args:
+            scan_data:    Standard nmap scan result dict.
+            fingerprints: Optional dict keyed by IP of pre-computed device
+                          fingerprints from run_2_2_2 (PS-3).  When supplied the
+                          active-probe fingerprinting step is skipped, saving
+                          several network round-trips per host.
+        """
         results = []
         for host in scan_data.get("hosts", []):
             ip = host["ip"]
             ports = [p["port"] for p in host.get("ports", [])]
             banners = {p["port"]: self._full_banner(p) for p in host.get("ports", [])}
-            vendor = (
-                host.get("vendor", "") + " " + host.get("os", {}).get("name", "")
-            ).lower()
 
-            results.append(self._check_default_creds(ip, ports, banners, vendor))
+            # Reuse PS-3 fingerprint when available (avoids duplicate active probes).
+            # Fall back to nmap-only fingerprint if not provided.
+            if fingerprints and ip in fingerprints:
+                fp = fingerprints[ip]
+            else:
+                fp = self._exploit_tester.fingerprint_from_nmap(host)
+            rs_creds = self._exploit_tester.get_device_credentials(fp)
+            creds = rs_creds if rs_creds else _FALLBACK_SERVICE_CREDS
+
+            results.append(self._check_default_creds(ip, ports, banners, fp, creds))
 
         return self._aggregate(
-            "2.8.2", "Default / Known Credentials on Services", results
+            "2.8.2", "Default / Known Credentials on Non-Web Services", results
         )
 
     def run_2_2_2(self, scan_data: dict) -> dict:
-        """2.2.2 — Known exploit scanning via banner/version fingerprinting."""
-        results = []
-        for host in scan_data.get("hosts", []):
-            ip = host["ip"]
-            ports = [p["port"] for p in host.get("ports", [])]
-            banners = {p["port"]: self._full_banner(p) for p in host.get("ports", [])}
-            results.append(self._check_known_exploits(ip, ports, banners))
+        """2.2.2 — Known exploit validation via dynamic Routersploit/Metasploit matching.
 
-        return self._aggregate("2.2.2", "Known Exploit Validation", results)
+        The returned dict includes an extra ``fingerprints`` key — a mapping of
+        IP → fingerprint dict — so that run_2_8_2 (PS-2) can reuse the device
+        identification work rather than re-probing each host.
+        """
+        results = []
+        fingerprints: dict[str, dict] = {}
+        for host in scan_data.get("hosts", []):
+            r, fp = self._check_known_exploits(host)
+            results.append(r)
+            fingerprints[host["ip"]] = fp
+        agg = self._aggregate("2.2.2", "Known Exploit Validation", results)
+        agg["fingerprints"] = fingerprints
+        return agg
 
     # ── PS-2 implementation ───────────────────────────────────────────────────
 
     def _check_default_creds(
-        self, ip: str, ports: list, banners: dict, vendor: str
+        self,
+        ip: str,
+        ports: list,
+        banners: dict,
+        fp: dict,
+        creds: list[tuple[str, str]],
     ) -> dict:
+        """
+        Test default credentials on Telnet, FTP, and SSH services only.
+        HTTP/web credential testing is handled by password_checks.py.
+        """
         step_begin()
         issues = []
         evidence = []
 
-        # Build credential list filtered by detected vendor
-        creds = [
-            c
-            for c in DEFAULT_CREDENTIALS
-            if c["vendor"] == "generic" or c["vendor"] in vendor
-        ]
+        cred_source = (
+            f"RS creds module ({len(creds)} pairs)"
+            if self._exploit_tester.get_device_credentials(fp)
+            else f"fallback list ({len(creds)} pairs)"
+        )
+        step(
+            f"Credential source — {ip}",
+            f"device_type={fp.get('device_type')!r}  "
+            f"brand={fp.get('brand')!r}  "
+            f"source={cred_source}",
+        )
 
-        http_ports = [p for p in ports if p in (80, 8080, 8081, 8443, 443)]
-
-        for port in http_ports[:2]:
-            scheme = "https" if port in (443, 8443) else "http"
-            for cred in creds:
-                u, p = cred["username"], cred["password"]
-                if self._try_http_auth(ip, port, u, p, scheme):
+        # ── Telnet ────────────────────────────────────────────────────────────
+        for tport in [p for p in ports if p in (23, 2323)]:
+            banner = banners.get(tport, "")
+            if not any(kw in banner.lower() for kw in ("login:", "password:", "user:")):
+                evidence.append(
+                    f"Telnet port {tport}: no login prompt in banner — skipping"
+                )
+                continue
+            for username, password in creds:
+                result = self._try_telnet_cred(ip, tport, username, password)
+                if result == "success":
                     issues.append(
-                        f"Default credential accepted on port {port}: "
-                        f"{u}:{p or '(blank)'}"
-                    )
-                    evidence.append(
-                        f"HTTP Basic Auth SUCCESS — {u}:{p or '(blank)'} "
-                        f"on {scheme}://{ip}:{port}/"
+                        f"Default credential accepted on Telnet port {tport}: "
+                        f"{username}:{password or '(blank)'}"
                     )
                     step(
-                        f"HTTP Basic Auth {scheme}://{ip}:{port}/ [{u}:{p or '(blank)'}]",
-                        "HTTP 200 — authenticated successfully",
+                        f"Telnet login {ip}:{tport} [{username}:{password or '(blank)'}]",
+                        "Login accepted — shell or prompt received",
                         "FAIL — default credential accepted",
                     )
                     break
-            if issues:
-                break
+                elif result == "prompt":
+                    step(
+                        f"Telnet login {ip}:{tport} [{username}:{password or '(blank)'}]",
+                        "Login rejected",
+                    )
+            else:
+                if not issues:
+                    step(
+                        f"Telnet credential sweep — {ip}:{tport}",
+                        f"Tested {len(creds)} credential pairs",
+                        "PASS — no defaults accepted",
+                    )
+                    evidence.append(
+                        f"Telnet port {tport}: {len(creds)} credentials tested, none accepted ✓"
+                    )
 
-        # Telnet default creds — banner grab to check for login prompt
-        for tport in [p for p in ports if p in (23, 2323)]:
-            banner = banners.get(tport, "")
-            if any(kw in banner.lower() for kw in ["login:", "password:", "user:"]):
-                issues.append(
-                    f"Telnet on port {tport} presents login prompt — "
-                    "manual default credential test required"
-                )
-                evidence.append(f"Telnet login prompt on port {tport}: {banner[:80]}")
+        # ── FTP ───────────────────────────────────────────────────────────────
+        if 21 in ports:
+            for username, password in creds:
+                if self._try_ftp_cred(ip, 21, username, password):
+                    issues.append(
+                        f"Default credential accepted on FTP port 21: "
+                        f"{username}:{password or '(blank)'}"
+                    )
+                    step(
+                        f"FTP login {ip}:21 [{username}:{password or '(blank)'}]",
+                        "230 — login accepted",
+                        "FAIL — default credential accepted",
+                    )
+                    break
+            else:
+                if not issues:
+                    step(
+                        f"FTP credential sweep — {ip}:21",
+                        f"Tested {len(creds)} credential pairs",
+                        "PASS — no defaults accepted",
+                    )
+                    evidence.append(
+                        f"FTP port 21: {len(creds)} credentials tested, none accepted ✓"
+                    )
 
-        # SSH — check for keyboard-interactive (password auth enabled)
+        # ── SSH ───────────────────────────────────────────────────────────────
         if 22 in ports:
             banner = banners.get(22, "")
-            if banner:
-                evidence.append(f"SSH service on port 22: {banner[:80]}")
+            evidence.append(
+                f"SSH port 22 open — banner: {banner[:80] or '(no banner)'}"
+            )
+            ssh_confirmed = self._try_ssh_creds(ip, creds)
+            if ssh_confirmed:
+                u, p = ssh_confirmed
+                issues.append(
+                    f"Default credential accepted on SSH port 22: "
+                    f"{u}:{p or '(blank)'}"
+                )
+                step(
+                    f"SSH login {ip}:22 [{u}:{p or '(blank)'}]",
+                    "Authentication succeeded",
+                    "FAIL — default credential accepted",
+                )
+            else:
+                step(
+                    f"SSH credential sweep — {ip}:22",
+                    f"Tested {len(creds)} credential pairs (paramiko)",
+                    "PASS — no defaults accepted",
+                )
+                evidence.append(
+                    f"SSH port 22: {len(creds)} credentials tested, none accepted ✓"
+                )
 
-        if not http_ports and 23 not in ports and 2323 not in ports:
+        service_ports = (
+            [p for p in ports if p in (23, 2323)]
+            + ([21] if 21 in ports else [])
+            + ([22] if 22 in ports else [])
+        )
+        if not service_ports:
             step(
-                f"Service check — {ip}",
-                "No HTTP or Telnet ports found",
-                "MANUAL — no auth interface to test",
+                f"Service credential check — {ip}",
+                "No Telnet/FTP/SSH ports found",
+                "MANUAL — no testable non-web service",
             )
             return self._result(
                 "2.8.2",
-                "Default / Known Credentials on Services",
+                "Default / Known Credentials on Non-Web Services",
                 "MANUAL",
                 [],
-                [
-                    "No HTTP or Telnet service found — SSH key-auth or other protocol; manual testing required"
-                ],
+                ["No Telnet/FTP/SSH service found — manual testing required"],
                 ["Test all management interfaces with known default credentials"],
-            )
-
-        if not issues:
-            step(
-                f"Default credential sweep — {ip}",
-                f"Tested {len(creds)} credential pairs on {http_ports}",
-                "PASS — no defaults accepted",
             )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._result(
             "2.8.2",
-            "Default / Known Credentials on Services",
+            "Default / Known Credentials on Non-Web Services",
             result,
             issues,
             evidence,
@@ -304,153 +249,228 @@ class ServiceChecker:
                 "Change all factory-default credentials before deployment",
                 "Enforce unique per-device credentials generated at manufacturing",
                 "Force credential change on first boot",
+                "Disable Telnet and FTP — use SSH with key-based authentication",
             ],
         )
 
     # ── PS-3 implementation ───────────────────────────────────────────────────
 
-    def _check_known_exploits(self, ip: str, ports: list, banners: dict) -> dict:
-        step_begin()
-        issues = []
-        evidence = []
-        all_banners_text = " ".join(banners.values()).lower()
+    def _check_known_exploits(self, host: dict) -> tuple[dict, dict]:
+        """Returns (result_dict, fingerprint) so run_2_2_2 can expose the
+        fingerprint for reuse by run_2_8_2 (PS-2)."""
+        ip = host["ip"]
+        ports = [p["port"] for p in host.get("ports", [])]
+        all_steps: list[dict] = []
+        issues: list[str] = []
+        evidence: list[str] = []
 
-        step(
-            f"Service banners — {ip}",
-            all_banners_text[:200] or "(none)",
-            "Fingerprinting",
+        fp, fp_steps = self._exploit_tester._fingerprint_device(host)
+        all_steps.extend(fp_steps)
+        fp_summary = (
+            f"brand={fp.get('brand') or 'unknown'}, "
+            f"model={fp.get('model') or 'unknown'}, "
+            f"device_type={fp.get('device_type')}, "
+            f"keywords=[{', '.join(fp['keywords'][:12])}]"
+        )
+        evidence.append(f"Device fingerprint: {fp_summary}")
+
+        rs_matches, rs_steps = self._exploit_tester._match_routersploit(fp, ports)
+        all_steps.extend(rs_steps)
+        evidence.append(
+            f"Routersploit: {len(rs_matches)} module(s) matched"
+            + (
+                " — " + ", ".join(m["module_id"] for m in rs_matches)
+                if rs_matches
+                else ""
+            )
         )
 
-        for sig in KNOWN_EXPLOIT_SIGNATURES:
-            method = sig["test_method"]
-            matched = False
+        msf_matches, msf_steps = self._exploit_tester._match_metasploit(fp, ports)
+        all_steps.extend(msf_steps)
+        evidence.append(
+            f"Metasploit: {len(msf_matches)} module(s) matched"
+            + (
+                " — " + ", ".join(m["module_path"] for m in msf_matches)
+                if msf_matches
+                else ""
+            )
+        )
 
-            if method == "port":
-                matched = any(p in ports for p in sig.get("ports", []))
-            elif method in ("banner", "http_banner"):
-                svc_match = any(
-                    kw in all_banners_text for kw in sig["service_keywords"]
-                )
-                if svc_match:
-                    ver_keywords = sig.get("version_keywords", [])
-                    matched = (not ver_keywords) or any(
-                        v in all_banners_text for v in ver_keywords
-                    )
-            elif method == "http_path_probe":
-                svc_match = any(
-                    kw in all_banners_text for kw in sig["service_keywords"]
-                )
-                if svc_match:
-                    http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
-                    matched = self._probe_path(
-                        ip, http_ports, sig.get("probe_path", "")
-                    )
-
-            if matched:
-                issues.append(
-                    f"{sig['cve']} ({sig['severity']}) — {sig['description']}"
-                )
-                evidence.append(
-                    f"Service fingerprint matched {sig['cve']} on {ip}: "
-                    f"keywords {sig['service_keywords']}"
-                )
-                step(
-                    f"Fingerprint match — {sig['cve']} [{method}]",
-                    f"Keywords {sig['service_keywords']} found in banner/ports",
-                    f"FAIL — {sig['severity']}: {sig['description'][:80]}",
-                )
+        for mod in rs_matches:
+            r = self._exploit_tester._run_routersploit_check(
+                ip, mod["default_port"], mod
+            )
+            all_steps.extend(r.get("test_steps", []))
+            if r["confirmed"]:
+                issues.append(f"VULNERABLE — {r['detail']}")
+                evidence.append(f"Routersploit confirmed: {r['evidence']}")
             else:
-                evidence.append(
-                    f"No match for {sig['cve']} ({', '.join(sig['service_keywords'])})"
-                )
+                evidence.append(f"Not vulnerable: {mod['name']}")
 
-        result = "FAIL" if issues else ("PASS" if ports else "MANUAL")
-        return self._result(
+        if msf_matches:
+            msf_results = self._exploit_tester._run_metasploit_checks(
+                ip, msf_matches
+            )
+            for r in msf_results:
+                all_steps.extend(r.get("test_steps", []))
+                if r["confirmed"]:
+                    issues.append(f"VULNERABLE — {r['detail']}")
+                    evidence.append(f"Metasploit confirmed: {r['evidence']}")
+                else:
+                    evidence.append(f"Not exploitable: {r['detail']}")
+
+        if not rs_matches and not msf_matches:
+            evidence.append(
+                "No Routersploit or Metasploit modules matched this "
+                "device/port profile — manual exploit research recommended"
+            )
+
+        result = (
+            "FAIL"
+            if issues
+            else ("PASS" if (rs_matches or msf_matches) else "MANUAL")
+        )
+        r = self._result(
             "2.2.2",
             "Known Exploit Validation",
             result,
             issues,
             evidence,
             [
-                "Apply manufacturer firmware updates to address listed CVEs",
+                "Apply manufacturer firmware updates to remediate confirmed vulnerabilities",
                 "Disable unnecessary services to reduce attack surface",
-                "Use RouterSploit / Metasploit for deeper exploit confirmation",
             ],
+            steps=all_steps,
         )
+        # Return fingerprint alongside result so run_2_2_2 can expose it for
+        # reuse by run_2_8_2 (PS-2), avoiding duplicate active device probing.
+        return r, fp
 
-    # ── Helpers ───────────────────────────────────────────────────────────────
+    # ── Non-web credential helpers ────────────────────────────────────────────
 
-    def _probe_path(self, ip: str, ports: list, path: str) -> bool:
-        """Probe an HTTP path for directory traversal indicators."""
-        for port in ports[:1]:
-            scheme = "https" if port in (443, 8443) else "http"
-            url = f"{scheme}://{ip}:{port}/{path.lstrip('/')}"
-            try:
-                ctx = ssl.create_default_context()
-                ctx.check_hostname = False
-                ctx.verify_mode = ssl.CERT_NONE
-                req = urllib.request.Request(
-                    url,
-                    headers={"User-Agent": "Mozilla/5.0"},
-                )
-                resp = urllib.request.urlopen(
-                    req, timeout=4, context=ctx if scheme == "https" else None
-                )
-                body = resp.read(256).decode(errors="ignore")
-                step(
-                    f"GET {url}",
-                    f"HTTP {resp.status} ({len(body)} bytes)\n{body[:500]}",
-                )
-                return "root:" in body or "bin/sh" in body
-            except urllib.error.HTTPError as e:
-                body = e.read(256).decode(errors="ignore") if hasattr(e, "read") else ""
-                step(f"GET {url}", f"HTTP {e.code}\n{body[:500]}")
-            except Exception as exc:
-                step(f"GET {url}", f"Exception: {exc}")
-        return False
-
-    def _try_http_auth(
-        self, ip: str, port: int, username: str, password: str, scheme: str
-    ) -> bool:
-        url = f"{scheme}://{ip}:{port}/"
+    @staticmethod
+    def _try_telnet_cred(ip: str, port: int, username: str, password: str) -> str:
+        """
+        Attempt a Telnet login.  Returns:
+          "success"  — authenticated (shell prompt or welcome message received)
+          "prompt"   — login prompt reached but credentials rejected
+          "error"    — connection or protocol error
+        """
         try:
-            creds = base64.b64encode(f"{username}:{password}".encode()).decode()
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "Authorization": f"Basic {creds}",
-                    "User-Agent": "Mozilla/5.0",
-                },
-            )
-            resp = urllib.request.urlopen(
-                req, timeout=3, context=ctx if scheme == "https" else None
-            )
-            body = resp.read(500).decode(errors="ignore")
-            step(
-                f"GET {url} [Basic {username}:{password or '(blank)'}]",
-                f"HTTP {resp.status} ({len(body)} bytes)\n{body[:500]}",
-            )
-            return resp.status == 200
-        except urllib.error.HTTPError as e:
-            body = ""
-            try:
-                body = e.read(256).decode(errors="ignore")
-            except Exception:
-                pass
-            step(
-                f"GET {url} [Basic {username}:{password or '(blank)'}]",
-                f"HTTP {e.code}\n{body[:500]}",
-            )
-            return e.code == 200
-        except Exception as exc:
-            step(
-                f"GET {url} [Basic {username}:{password or '(blank)'}]",
-                f"Exception: {exc}",
-            )
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(5)
+            s.connect((ip, port))
+
+            def _read(timeout=3.0) -> str:
+                s.settimeout(timeout)
+                buf = b""
+                try:
+                    while True:
+                        chunk = s.recv(256)
+                        if not chunk:
+                            break
+                        # Strip Telnet IAC negotiation bytes (0xff sequences)
+                        i = 0
+                        while i < len(chunk):
+                            if chunk[i] == 0xFF and i + 2 < len(chunk):
+                                i += 3
+                            else:
+                                buf += bytes([chunk[i]])
+                                i += 1
+                        if any(kw in buf.decode(errors="ignore").lower()
+                               for kw in ("login:", "user:", "password:", "$", "#", ">")):
+                            break
+                except socket.timeout:
+                    pass
+                return buf.decode(errors="ignore")
+
+            banner = _read()
+            bl = banner.lower()
+
+            # Send username
+            if any(kw in bl for kw in ("login:", "user:")):
+                s.send((username + "\r\n").encode())
+                resp = _read()
+            elif any(kw in bl for kw in ("password:",)):
+                resp = banner
+            else:
+                s.close()
+                return "error"
+
+            rl = resp.lower()
+            # Send password
+            if "password:" in rl:
+                s.send((password + "\r\n").encode())
+                final = _read(timeout=4.0)
+            else:
+                final = resp
+
+            s.close()
+            fl = final.lower()
+            if any(kw in fl for kw in ("incorrect", "failed", "invalid", "denied", "login:")):
+                return "prompt"
+            if any(kw in fl for kw in ("$", "#", ">", "welcome", "last login")):
+                return "success"
+            return "prompt"
+        except Exception:
+            return "error"
+
+    @staticmethod
+    def _try_ftp_cred(ip: str, port: int, username: str, password: str) -> bool:
+        """Return True if the FTP server accepts username/password."""
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(5)
+            s.connect((ip, port))
+            s.recv(256)  # banner
+            s.send(f"USER {username}\r\n".encode())
+            r1 = s.recv(256).decode(errors="ignore")
+            if "331" not in r1 and "230" not in r1:
+                s.close()
+                return False
+            s.send(f"PASS {password}\r\n".encode())
+            r2 = s.recv(256).decode(errors="ignore")
+            s.close()
+            return r2.startswith("230")
+        except Exception:
             return False
+
+    @staticmethod
+    def _try_ssh_creds(
+        ip: str, creds: list[tuple[str, str]]
+    ) -> tuple[str, str] | None:
+        """
+        Try each (username, password) pair via SSH using paramiko.
+        Returns the first accepted (username, password) or None.
+        Silently skips if paramiko is not installed.
+        """
+        try:
+            import paramiko
+        except ImportError:
+            return None
+
+        for username, password in creds:
+            try:
+                client = paramiko.SSHClient()
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+                client.connect(
+                    ip,
+                    port=22,
+                    username=username,
+                    password=password,
+                    timeout=5,
+                    allow_agent=False,
+                    look_for_keys=False,
+                )
+                client.close()
+                return (username, password)
+            except paramiko.AuthenticationException:
+                continue
+            except Exception:
+                break
+        return None
+
+    # ── Shared helpers ────────────────────────────────────────────────────────
 
     @staticmethod
     def _full_banner(port_info: dict) -> str:
@@ -478,6 +498,7 @@ class ServiceChecker:
         issues: list,
         evidence: list,
         remediation: list,
+        steps: list | None = None,
     ) -> dict:
         return {
             "test_id": test_id,
@@ -486,7 +507,7 @@ class ServiceChecker:
             "result": result,
             "issues": issues,
             "evidence": evidence,
-            "test_steps": step_end(),
+            "test_steps": steps if steps is not None else step_end(),
             "remediation": remediation,
             "reference": f"CCC SP-151-5 §{test_id}",
             "checked_at": datetime.now().isoformat(),
@@ -510,7 +531,6 @@ class ServiceChecker:
                 "reference": f"CCC SP-151-5 §{test_id}",
                 "checked_at": datetime.now().isoformat(),
             }
-        # Merge all issues/evidence across hosts
         worst["issues"] = list({i for r in host_results for i in r["issues"]})
         worst["evidence"] = list({e for r in host_results for e in r["evidence"]})
         return worst
