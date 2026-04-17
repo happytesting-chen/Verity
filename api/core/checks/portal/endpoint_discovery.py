@@ -3,7 +3,8 @@ portal/endpoint_discovery.py — CLS SP-151-5 §8 Test CP-1
 
 CP-1: Discover all web management interface endpoints, including:
   - Phase 1 (blind unauthenticated): probe 50+ common IoT/router paths.
-  - Phase 2 (authenticated spider): login and crawl all reachable links/forms.
+  - Phase 2 (authenticated spider): login with Playwright and crawl all
+    reachable links/forms using PortalBrowser.crawl().
   - Phase 3 (unauthenticated replay): replay Phase 2 URLs without session to
     check for missing authentication controls.
 
@@ -11,10 +12,8 @@ Requires portal_url (base URL of the admin interface).
 username / password are optional but required for Phase 2 and 3.
 """
 
-import re
 import logging
 from datetime import datetime
-from urllib.parse import urljoin, urlparse
 
 from api.core.evidence import step_begin, step, step_end
 
@@ -116,22 +115,6 @@ COMMON_PATHS = [
     "/eventlog",
 ]
 
-# CSS/JS/Image extensions to skip during spider
-SKIP_EXTENSIONS = {
-    ".css",
-    ".js",
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".gif",
-    ".ico",
-    ".svg",
-    ".woff",
-    ".woff2",
-    ".ttf",
-    ".map",
-}
-
 
 class EndpointDiscovery:
     """
@@ -167,23 +150,49 @@ class EndpointDiscovery:
         evidence += phase1_ev
         evidence.append(f"Phase 1: {len(phase1_found)} endpoints found unauthenticated")
 
-        # Phase 2: Authenticated spider (if credentials provided)
-        phase2_found = []
-        if username and password:
-            session = requests.Session()
-            session.verify = False
-            logged_in = self._login(session, base, username, password)
-            if logged_in:
+        # Phase 2: Playwright authenticated spider
+        phase2_found: list[str] = []
+        playwright_crawl: dict = {}
+        login_cookies: dict = {}
+
+        if password is not None:
+            try:
+                from api.core.checks.authentication.portal_browser import PortalBrowser
+
+                pb = PortalBrowser()
+                login_result = pb.login(base, password, username)
+                if login_result and login_result["success"]:
+                    login_cookies = login_result["cookies"]
+                    evidence.append(
+                        f"Phase 2: Authenticated as "
+                        f"'{username or '(password-only)'}' — spidering portal"
+                    )
+
+                    crawl = pb.crawl(base, login_cookies)
+                    phase2_found = list(crawl.get("pages", {}).keys())
+                    form_map = crawl.get("form_map", {})
+                    playwright_crawl = {
+                        "form_map": form_map,
+                        "login_cookies": login_cookies,
+                    }
+                    if crawl.get("tree_text"):
+                        evidence.append(
+                            "Portal URL directory tree:\n" + crawl["tree_text"]
+                        )
+                    evidence.append(
+                        f"Phase 2: {len(phase2_found)} endpoints discovered authenticated"
+                    )
+                elif login_result:
+                    evidence.append("Phase 2: Authentication failed — skipping spider")
+                else:
+                    evidence.append(
+                        "Phase 2: Playwright unavailable — skipping spider"
+                    )
+            except ImportError:
                 evidence.append(
-                    f"Phase 2: Authenticated as '{username}' — spidering portal"
+                    "Phase 2 skipped — Playwright not installed. "
+                    "Run: pip install playwright && playwright install chromium"
                 )
-                phase2_found, phase2_ev = self._phase2_spider(session, base)
-                evidence += phase2_ev
-                evidence.append(
-                    f"Phase 2: {len(phase2_found)} endpoints discovered authenticated"
-                )
-            else:
-                evidence.append("Phase 2: Authentication failed — skipping spider")
         else:
             evidence.append(
                 "Phase 2 skipped — provide username/password for authenticated spider"
@@ -208,6 +217,10 @@ class EndpointDiscovery:
             "evidence": evidence,
             "test_steps": step_end(),
             "endpoints_discovered": all_discovered,
+            # Internal — consumed by CP-3 (injection_checker.run_2_6_3) to
+            # reuse the Playwright form map and login cookies without a second
+            # browser session.
+            "_playwright_crawl": playwright_crawl,
             "remediation": [
                 "Require authentication on all admin endpoints (no unauthenticated access)",
                 "Return 401 or redirect to login for unauthenticated requests to protected paths",
@@ -241,57 +254,6 @@ class EndpointDiscovery:
 
         return found, evidence
 
-    # ── Phase 2: Authenticated spider ─────────────────────────────────────────
-
-    def _phase2_spider(
-        self, session, base: str, max_pages: int = 100
-    ) -> tuple[list, list]:
-        found = []
-        evidence = []
-        visited = set()
-        queue = [base + "/"]
-        parsed_base = urlparse(base)
-
-        while queue and len(visited) < max_pages:
-            url = queue.pop(0)
-            if url in visited:
-                continue
-            visited.add(url)
-
-            try:
-                r = session.get(url, timeout=5, allow_redirects=True)
-                step(
-                    f"GET {url}",
-                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
-                )
-                if r.status_code != 200:
-                    continue
-
-                found.append(url)
-
-                # Extract links and form actions
-                links = re.findall(
-                    r'(?:href|action|src)=["\']([^"\'#?]+)["\']', r.text, re.IGNORECASE
-                )
-                for link in links:
-                    abs_url = urljoin(url, link)
-                    parsed = urlparse(abs_url)
-                    # Only follow same-host links
-                    if parsed.netloc != parsed_base.netloc:
-                        continue
-                    if any(abs_url.endswith(ext) for ext in SKIP_EXTENSIONS):
-                        continue
-                    if abs_url not in visited:
-                        queue.append(abs_url)
-
-            except Exception as exc:
-                evidence.append(f"Spider error on {url}: {exc}")
-
-        evidence.append(
-            f"Spider visited {len(visited)} pages, found {len(found)} endpoints"
-        )
-        return list(dict.fromkeys(found)), evidence
-
     # ── Phase 3: Unauthenticated replay ───────────────────────────────────────
 
     def _phase3_replay(
@@ -306,10 +268,9 @@ class EndpointDiscovery:
                     url,
                     timeout=4,
                     verify=False,
-                    allow_redirects=False,  # Don't follow — we want the raw response
+                    allow_redirects=False,
                 )
                 if r.status_code == 200:
-                    # Check body isn't just a login page
                     body = r.text.lower()
                     is_login_page = any(
                         kw in body
@@ -357,39 +318,3 @@ class EndpointDiscovery:
             )
 
         return issues, evidence
-
-    # ── Login helper ───────────────────────────────────────────────────────────
-
-    def _login(self, session, base: str, username: str, password: str) -> bool:
-        login_paths = ["/login", "/admin/login", "/", "/admin", "/cgi-bin/login.cgi"]
-        for path in login_paths:
-            try:
-                r = session.get(base + path, timeout=5)
-                if "password" not in r.text.lower():
-                    continue
-                action_match = re.search(
-                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
-                )
-                action = action_match.group(1) if action_match else path
-                if not action.startswith("http"):
-                    action = (
-                        base
-                        + ("" if action.startswith("/") else "/")
-                        + action.lstrip("/")
-                    )
-                csrf_match = re.search(
-                    r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text,
-                    re.IGNORECASE,
-                )
-                data = {"username": username, "password": password}
-                if csrf_match:
-                    data[csrf_match.group(1)] = csrf_match.group(2)
-                resp = session.post(action, data=data, timeout=5, allow_redirects=True)
-                if resp.status_code == 200 and "password" not in resp.text.lower():
-                    return True
-                if resp.status_code in (302, 303):
-                    return True
-            except Exception:
-                pass
-        return False
