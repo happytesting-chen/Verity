@@ -1,4 +1,4 @@
-import { ChangeEvent, useState } from 'react'
+import { ChangeEvent, useRef, useState } from 'react'
 import { Button } from '@/components/button'
 import clsx from 'clsx'
 import { Input } from '@/components/input'
@@ -10,10 +10,34 @@ export type AuditFormData = {
   portal_username?: string
   portal_password?: string
   portal_password_empty?: boolean
-  firmware_dir?: string
-  firmware_path?: string
+  firmware_bin_file_id?: string
+  firmware_zip_file_id?: string
   update_url?: string
   pcap_path?: string
+}
+
+type FwUploadState = {
+  file: File | null
+  uploading: boolean
+  uploaded: { fileId: string; filename: string; size: number } | null
+  error: string | null
+}
+
+const initUpload: FwUploadState = {
+  file: null,
+  uploading: false,
+  uploaded: null,
+  error: null,
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 interface AuditFormProps {
@@ -31,6 +55,12 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
   const [showTrafficCaptureOptions, setShowTrafficCaptureOptions] = useState(false)
   const [showMiscellaneousOptions, setShowMiscellaneousOptions] = useState(false)
 
+  const [binUpload, setBinUpload] = useState<FwUploadState>(initUpload)
+  const [zipUpload, setZipUpload] = useState<FwUploadState>(initUpload)
+
+  const binInputRef = useRef<HTMLInputElement>(null)
+  const zipInputRef = useRef<HTMLInputElement>(null)
+
   const handleCheckboxChange = (event: ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = event.target
     setFormData((prevData) => ({
@@ -45,6 +75,62 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
       ...prevData,
       [name]: value,
     }))
+  }
+
+  const uploadFirmwareBin = async () => {
+    if (!binUpload.file) {
+      return
+    }
+    setBinUpload((s) => ({ ...s, uploading: true, error: null }))
+    try {
+      const fd = new FormData()
+      fd.append('firmware_bin', binUpload.file)
+      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
+      const data = await resp.json()
+      if (!resp.ok) {
+        throw new Error(data.error || 'Upload failed')
+      }
+      setBinUpload((s) => ({
+        ...s,
+        uploading: false,
+        uploaded: {
+          fileId: data.bin_file_id,
+          filename: data.bin_filename,
+          size: data.bin_size,
+        },
+      }))
+      setFormData((prev) => ({ ...prev, firmware_bin_file_id: data.bin_file_id }))
+    } catch (e) {
+      setBinUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
+    }
+  }
+
+  const uploadFirmwareZip = async () => {
+    if (!zipUpload.file) {
+      return
+    }
+    setZipUpload((s) => ({ ...s, uploading: true, error: null }))
+    try {
+      const fd = new FormData()
+      fd.append('firmware_zip', zipUpload.file)
+      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
+      const data = await resp.json()
+      if (!resp.ok) {
+        throw new Error(data.error || 'Upload failed')
+      }
+      setZipUpload((s) => ({
+        ...s,
+        uploading: false,
+        uploaded: {
+          fileId: data.zip_file_id,
+          filename: data.zip_filename,
+          size: data.zip_size,
+        },
+      }))
+      setFormData((prev) => ({ ...prev, firmware_zip_file_id: data.zip_file_id }))
+    } catch (e) {
+      setZipUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
+    }
   }
 
   return (
@@ -117,7 +203,9 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
             placeholder="Admin password (optional)"
             autoComplete="new-password"
             disabled={formData.portal_password_empty}
-            value={formData.portal_password_empty ? '' : (formData.portal_password ?? '')}
+            value={
+              formData.portal_password_empty ? '' : (formData.portal_password ?? '')
+            }
             onChange={handleInputChange}
           />
           <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
@@ -149,18 +237,96 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
             showFirmwareOptions ? 'block' : 'hidden'
           )}
         >
-          <Input
-            name="firmware_dir"
-            placeholder="Extracted firmware dir path (FW-2/FW-3)"
-            value={formData.firmware_dir ?? ''}
-            onChange={handleInputChange}
-          />
-          <Input
-            name="firmware_path"
-            placeholder="Raw firmware binary path (FU-5)"
-            value={formData.firmware_path ?? ''}
-            onChange={handleInputChange}
-          />
+          <div className="text-muted mb-2 font-mono text-[0.72em] leading-[1.7]">
+            Upload firmware binary (FU-5 entropy) or extracted ZIP
+            (FW-2/FW-3/FU-2/FU-3).
+          </div>
+
+          {/* Binary upload */}
+          <label className="text-muted mb-0.5 block font-mono text-[0.71em]">
+            Raw binary (.bin / .img)
+          </label>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => binInputRef.current?.click()}
+              className="bg-bg border-border2 text-text hover:border-accent cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] transition-colors"
+            >
+              {binUpload.file ? binUpload.file.name : 'Browse…'}
+            </button>
+            <input
+              ref={binInputRef}
+              type="file"
+              accept=".bin,.img"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null
+                setBinUpload({ ...initUpload, file })
+                setFormData((prev) => ({ ...prev, firmware_bin_file_id: undefined }))
+              }}
+            />
+            <button
+              type="button"
+              disabled={!binUpload.file || binUpload.uploading || !!binUpload.uploaded}
+              onClick={uploadFirmwareBin}
+              className="border-border2 text-accent hover:border-accent disabled:text-muted cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] transition-colors disabled:cursor-not-allowed"
+            >
+              {binUpload.uploading ? 'Uploading…' : 'Upload'}
+            </button>
+          </div>
+          {binUpload.uploaded && (
+            <div className="text-accent font-mono text-[0.71em]">
+              ✓ {binUpload.uploaded.filename} ({formatBytes(binUpload.uploaded.size)})
+            </div>
+          )}
+          {binUpload.error && (
+            <div className="font-mono text-[0.71em] text-red-400">
+              {binUpload.error}
+            </div>
+          )}
+
+          {/* ZIP upload */}
+          <label className="text-muted mt-1.5 mb-0.5 block font-mono text-[0.71em]">
+            Extracted filesystem (.zip)
+          </label>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => zipInputRef.current?.click()}
+              className="bg-bg border-border2 text-text hover:border-accent cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] transition-colors"
+            >
+              {zipUpload.file ? zipUpload.file.name : 'Browse…'}
+            </button>
+            <input
+              ref={zipInputRef}
+              type="file"
+              accept=".zip"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null
+                setZipUpload({ ...initUpload, file })
+                setFormData((prev) => ({ ...prev, firmware_zip_file_id: undefined }))
+              }}
+            />
+            <button
+              type="button"
+              disabled={!zipUpload.file || zipUpload.uploading || !!zipUpload.uploaded}
+              onClick={uploadFirmwareZip}
+              className="border-border2 text-accent hover:border-accent disabled:text-muted cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] transition-colors disabled:cursor-not-allowed"
+            >
+              {zipUpload.uploading ? 'Uploading…' : 'Upload'}
+            </button>
+          </div>
+          {zipUpload.uploaded && (
+            <div className="text-accent font-mono text-[0.71em]">
+              ✓ {zipUpload.uploaded.filename} ({formatBytes(zipUpload.uploaded.size)})
+            </div>
+          )}
+          {zipUpload.error && (
+            <div className="font-mono text-[0.71em] text-red-400">
+              {zipUpload.error}
+            </div>
+          )}
           <Input
             name="update_url"
             placeholder="Update channel URL (FU-1)"

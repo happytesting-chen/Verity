@@ -108,6 +108,10 @@ jobs = {
 """
 jobs = {}
 
+# Registry mapping opaque file_id -> {"path": str}
+# so the backend path is never exposed to the frontend.
+uploaded_files: dict[str, dict] = {}
+
 # Load existing reports (if any) from REPORT_DIR into jobs
 reports_path = pathlib.Path(REPORT_DIR)
 if reports_path.is_dir():
@@ -146,6 +150,14 @@ def emit_progress(job_id: str, stage: str, message: str, progress: int):
             "timestamp": datetime.now().isoformat(),
         },
     )
+
+
+def _resolve_file_id(file_id: str | None) -> str:
+    """Return the filesystem path for an uploaded file ID, or empty string."""
+    if not file_id:
+        return ""
+    entry = uploaded_files.get(file_id)
+    return entry["path"] if entry else ""
 
 
 def _manual_check(test_id: str, title: str, reference: str, reason: str) -> dict:
@@ -429,7 +441,9 @@ def run_audit(job_id: str, target: str, options: dict):
             # §2.8.1: Brute-force lockout — intentionally last so that repeated
             # failed login attempts do not lock out the account before the checks
             # above (spidering, injection, XSS, password policy) have completed.
-            results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url, username=p_user)
+            results["au1"] = brute_force_tester.run_2_8_1(
+                portal_url=portal_url, username=p_user
+            )
             emit_progress(job_id, "auth", "Authentication checks complete", 90)
         else:
             emit_progress(
@@ -644,8 +658,8 @@ def start_audit():
     options = {
         "test_exploits": data.get("test_exploits", False),
         "vendor_url": data.get("vendor_url", ""),
-        "firmware_path": data.get("firmware_path", ""),
-        "firmware_dir": data.get("firmware_dir", ""),
+        "firmware_path": _resolve_file_id(data.get("firmware_bin_file_id")),
+        "firmware_dir": _resolve_file_id(data.get("firmware_zip_file_id")),
         "questionnaire": data.get("questionnaire", {}),
         # Portal / authenticated testing
         "portal_url": data.get("portal_url", ""),
@@ -877,29 +891,43 @@ def firmware_upload():
     """
     import zipfile
 
-    os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
     result = {}
 
     if "firmware_bin" in request.files:
         f = request.files["firmware_bin"]
         if f.filename:
+            file_id = str(uuid.uuid4())
             safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", f.filename)
-            dest = os.path.join(FIRMWARE_UPLOAD_DIR, f"{uuid.uuid4()}_{safe_name}")
+            dest = os.path.join(FIRMWARE_UPLOAD_DIR, f"{file_id}_{safe_name}")
             f.save(dest)
-            result["firmware_path"] = dest
+            uploaded_files[file_id] = {"path": dest}
+            result["bin_file_id"] = file_id
+            result["bin_filename"] = f.filename
+            result["bin_size"] = os.path.getsize(dest)
 
     if "firmware_zip" in request.files:
         f = request.files["firmware_zip"]
         if f.filename:
-            extract_dir = os.path.join(FIRMWARE_UPLOAD_DIR, str(uuid.uuid4()))
-            os.makedirs(extract_dir, exist_ok=True)
-            zip_dest = os.path.join(extract_dir, "firmware.zip")
+            file_id = str(uuid.uuid4())
+            safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", f.filename)
+            zip_dest = os.path.join(FIRMWARE_UPLOAD_DIR, f"{file_id}_{safe_name}")
             f.save(zip_dest)
+
+            # Extract into folder
+            safe_name_wo_ext = pathlib.Path(safe_name).stem
+            extract_dir = os.path.join(
+                FIRMWARE_UPLOAD_DIR, f"{file_id}_{safe_name_wo_ext}"
+            )
+            os.makedirs(extract_dir, exist_ok=True)
             try:
+                zip_size = os.path.getsize(zip_dest)
                 with zipfile.ZipFile(zip_dest, "r") as zf:
                     zf.extractall(extract_dir)
-                os.remove(zip_dest)
-                result["firmware_dir"] = extract_dir
+
+                uploaded_files[file_id] = {"path": extract_dir}
+                result["zip_file_id"] = file_id
+                result["zip_filename"] = f.filename
+                result["zip_size"] = zip_size
             except zipfile.BadZipFile:
                 return (
                     jsonify({"error": "Uploaded file is not a valid ZIP archive"}),
@@ -993,11 +1021,7 @@ def portal_check():
     data = request.json or {}
     portal_url = (data.get("portal_url", "") or "").strip()
     username = data.get("username") or None
-    password = (
-        ""
-        if data.get("password_empty")
-        else (data.get("password") or None)
-    )
+    password = "" if data.get("password_empty") else (data.get("password") or None)
     requested = set(data.get("checks") or [])
 
     if not portal_url:
@@ -1049,7 +1073,9 @@ def portal_check():
     # Brute-force last — repeated failed attempts may trigger lockout, which
     # would break all authenticated checks above if run earlier.
     if want("au1"):
-        results["au1"] = brute_force_tester.run_2_8_1(portal_url=portal_url, username=username)
+        results["au1"] = brute_force_tester.run_2_8_1(
+            portal_url=portal_url, username=username
+        )
 
     return jsonify(results)
 

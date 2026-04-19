@@ -265,55 +265,6 @@ export default function Home() {
     setDisplayJob(job)
   }
 
-  // ── Firmware Upload ────────────────────────────────────────────────────────
-  const uploadFirmware = async (): Promise<void> => {
-    const binInput = document.getElementById('fw-upload-bin') as HTMLInputElement
-    const zipInput = document.getElementById('fw-upload-zip') as HTMLInputElement
-    const statusEl = document.getElementById('fw-upload-status') as HTMLElement
-
-    const hasBin = binInput?.files?.length
-    const hasZip = zipInput?.files?.length
-    if (!hasBin && !hasZip) {
-      statusEl.textContent = 'Select a firmware binary or ZIP first.'
-      return
-    }
-
-    const fd = new FormData()
-    if (hasBin && binInput.files![0]) {
-      fd.append('firmware_bin', binInput.files![0])
-    }
-    if (hasZip && zipInput.files![0]) {
-      fd.append('firmware_zip', zipInput.files![0])
-    }
-
-    statusEl.textContent = 'Uploading…'
-    try {
-      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
-      const data = await resp.json()
-      if (!resp.ok) {
-        statusEl.textContent = 'Error: ' + (data.error || resp.statusText)
-        return
-      }
-      statusEl.textContent = 'Uploaded ✓'
-      if (data.firmware_dir) {
-        ;(document.getElementById('firmware-dir') as HTMLInputElement).value =
-          data.firmware_dir
-        // if (!advancedOpen) {
-        //   setAdvancedOpen(true)
-        // }
-      }
-      if (data.firmware_path) {
-        ;(document.getElementById('firmware-path') as HTMLInputElement).value =
-          data.firmware_path
-        // if (!advancedOpen) {
-        //   setAdvancedOpen(true)
-        // }
-      }
-    } catch (e) {
-      statusEl.textContent = 'Upload failed: ' + (e as Error).message
-    }
-  }
-
   // ── Static Analysis Panel ──────────────────────────────────────────────────
   const openStaticPanel = (): void => {
     const panel = document.getElementById('static-panel')!
@@ -428,41 +379,6 @@ export default function Home() {
                     </div>
                   ))}
               </div>
-            </div>
-
-            <div className="border-border border-b p-4">
-              <div className="text-muted mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
-                Firmware Upload
-              </div>
-              <div className="text-muted mb-2 font-mono text-[0.72em] leading-[1.7]">
-                Upload firmware binary (FU-5 entropy) or extracted ZIP
-                (FW-2/FW-3/FU-2/FU-3). Paths auto-fill into SP-151-5 options above.
-              </div>
-              <label className="text-muted mb-0.5 block font-mono text-[0.71em]">
-                Raw binary (.bin / .img)
-              </label>
-              <input
-                type="file"
-                id="fw-upload-bin"
-                accept=".bin,.img,.rom,.fw,.trx"
-                className="bg-bg border-border2 text-text file:text-accent w-full cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-transparent file:font-mono file:text-[0.9em]"
-              />
-              <label className="text-muted mt-1.5 mb-0.5 block font-mono text-[0.71em]">
-                Extracted filesystem (.zip)
-              </label>
-              <input
-                type="file"
-                id="fw-upload-zip"
-                accept=".zip"
-                className="bg-bg border-border2 text-text file:text-accent w-full cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-transparent file:font-mono file:text-[0.9em]"
-              />
-              <Button outline onClick={uploadFirmware} className="mt-2">
-                ⬆ UPLOAD FIRMWARE
-              </Button>
-              <div
-                id="fw-upload-status"
-                className="text-muted mt-1 font-mono text-[0.73em]"
-              />
             </div>
 
             <div className="border-border border-b p-4">
