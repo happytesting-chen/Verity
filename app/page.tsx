@@ -455,7 +455,14 @@ export default function Home() {
           >
             {activeJob && <AuditProgress job={activeJob} />}
             {displayJob && (
-              <AuditResult job={displayJob} openExploitModal={openExploitModal} />
+              <AuditResult
+                job={displayJob}
+                openExploitModal={openExploitModal}
+                onDelete={() => {
+                  setDisplayJob(null)
+                  refreshJobs()
+                }}
+              />
             )}
             <StaticAnalyser />
             {activeJob == null && displayJob == null && !staticAnalyserIsOpen && (

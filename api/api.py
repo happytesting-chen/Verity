@@ -703,6 +703,20 @@ def get_audit(job_id):
     return jsonify(job)
 
 
+@app.route("/api/audit/<job_id>", methods=["DELETE"])
+def delete_audit(job_id):
+    if job_id not in jobs:
+        logger.error("File deletion error. Job not found.")
+        return jsonify({"error": "Job not found"}), 404
+    del jobs[job_id]
+    for ext in ("json", "html"):
+        path = os.path.join(REPORT_DIR, f"report_{job_id}.{ext}")
+        if os.path.exists(path):
+            os.remove(path)
+            logger.debug(f"File deleted: {path}")
+    return jsonify({"deleted": job_id})
+
+
 @app.route("/api/jobs", methods=["GET"])
 def list_jobs():
     summary = [

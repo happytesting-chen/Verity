@@ -19,6 +19,7 @@ import { Badge } from '@/components/badge'
 interface AuditResultProps {
   job: AuditJob
   openExploitModal: (finding: StoredFinding) => void
+  onDelete?: () => void
 }
 
 enum TAB {
@@ -31,8 +32,22 @@ enum TAB {
   CHAT = 'chat',
 }
 
-export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
+export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProps) => {
   const [activeTab, setActiveTab] = useState<TAB>(TAB.FINDINGS)
+  const [deleting, setDeleting] = useState(false)
+
+  async function handleDelete() {
+    if (!confirm(`Delete audit result for ${job.target}?`)) {
+      return
+    }
+    setDeleting(true)
+    try {
+      await fetch(`/api/audit/${job.job_id}`, { method: 'DELETE' })
+      onDelete?.()
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const jobId = job.job_id
   const vulns = job.results?.vulnerabilities || {}
@@ -236,6 +251,13 @@ export const AuditResult = ({ job, openExploitModal }: AuditResultProps) => {
         >
           📄 FULL REPORT
         </Link>
+        <button
+          onClick={handleDelete}
+          disabled={deleting}
+          className="font-mono text-[0.79em] text-red-400 hover:underline disabled:opacity-50"
+        >
+          🗑 DELETE
+        </button>
       </div>
       <div className="p-5">
         <div className="mb-3.5 grid grid-cols-[repeat(auto-fit,minmax(95px,1fr))] gap-2.75">
