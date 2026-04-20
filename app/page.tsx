@@ -252,8 +252,7 @@ export default function Home() {
       }, {})
       setAuditJobs(_auditJobs)
     } catch {
-      /* TODO */
-      console.error('Error occur while refreshing jobs!!')
+      console.warn('Error occur while refreshing jobs!!')
     }
   }
 
