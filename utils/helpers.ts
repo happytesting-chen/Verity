@@ -4,34 +4,14 @@ export const esc = (s: unknown): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 
-export function boolVal(id: string): boolean | undefined {
-  const v = (document.getElementById(id) as HTMLSelectElement | null)?.value
-  if (v === 'true') {
-    return true
+export function boolToString(val: boolean | undefined): string {
+  if (val === true) {
+    return 'true'
   }
-  if (v === 'false') {
-    return false
+  if (val === false) {
+    return 'false'
   }
-  return undefined
-}
-
-export function checkedVal(id: string): boolean {
-  return (document.getElementById(id) as HTMLInputElement | null)?.checked || false
-}
-
-export function strVal(id: string): string {
-  return (document.getElementById(id) as HTMLInputElement | null)?.value?.trim() || ''
-}
-
-export function csvList(id: string): string[] {
-  const v = (document.getElementById(id) as HTMLInputElement | null)?.value?.trim()
-  if (!v) {
-    return []
-  }
-  return v
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
+  return ''
 }
 
 export function toggleProv(id: string): void {

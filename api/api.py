@@ -786,28 +786,6 @@ def status():
         }
     )
 
-
-@app.route("/api/static/analyse", methods=["POST"])
-def static_analyse():
-    """
-    Run static / evidence-based analysis independently of a network scan.
-    Accepts a questionnaire dict and optional firmware_path.
-    Returns structured CLS results for the 8 non-network provisions.
-    """
-    data = request.json or {}
-    firmware_path = data.get("firmware_path", "") or None
-    questionnaire = data.get("questionnaire", {})
-
-    if firmware_path and not os.path.exists(firmware_path):
-        return jsonify({"error": f"Firmware path not found: {firmware_path}"}), 400
-
-    result = static_analyzer.run_all(
-        firmware_path=firmware_path,
-        questionnaire=questionnaire,
-    )
-    return jsonify(result)
-
-
 @app.route("/api/static/<job_id>", methods=["GET"])
 def get_static_report(job_id):
     """Return static analysis report for a completed job."""

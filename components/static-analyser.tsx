@@ -1,130 +1,92 @@
-import clsx from 'clsx'
-import { useState } from 'react'
-import { StaticAnalysis } from '@/types/types'
-import { boolVal, checkedVal, csvList, esc, strVal } from '@/utils/helpers'
-import { StaticAnalysisResult } from '@/components/static-analysis-result'
-import { Button } from '@/components/button'
+import { ChangeEvent } from 'react'
+import { boolToString } from '@/utils/helpers'
 
-type Questionnaire = Record<string, boolean | string | string[] | undefined>
+export type Questionnaire = {
+  force_password_change_on_init?: boolean
+  password_generation_method?: string
+  password_generation_location?: string
+  sample_passwords?: string
+  public_info_references?: string
+  has_anti_rollback?: boolean
+  rollback_mechanism?: string
+  rejects_modified_firmware?: boolean
+  firmware_integrity_check?: string
+  manual_update_rejection_tested?: boolean
+  update_trust_relationship_type?: string
+  update_crypto_algorithm?: string
+  hub_verifies_update?: boolean
+  manual_update_uses_digital_signature?: boolean
+  stores_admin_password?: boolean
+  stores_device_private_key?: boolean
+  stores_root_encryption_key?: boolean
+  sensitive_storage_mechanism?: string
+  password_hash_algorithm?: string
+  other_sensitive_parameters?: string
+  has_hardcoded_unique_per_device_ids?: boolean
+  hardcoded_id_types?: string
+  hardcoded_id_tamper_mechanism?: string
+  has_hardcoded_critical_security_params?: boolean
+  hardcoded_params_not_in_operational_use?: boolean
+  critical_params_unique_per_device?: boolean
+  uses_shared_class_key?: boolean
+  critical_params_generation_method?: string
+  sample_key_hashes?: string
+  device_transmits_no_personal_data?: boolean
+  personal_data_transmitted?: string
+  personal_data_transmission_channels?: string
+  personal_data_uses_tls?: boolean
+  personal_data_tls_version?: string
+  personal_data_cipher_suite?: string
+  personal_data_encryption_algorithm?: string
+}
 
-export const StaticAnalyser = ({
-  className,
-}: React.ComponentPropsWithoutRef<'div'>) => {
-  const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<StaticAnalysis | null>(null)
-  const [error, setError] = useState('')
+interface StaticAnalyserProps {
+  data: Questionnaire
+  onChange: (data: Questionnaire) => void
+}
 
-  const runStaticAnalysis = async (): Promise<void> => {
-    setError('')
-    setResult(null)
-    setRunning(true)
-
-    const firmwarePath = strVal('sa-firmware-path') || null
-    const questionnaire: Questionnaire = {
-      force_password_change_on_init: boolVal('sa-force-pw-change'),
-      password_generation_method: strVal('sa-pw-gen-method'),
-      password_generation_location: strVal('sa-pw-gen-location'),
-      sample_passwords: csvList('sa-sample-passwords'),
-      public_info_references: csvList('sa-public-info'),
-      has_anti_rollback: boolVal('sa-anti-rollback'),
-      rollback_mechanism: strVal('sa-rollback-mechanism'),
-      rejects_modified_firmware: boolVal('sa-rejects-modified'),
-      firmware_integrity_check: strVal('sa-fw-integrity'),
-      manual_update_rejection_tested: boolVal('sa-manual-update-tested'),
-      update_trust_relationship_type: strVal('sa-trust-type'),
-      update_crypto_algorithm: strVal('sa-update-algo'),
-      hub_verifies_update: boolVal('sa-hub-verifies'),
-      manual_update_uses_digital_signature: boolVal('sa-manual-sig'),
-      stores_admin_password: checkedVal('sa-stores-admin-pw'),
-      stores_device_private_key: checkedVal('sa-stores-device-key'),
-      stores_root_encryption_key: checkedVal('sa-stores-root-key'),
-      sensitive_storage_mechanism: strVal('sa-storage-mechanism'),
-      password_hash_algorithm: strVal('sa-hash-algo'),
-      other_sensitive_parameters: csvList('sa-other-params'),
-      has_hardcoded_unique_per_device_ids: boolVal('sa-has-hc-ids'),
-      hardcoded_id_types: csvList('sa-hc-id-types'),
-      hardcoded_id_tamper_mechanism: strVal('sa-hc-tamper'),
-      has_hardcoded_critical_security_params: boolVal('sa-has-hc-csp'),
-      hardcoded_params_not_in_operational_use: boolVal('sa-hc-not-in-use'),
-      critical_params_unique_per_device: boolVal('sa-unique-per-device'),
-      uses_shared_class_key: boolVal('sa-shared-key'),
-      critical_params_generation_method: strVal('sa-csp-gen-method'),
-      sample_key_hashes: csvList('sa-key-hashes'),
-      device_transmits_no_personal_data: boolVal('sa-no-personal-data'),
-      personal_data_transmitted: csvList('sa-pd-types'),
-      personal_data_transmission_channels: csvList('sa-pd-channels'),
-      personal_data_uses_tls: boolVal('sa-pd-tls'),
-      personal_data_tls_version: strVal('sa-pd-tls-version'),
-      personal_data_cipher_suite: strVal('sa-pd-cipher'),
-      personal_data_encryption_algorithm: strVal('sa-pd-enc-algo'),
-    }
-
-    Object.keys(questionnaire).forEach((k) => {
-      if (questionnaire[k] === undefined) {
-        delete questionnaire[k]
-      }
+export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
+  const handleCheckboxChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const { name, checked } = event.target
+    onChange({
+      ...data,
+      [name]: checked,
     })
+  }
 
-    try {
-      const resp = await fetch('/api/static/analyse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          firmware_path: firmwarePath,
-          questionnaire,
-        }),
-      })
-      const analysisResult: StaticAnalysis = await resp.json()
-      setResult(analysisResult)
-      setRunning(false)
-    } catch (e) {
-      setError((e as Error).message)
-      setRunning(false)
+  const handleSelectChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    const { name, value } = event.target
+    let _value = undefined
+    if (value === 'true') {
+      _value = true
+    } else if (value === 'false') {
+      _value = false
     }
+    onChange({
+      ...data,
+      [name]: _value,
+    })
+  }
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = event.target
+    onChange({
+      ...data,
+      [name]: value,
+    })
   }
 
   return (
-    <div
-      className={clsx(
-        className,
-        'bg-surface border-border display mb-5 hidden rounded-lg border'
-      )}
-      id="static-panel"
-    >
-      <div className="bg-surface2 border-border flex items-center gap-2.5 border-b px-5 py-3.25">
-        <span className="text-accent">🧪</span>
-        <span className="text-base font-bold tracking-wide text-white">
-          STATIC / EVIDENCE-BASED ANALYSER
-        </span>
-        <span className="text-muted ml-auto font-mono text-[0.72em]">
-          CCC SP-151-4 §5.1-2, 5.3-2, 5.3-10, 5.4-1/2/3/4, 5.8-2
-        </span>
+    <div>
+      <div className="text-muted mb-4 font-mono text-[0.78em] leading-[1.7]">
+        Complete the developer declaration questionnaire below. Each field maps directly
+        to a CLS(IoT) provision requirement. (CCC SP-151-4 §5.1-2, 5.3-2, 5.3-10,
+        5.4-1/2/3/4, 5.8-2)
       </div>
-      <div className="p-5">
-        <div className="text-muted mb-4 font-mono text-[0.78em] leading-[1.7]">
-          Complete the developer declaration questionnaire below. Where a firmware
-          binary is available, provide its server-side path for automated string
-          extraction. Each field maps directly to a CLS(IoT) provision requirement.
-        </div>
 
-        {/* Firmware path */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
-          <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
-            🗂️ Firmware Binary (Optional)
-          </div>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-firmware-path"
-            placeholder="Server path to firmware .bin / extracted directory (optional)"
-          />
-          <div className="text-muted font-mono text-[0.7em]">
-            If provided, the tool will extract strings and scan for hard-coded secrets,
-            weak crypto, and plain HTTP URLs.
-          </div>
-        </div>
-
+      <div className="flex flex-col gap-1">
         {/* 5.1-2 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.1-2 — Password Generation Randomness
           </div>
@@ -133,7 +95,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-force-pw-change"
+            name="force_password_change_on_init"
+            value={boolToString(data.force_password_change_on_init)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">
@@ -146,7 +110,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pw-gen-method"
+            name="password_generation_method"
+            value={data.password_generation_method ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. CSPRNG via /dev/urandom, hardware RNG"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -154,7 +120,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pw-gen-location"
+            name="password_generation_location"
+            value={data.password_generation_location ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. during factory provisioning, on first boot"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -162,7 +130,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-sample-passwords"
+            name="sample_passwords"
+            value={data.sample_passwords ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. aX9!mK2p, zR4#nL7q, ..."
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -170,13 +140,15 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-public-info"
+            name="public_info_references"
+            value={data.public_info_references ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. MAC, serial_number, SSID (comma-separated)"
           />
         </div>
 
         {/* 5.3-2 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.3-2 — Anti-Rollback &amp; Modified Firmware Rejection
           </div>
@@ -185,7 +157,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-anti-rollback"
+            name="has_anti_rollback"
+            value={boolToString(data.has_anti_rollback)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes</option>
@@ -196,7 +170,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-rollback-mechanism"
+            name="rollback_mechanism"
+            value={data.rollback_mechanism ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. monotonic eFuse counter, secure boot version check"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -204,7 +180,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-rejects-modified"
+            name="rejects_modified_firmware"
+            value={boolToString(data.rejects_modified_firmware)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes</option>
@@ -215,7 +193,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-fw-integrity"
+            name="firmware_integrity_check"
+            value={data.firmware_integrity_check ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. RSA-4096-SHA512 digital signature, ECDSA P-384"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -223,7 +203,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-manual-update-tested"
+            name="manual_update_rejection_tested"
+            value={boolToString(data.manual_update_rejection_tested)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes — tested and confirmed</option>
@@ -232,7 +214,7 @@ export const StaticAnalyser = ({
         </div>
 
         {/* 5.3-10 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.3-10 — Update Authenticity via Trust Relationship
           </div>
@@ -241,7 +223,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-trust-type"
+            name="update_trust_relationship_type"
+            value={data.update_trust_relationship_type ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. digital signature, key-pair authentication, SSL pinning"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -249,7 +233,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-update-algo"
+            name="update_crypto_algorithm"
+            value={data.update_crypto_algorithm ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. RSA-4096-SHA512, ECDSA-P384-SHA384"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -257,7 +243,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-hub-verifies"
+            name="hub_verifies_update"
+            value={boolToString(data.hub_verifies_update)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not applicable —</option>
             <option value="true">Yes — hub verifies updates</option>
@@ -268,7 +256,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-manual-sig"
+            name="manual_update_uses_digital_signature"
+            value={boolToString(data.manual_update_uses_digital_signature)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes</option>
@@ -277,32 +267,38 @@ export const StaticAnalyser = ({
         </div>
 
         {/* 5.4-1 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
-          <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
+        <div className="flex flex-col">
+          <div className="text-accent mt-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.4-1 — Sensitive Security Parameters Securely Stored
           </div>
           <div className="mb-2 grid grid-cols-3 gap-2">
             <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
               <input
                 type="checkbox"
-                id="sa-stores-admin-pw"
+                name="stores_admin_password"
                 className="accent-accent"
+                checked={data.stores_admin_password ?? false}
+                onChange={handleCheckboxChange}
               />{' '}
               Stores admin password
             </label>
             <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
               <input
                 type="checkbox"
-                id="sa-stores-device-key"
+                name="stores_device_private_key"
                 className="accent-accent"
+                checked={data.stores_device_private_key ?? false}
+                onChange={handleCheckboxChange}
               />{' '}
               Stores device private key
             </label>
             <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
               <input
                 type="checkbox"
-                id="sa-stores-root-key"
+                name="stores_root_encryption_key"
                 className="accent-accent"
+                checked={data.stores_root_encryption_key ?? false}
+                onChange={handleCheckboxChange}
               />{' '}
               Stores root encryption key
             </label>
@@ -312,7 +308,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-storage-mechanism"
+            name="sensitive_storage_mechanism"
+            value={data.sensitive_storage_mechanism ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. AES-256 encrypted, key in TPM; TEE; Android Keystore"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -320,7 +318,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-hash-algo"
+            name="password_hash_algorithm"
+            value={data.password_hash_algorithm ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. bcrypt cost=12, PBKDF2-SHA256 iterations=100000, Argon2id"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -328,13 +328,15 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-other-params"
+            name="other_sensitive_parameters"
+            value={data.other_sensitive_parameters ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. Wi-Fi PSK, OAuth token, API key"
           />
         </div>
 
         {/* 5.4-2 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.4-2 — Hard-coded Unique Identifiers Resist Tampering
           </div>
@@ -343,7 +345,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-has-hc-ids"
+            name="has_hardcoded_unique_per_device_ids"
+            value={boolToString(data.has_hardcoded_unique_per_device_ids)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes</option>
@@ -354,7 +358,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-hc-id-types"
+            name="hardcoded_id_types"
+            value={data.hardcoded_id_types ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. device serial number, manufacturing ID, chip UID"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -362,13 +368,15 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-hc-tamper"
+            name="hardcoded_id_tamper_mechanism"
+            value={data.hardcoded_id_tamper_mechanism ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. stored in OTP eFuse, burned into ROM at manufacturing, secure element"
           />
         </div>
 
         {/* 5.4-3 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.4-3 — No Hard-coded Critical Security Parameters in Source
           </div>
@@ -377,7 +385,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-has-hc-csp"
+            name="has_hardcoded_critical_security_params"
+            value={boolToString(data.has_hardcoded_critical_security_params)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="false">No — none present</option>
@@ -388,7 +398,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-hc-not-in-use"
+            name="hardcoded_params_not_in_operational_use"
+            value={boolToString(data.hardcoded_params_not_in_operational_use)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not applicable —</option>
             <option value="true">
@@ -399,7 +411,7 @@ export const StaticAnalyser = ({
         </div>
 
         {/* 5.4-4 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.4-4 — Critical Security Parameters Unique Per Device
           </div>
@@ -408,7 +420,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-unique-per-device"
+            name="critical_params_unique_per_device"
+            value={boolToString(data.critical_params_unique_per_device)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes — unique per device</option>
@@ -419,7 +433,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-shared-key"
+            name="uses_shared_class_key"
+            value={boolToString(data.uses_shared_class_key)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="false">No — all keys are unique per device</option>
@@ -430,7 +446,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-csp-gen-method"
+            name="critical_params_generation_method"
+            value={data.critical_params_generation_method ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. PKI cert per device, HSM-generated key pair at manufacturing"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -439,13 +457,15 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-key-hashes"
+            name="sample_key_hashes"
+            value={data.sample_key_hashes ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. a3f2..., b8c1..., d4e9... (one hash per device unit)"
           />
         </div>
 
         {/* 5.8-2 */}
-        <div className="border-border bg-bg mb-3.5 rounded-md border px-4 py-3.5">
+        <div className="flex flex-col">
           <div className="text-accent mb-2.5 font-mono text-[0.82em] font-bold tracking-[0.5px]">
             5.8-2 — Sensitive Personal Data Transmission Protected
           </div>
@@ -454,7 +474,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-no-personal-data"
+            name="device_transmits_no_personal_data"
+            value={boolToString(data.device_transmits_no_personal_data)}
+            onChange={handleSelectChange}
           >
             <option value="">— Device transmits personal data —</option>
             <option value="true">Yes — no personal data transmitted (N/A)</option>
@@ -464,7 +486,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pd-types"
+            name="personal_data_transmitted"
+            value={data.personal_data_transmitted ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. email, location, usage telemetry, device events"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -472,7 +496,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pd-channels"
+            name="personal_data_transmission_channels"
+            value={data.personal_data_transmission_channels ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. device to cloud API, companion app to cloud"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -480,7 +506,9 @@ export const StaticAnalyser = ({
           </label>
           <select
             className="bg-bg border-border2 text-text w-full cursor-pointer rounded-md border px-2.5 py-2 font-mono text-[0.84em] outline-none"
-            id="sa-pd-tls"
+            name="personal_data_uses_tls"
+            value={boolToString(data.personal_data_uses_tls)}
+            onChange={handleSelectChange}
           >
             <option value="">— Not declared —</option>
             <option value="true">Yes — TLS used</option>
@@ -491,7 +519,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pd-tls-version"
+            name="personal_data_tls_version"
+            value={data.personal_data_tls_version ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. TLS 1.2, TLS 1.3"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -499,7 +529,9 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pd-cipher"
+            name="personal_data_cipher_suite"
+            value={data.personal_data_cipher_suite ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. ECDHE-RSA-AES256-GCM-SHA384"
           />
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
@@ -507,28 +539,11 @@ export const StaticAnalyser = ({
           </label>
           <input
             className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
-            id="sa-pd-enc-algo"
+            name="personal_data_encryption_algorithm"
+            value={data.personal_data_encryption_algorithm ?? ''}
+            onChange={handleInputChange}
             placeholder="e.g. AES-256-GCM"
           />
-        </div>
-
-        <Button colorful onClick={() => runStaticAnalysis()} disabled={running}>
-          {running ? '⏳ Analysing…' : '🧪 RUN STATIC ANALYSIS'}
-        </Button>
-        <div id="sa-results" className="mt-4.5">
-          {running && error.length === 0 && (
-            <div className="text-muted font-mono text-[0.82em]">Running analysis…</div>
-          )}
-          {error.length !== 0 && (
-            <div className="text-red font-mono text-[0.82em]">Error: {esc(error)}</div>
-          )}
-          {!running &&
-            result &&
-            (result.provisions ? (
-              <StaticAnalysisResult data={result} />
-            ) : (
-              <div className="text-muted">No results.</div>
-            ))}
         </div>
       </div>
     </div>

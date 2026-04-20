@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { Button } from '@/components/button'
 import { Header } from '@/components/header'
-import { StaticAnalyser } from '@/components/static-analyser'
 import { esc } from '@/utils/helpers'
 import {
   DiscoverResponse,
@@ -37,8 +36,6 @@ export default function Home() {
   const [activeJob, setActiveJob] = useState<AuditJob | null>(null)
   const [jobCompleted, setJobCompleted] = useState(false)
   const [displayJob, setDisplayJob] = useState<AuditJob | null>(null)
-
-  const [staticAnalyserIsOpen, setStaticAnalyserIsOpen] = useState(false)
 
   useEffect(() => {
     if (jobCompleted && activeJob !== null) {
@@ -265,20 +262,6 @@ export default function Home() {
     setDisplayJob(job)
   }
 
-  // ── Static Analysis Panel ──────────────────────────────────────────────────
-  const openStaticPanel = (): void => {
-    const panel = document.getElementById('static-panel')!
-    panel.style.display = 'block'
-    panel.scrollIntoView({ behavior: 'smooth' })
-    setStaticAnalyserIsOpen(true)
-  }
-
-  const closeStaticPanel = (): void => {
-    const panel = document.getElementById('static-panel')!
-    panel.style.display = 'none'
-    setStaticAnalyserIsOpen(false)
-  }
-
   useEffect(() => {
     // 1. Initialize the socket connection
     const _socket = io(`http://${process.env.NEXT_PUBLIC_API_SERVER}:5000`)
@@ -381,23 +364,6 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="border-border border-b p-4">
-              <div className="text-muted mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
-                Static / Evidence Analysis
-              </div>
-              <div className="text-muted mb-2 font-mono text-[0.72em] leading-[1.7]">
-                Covers 8 provisions not testable via network scan (5.1-2, 5.3-2, 5.3-10,
-                5.4-1/2/3/4, 5.8-2)
-              </div>
-              <Button
-                outline
-                onClick={() =>
-                  staticAnalyserIsOpen ? closeStaticPanel() : openStaticPanel()
-                }
-              >
-                🧪 {staticAnalyserIsOpen ? 'CLOSE' : 'OPEN'} STATIC ANALYSER
-              </Button>
-            </div>
             <div className="flex-1 p-4">
               <div className="text-muted mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
                 Audit History
@@ -464,10 +430,7 @@ export default function Home() {
                 }}
               />
             )}
-            <StaticAnalyser />
-            {activeJob == null && displayJob == null && !staticAnalyserIsOpen && (
-              <EmptyState />
-            )}
+            {activeJob == null && displayJob == null && <EmptyState />}
           </div>
         </div>
       </div>

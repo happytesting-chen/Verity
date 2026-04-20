@@ -360,7 +360,9 @@ class StaticAnalyzer:
 
         # ── Questionnaire checks ──
         gen_method = q.get("password_generation_method", "").lower()
-        sample_passwords: list[str] = q.get("sample_passwords", [])
+        sample_passwords: list[str] = self._string_to_list(
+            q.get("sample_passwords", "")
+        )
         generation_location = q.get("password_generation_location", "").lower()
         force_change_on_init = q.get("force_password_change_on_init", None)
 
@@ -440,8 +442,8 @@ class StaticAnalyzer:
                 )
 
             # Check for relatability to known public info (MAC, serial patterns)
-            public_info_refs = q.get(
-                "public_info_references", []
+            public_info_refs = self._string_to_list(
+                q.get("public_info_references", "")
             )  # e.g. ["MAC", "serial_number"]
             for pw in sample_passwords:
                 for ref in public_info_refs:
@@ -757,7 +759,7 @@ class StaticAnalyzer:
         stores_root_key = q.get("stores_root_encryption_key", None)
         storage_mechanism = q.get("sensitive_storage_mechanism", "").lower()
         hash_algorithm = q.get("password_hash_algorithm", "").lower()
-        other_params = q.get("other_sensitive_parameters", [])
+        other_params = self._string_to_list(q.get("other_sensitive_parameters", ""))
 
         # Declared stored parameters
         param_list = []
@@ -891,7 +893,7 @@ class StaticAnalyzer:
         evidence = []
 
         has_hardcoded_ids = q.get("has_hardcoded_unique_per_device_ids", None)
-        id_types = q.get("hardcoded_id_types", [])
+        id_types = self._string_to_list(q.get("hardcoded_id_types", ""))
         tamper_mechanism = q.get("hardcoded_id_tamper_mechanism", "").lower()
 
         if has_hardcoded_ids is False:
@@ -1086,8 +1088,8 @@ class StaticAnalyzer:
         unique_per_device = q.get("critical_params_unique_per_device", None)
         generation_method = q.get("critical_params_generation_method", "").lower()
         uses_shared_key = q.get("uses_shared_class_key", None)
-        sample_key_hashes = q.get(
-            "sample_key_hashes", []
+        sample_key_hashes = self._string_to_list(
+            q.get("sample_key_hashes", "")
         )  # hashes of keys from different units
 
         # Uniqueness declaration
@@ -1204,8 +1206,12 @@ class StaticAnalyzer:
         issues = []
         evidence = []
 
-        personal_data_types = q.get("personal_data_transmitted", [])
-        transmission_channels = q.get("personal_data_transmission_channels", [])
+        personal_data_types = self._string_to_list(
+            q.get("personal_data_transmitted", "")
+        )
+        transmission_channels = self._string_to_list(
+            q.get("personal_data_transmission_channels", "")
+        )
         tls_used = q.get("personal_data_uses_tls", None)
         tls_version = q.get("personal_data_tls_version", "").lower()
         cipher_suite = q.get("personal_data_cipher_suite", "").lower()
@@ -1955,3 +1961,7 @@ class StaticAnalyzer:
         if re.search(r"[^a-zA-Z0-9]", combined):
             charset += 32
         return max(charset, 2)
+
+    @staticmethod
+    def _string_to_list(string: str) -> list[str]:
+        return [item.strip() for item in string.split(",") if item.strip()]

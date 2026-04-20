@@ -2,6 +2,7 @@ import { ChangeEvent, useRef, useState } from 'react'
 import { Button } from '@/components/button'
 import clsx from 'clsx'
 import { Input } from '@/components/input'
+import { Questionnaire, StaticAnalyser } from '@/components/static-analyser'
 
 export type AuditFormData = {
   test_exploits?: boolean
@@ -14,6 +15,7 @@ export type AuditFormData = {
   firmware_zip_file_id?: string
   update_url?: string
   pcap_file_id?: string
+  questionaire?: Questionnaire
 }
 
 type FileUploadState = {
@@ -49,6 +51,7 @@ interface AuditFormProps {
 export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps) => {
   const [formData, setFormData] = useState<AuditFormData>({})
 
+  const [showQuestionaire, setShowQuestionaire] = useState(false)
   const [showVDPOptions, setShowVDPOptions] = useState(false)
   const [showPortalOptions, setShowPortalOptions] = useState(false)
   const [showFirmwareOptions, setShowFirmwareOptions] = useState(false)
@@ -76,6 +79,13 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     setFormData((prevData) => ({
       ...prevData,
       [name]: value,
+    }))
+  }
+
+  const handleQuestionaireChange = (questionnaire: Questionnaire) => {
+    setFormData((prevData) => ({
+      ...prevData,
+      questionaire: { ...questionnaire },
     }))
   }
 
@@ -175,6 +185,29 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
         value={targetIP}
         onChange={(e) => setTargetIP(e.target.value)}
       />
+
+      {/* ----------- Developer Declaration Questionnaire -------------------------------------------- */}
+      <div className="border-border2 mt-0.5 mb-1.5 flex flex-col gap-1.5 rounded-md border p-2.5">
+        <button
+          className="text-accent hover:text-text mb-0.5 flex w-full cursor-pointer items-center gap-1.5 border-none bg-transparent p-0 font-mono text-[0.72em] tracking-[1.5px] uppercase transition-colors"
+          onClick={() => setShowQuestionaire((_prevState) => !_prevState)}
+          type="button"
+        >
+          <span>{showQuestionaire ? '▾' : '▸'}</span>
+          <span>Developer Declaration Questionnaire</span>
+        </button>
+        <div
+          className={clsx(
+            'flex flex-col gap-1.5',
+            showQuestionaire ? 'block' : 'hidden'
+          )}
+        >
+          <StaticAnalyser
+            data={formData.questionaire ?? {}}
+            onChange={handleQuestionaireChange}
+          />
+        </div>
+      </div>
 
       {/* ----------- Vulnerability Disclosure Policy Options -------------------------------------------- */}
       <div className="border-border2 mt-0.5 mb-1.5 flex flex-col gap-1.5 rounded-md border p-2.5">
