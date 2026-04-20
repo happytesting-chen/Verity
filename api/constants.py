@@ -9,6 +9,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 FIRMWARE_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "firmwares")
+PCAP_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "captures")
 
 DEFAULT_SYSTEM_PROMPT = """You are an expert IoT and router penetration tester and security researcher.
 You analyze network scan results and vulnerability findings and provide:

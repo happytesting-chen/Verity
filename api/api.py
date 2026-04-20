@@ -25,6 +25,7 @@ from api.constants import (
     FIRMWARE_UPLOAD_DIR,
     LISTEN_HOST,
     LISTEN_PORT,
+    PCAP_UPLOAD_DIR,
     REPORT_DIR,
     VERSION,
 )
@@ -669,7 +670,7 @@ def start_audit():
         # Firmware update channel
         "update_url": data.get("update_url", ""),
         # Traffic capture for telemetry analysis
-        "pcap_path": data.get("pcap_path", ""),
+        "pcap_path": _resolve_file_id(data.get("pcap_file_id")),
     }
     jobs[job_id] = {
         "job_id": job_id,
@@ -899,6 +900,7 @@ def firmware_upload():
     Accepts:
       - firmware_bin: raw firmware binary (for FU-5 entropy analysis)
       - firmware_zip: ZIP of extracted firmware filesystem root (for FW-2/FW-3/FU-2/FU-3)
+      - capture_pcap: PCAP of traffic capture
 
     Returns paths that can be passed as firmware_path / firmware_dir in /api/audit
     or to /api/firmware/analyse.
@@ -906,6 +908,18 @@ def firmware_upload():
     import zipfile
 
     result = {}
+
+    if "capture_pcap" in request.files:
+        f = request.files["capture_pcap"]
+        if f.filename:
+            file_id = str(uuid.uuid4())
+            safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", f.filename)
+            dest = os.path.join(PCAP_UPLOAD_DIR, f"{file_id}_{safe_name}")
+            f.save(dest)
+            uploaded_files[file_id] = {"path": dest}
+            result["pcap_file_id"] = file_id
+            result["pcap_filename"] = f.filename
+            result["pcap_size"] = os.path.getsize(dest)
 
     if "firmware_bin" in request.files:
         f = request.files["firmware_bin"]
@@ -952,7 +966,7 @@ def firmware_upload():
         return (
             jsonify(
                 {
-                    "error": "No firmware file uploaded. Use 'firmware_bin' or 'firmware_zip' field."
+                    "error": "No firmware file uploaded. Use 'capture_pcap', 'firmware_bin', or 'firmware_zip' field."
                 }
             ),
             400,
@@ -1112,6 +1126,7 @@ def on_subscribe(data):
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
     os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
+    os.makedirs(PCAP_UPLOAD_DIR, exist_ok=True)
     logger.info("Starting Verity on http://localhost:%d", LISTEN_PORT)
     socketio.run(
         app, host=LISTEN_HOST, port=LISTEN_PORT, debug=False, allow_unsafe_werkzeug=True

@@ -13,17 +13,17 @@ export type AuditFormData = {
   firmware_bin_file_id?: string
   firmware_zip_file_id?: string
   update_url?: string
-  pcap_path?: string
+  pcap_file_id?: string
 }
 
-type FwUploadState = {
+type FileUploadState = {
   file: File | null
   uploading: boolean
   uploaded: { fileId: string; filename: string; size: number } | null
   error: string | null
 }
 
-const initUpload: FwUploadState = {
+const initUpload: FileUploadState = {
   file: null,
   uploading: false,
   uploaded: null,
@@ -55,11 +55,13 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
   const [showTrafficCaptureOptions, setShowTrafficCaptureOptions] = useState(false)
   const [showMiscellaneousOptions, setShowMiscellaneousOptions] = useState(false)
 
-  const [binUpload, setBinUpload] = useState<FwUploadState>(initUpload)
-  const [zipUpload, setZipUpload] = useState<FwUploadState>(initUpload)
+  const [binUpload, setBinUpload] = useState<FileUploadState>(initUpload)
+  const [zipUpload, setZipUpload] = useState<FileUploadState>(initUpload)
+  const [pcapUpload, setPcapUpload] = useState<FileUploadState>(initUpload)
 
   const binInputRef = useRef<HTMLInputElement>(null)
   const zipInputRef = useRef<HTMLInputElement>(null)
+  const pcapInputRef = useRef<HTMLInputElement>(null)
 
   const handleCheckboxChange = (event: ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = event.target
@@ -130,6 +132,34 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
       setFormData((prev) => ({ ...prev, firmware_zip_file_id: data.zip_file_id }))
     } catch (e) {
       setZipUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
+    }
+  }
+
+  const uploadPcap = async () => {
+    if (!pcapUpload.file) {
+      return
+    }
+    setPcapUpload((s) => ({ ...s, uploading: true, error: null }))
+    try {
+      const fd = new FormData()
+      fd.append('capture_pcap', pcapUpload.file)
+      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
+      const data = await resp.json()
+      if (!resp.ok) {
+        throw new Error(data.error || 'Upload failed')
+      }
+      setPcapUpload((s) => ({
+        ...s,
+        uploading: false,
+        uploaded: {
+          fileId: data.pcap_file_id,
+          filename: data.pcap_filename,
+          size: data.pcap_size,
+        },
+      }))
+      setFormData((prev) => ({ ...prev, pcap_file_id: data.pcap_file_id }))
+    } catch (e) {
+      setPcapUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
     }
   }
 
@@ -352,13 +382,50 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
             showTrafficCaptureOptions ? 'block' : 'hidden'
           )}
         >
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent w-full rounded-md border px-2.75 py-2 font-mono text-[0.78em] transition-colors outline-none"
-            name="pcap_path"
-            placeholder="PCAP file path (CO-4/CO-5)"
-            value={formData.pcap_path ?? ''}
-            onChange={handleInputChange}
-          />
+          {/* PCAP upload */}
+          <label className="text-muted mb-0.5 block font-mono text-[0.71em]">
+            Upload traffic capture (.pcap)
+          </label>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => pcapInputRef.current?.click()}
+              className="bg-bg border-border2 text-text hover:border-accent cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] transition-colors"
+            >
+              {pcapUpload.file ? pcapUpload.file.name : 'Browse…'}
+            </button>
+            <input
+              ref={pcapInputRef}
+              type="file"
+              accept=".pcap"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null
+                setPcapUpload({ ...initUpload, file })
+                setFormData((prev) => ({ ...prev, pcap_file_id: undefined }))
+              }}
+            />
+            <button
+              type="button"
+              disabled={
+                !pcapUpload.file || pcapUpload.uploading || !!pcapUpload.uploaded
+              }
+              onClick={uploadPcap}
+              className="border-border2 text-accent hover:border-accent disabled:text-muted cursor-pointer rounded-md border px-2 py-1.5 font-mono text-[0.76em] transition-colors disabled:cursor-not-allowed"
+            >
+              {pcapUpload.uploading ? 'Uploading…' : 'Upload'}
+            </button>
+          </div>
+          {pcapUpload.uploaded && (
+            <div className="text-accent font-mono text-[0.71em]">
+              ✓ {pcapUpload.uploaded.filename} ({formatBytes(pcapUpload.uploaded.size)})
+            </div>
+          )}
+          {pcapUpload.error && (
+            <div className="font-mono text-[0.71em] text-red-400">
+              {pcapUpload.error}
+            </div>
+          )}
         </div>
       </div>
 
