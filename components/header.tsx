@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { SystemStatus } from '@/types/types'
 import { Dot } from '@/components/dot'
-
+import { Logo } from '@/components/logo'
 export const Header = ({
   className,
   status,
@@ -17,15 +17,13 @@ export const Header = ({
       )}
     >
       <div className="flex items-center gap-3">
-        <div className="border-accent text-accent flex h-9 w-9 items-center justify-center rounded-md border-2 text-lg shadow-[0_0_12px_rgba(0,212,255,.3)]">
-          ⚡
-        </div>
+        <Logo />
         <div>
           <div className="font-sans text-xl font-bold tracking-[2px] text-white">
-            IoT PENTEST
+            CELOS
           </div>
           <div className="text-muted font-mono text-[0.7em] tracking-wide">
-            CLS(IoT) LEVEL 4 AUDITOR — CCC SP-151-4 v1.2
+            CLS(IoT) AUDITOR
           </div>
         </div>
       </div>
