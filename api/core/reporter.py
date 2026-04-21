@@ -1,6 +1,6 @@
 """
 modules/reporter.py
-Generates HTML and JSON pentest reports.
+Generates HTML and JSON audit reports.
 """
 
 import os
@@ -136,7 +136,7 @@ class ReportGenerator:
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>PenTest Report — {_esc(target)}</title>
+<title>CLS(IoT) Audit Report — {_esc(target)}</title>
 <style>
   *{{box-sizing:border-box;margin:0;padding:0}}
   body{{font-family:'Courier New',monospace;background:#0a0e1a;color:#c9d1d9;line-height:1.6}}

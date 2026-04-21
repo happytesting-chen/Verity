@@ -66,7 +66,7 @@ class AIEngine:
             or "unknown"
         )
 
-        prompt = f"""## PENTEST AUDIT RESULTS
+        prompt = f"""## CLS(IoT) AUDIT RESULTS
 Target: {target}
 Hosts: {host_count}
 OS: {os_info}

@@ -1,7 +1,7 @@
-# ⚡ IoT PenTest Tool — AI Security Auditor
+# Celos — AI-powered CLS(IoT) Auditor
 
-A portable, AI-powered penetration testing tool for IoT devices.
-Runs locally on Linux with GPU acceleration via your RTX 4060.
+A portable, AI-powered security testing tool for IoT devices.
+Runs locally on Linux, and supports local GPU acceleration (via Ollama) or remote AI service provider.
 
 ---
 
@@ -26,7 +26,7 @@ Runs locally on Linux with GPU acceleration via your RTX 4060.
 - [Node.js](https://nodejs.org/en/download/) - for frontend development
 - [Python 3.11+](https://python.org) - for backend development
 - [nmap](https://nmap.org/download.html) - for network scanning
-- [Ollama](https://ollama.ai) - for AI analysis
+- [Ollama](https://ollama.ai) - for local AI analysis (optional)
 
 ### Setup Node.js for frontend development
 

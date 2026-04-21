@@ -1091,7 +1091,7 @@ def portal_check():
 # ─────────────────────────────────────────────────────────────────────────────
 @socketio.on("connect")
 def on_connect():
-    emit("connected", {"message": "Connected to IoT PenTest engine"})
+    emit("connected", {"message": "Connected to backend engine"})
 
 
 @socketio.on("subscribe")

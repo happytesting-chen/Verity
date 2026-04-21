@@ -712,7 +712,7 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
           </div>
           <div>
             <div className="text-accent mb-1.75 font-mono text-[0.84em]">
-              AI ENGINE (${esc(ai.model || 'built-in')})
+              AI ENGINE ({esc(ai.model || 'built-in')})
             </div>
             {ai.raw_response ? (
               <div className="bg-bg border-border text-text max-h-120 overflow-y-auto rounded-md border p-3.5 font-mono text-[0.81em] leading-[1.7] wrap-break-word whitespace-pre-wrap">

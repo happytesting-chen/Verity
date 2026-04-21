@@ -13,7 +13,7 @@ const rajdhani = Rajdhani({
 })
 
 export const metadata: Metadata = {
-  title: 'IoT PenTest — CLS Level 4 Auditor',
+  title: 'Celos - CLS(IoT) Auditor',
 }
 
 export default function RootLayout({
