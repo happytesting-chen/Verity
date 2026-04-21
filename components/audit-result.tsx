@@ -351,7 +351,7 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
               </tr>
             </thead>
             <tbody>
-              {findings.length === 0 || (
+              {findings.length === 0 && (
                 <tr>
                   <td colSpan={6} className="text-green py-5 text-center">
                     ✅ No vulnerabilities detected
