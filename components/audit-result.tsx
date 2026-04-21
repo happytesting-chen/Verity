@@ -662,57 +662,9 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
         )}
 
         <div className={clsx(activeTab === TAB.AI ? 'block' : 'hidden')}>
-          <div className="mb-3.5">
-            <div className="text-accent mb-1.75 font-mono text-[0.84em]">SUMMARY</div>
-            <div className="text-[0.9em] leading-[1.6]">{esc(ai.summary || 'N/A')}</div>
-          </div>
-          <div className="mb-3.5">
-            <div className="text-red mb-1.75 font-mono text-[0.84em]">
-              ATTACK CHAINS
-            </div>
-            {ai.attack_paths ? (
-              ai.attack_paths.map((p) => (
-                <div
-                  key={esc(p)}
-                  className={clsx(
-                    'before:content-["⚡ "] text-red',
-                    'bg-red/5 border-red/20 attack-path my-1.5 rounded-md border px-3.75 py-2.75 font-mono text-[0.81em]'
-                  )}
-                >
-                  {esc(p)}
-                </div>
-              ))
-            ) : (
-              <div className="text-muted">No attack chains identified</div>
-            )}
-          </div>
-          <div className="mb-3.5">
-            <div className="text-green mb-1.75 font-mono text-[0.84em]">
-              RECOMMENDATIONS
-            </div>
-            <ul className="pl-4">
-              {(ai.recommendations || []).map((r) => (
-                <li key={esc(r)} className="my-1.5 font-mono text-[0.84em]">
-                  {esc(r)}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="mb-3.5">
-            <div className="text-yellow mb-1.75 font-mono text-[0.84em]">
-              COMPLIANCE NOTES
-            </div>
-            <ul className="pl-4">
-              {(ai.compliance_notes || []).map((c) => (
-                <li key={c} className="my-1.5 font-mono text-[0.84em]">
-                  {esc(c)}
-                </li>
-              ))}
-            </ul>
-          </div>
           <div>
             <div className="text-accent mb-1.75 font-mono text-[0.84em]">
-              AI ENGINE ({esc(ai.model || 'built-in')})
+              AI Generated Response (provider: {ai.provider || "None"}, model: {esc(ai.model || 'None')})
             </div>
             {ai.raw_response ? (
               <div className="bg-bg border-border text-text max-h-120 overflow-y-auto rounded-md border p-3.5 font-mono text-[0.81em] leading-[1.7] wrap-break-word whitespace-pre-wrap">
@@ -720,8 +672,7 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
               </div>
             ) : (
               <div className="text-muted font-mono text-[0.84em]">
-                Install Ollama and run <code>ollama pull llama3</code> to enable AI
-                analysis on your RTX 4060.
+                AI service provider is not configured or available.
               </div>
             )}
           </div>

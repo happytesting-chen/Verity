@@ -78,6 +78,7 @@ export interface AiAnalysis {
   summary?: string
   raw_response?: string
   model?: string
+  provider?: string
 }
 
 export interface VulnResults {

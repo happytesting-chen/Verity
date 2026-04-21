@@ -31,18 +31,10 @@ class AIEngine:
         findings = vulns.get("findings", [])
         target = audit_results.get("target", "unknown")
 
-        # Build rule-based analysis regardless (always returned)
-        rule_analysis = self._rule_based_analysis(audit_results)
-
         if not self.is_available() or not findings:
             return {
-                "provider": "rule-based",
-                "model": "built-in",
-                "summary": rule_analysis["summary"],
-                "attack_paths": rule_analysis["attack_paths"],
-                "risk_score": rule_analysis["risk_score"],
-                "recommendations": rule_analysis["recommendations"],
-                "compliance_notes": rule_analysis["compliance_notes"],
+                "provider": None,
+                "model": None,
                 "raw_response": None,
             }
 
@@ -92,26 +84,20 @@ Provide a professional penetration test analysis with:
             return {
                 "provider": ai_response.provider,
                 "model": ai_response.model,
-                "summary": rule_analysis["summary"],
-                "attack_paths": rule_analysis["attack_paths"],
-                "risk_score": rule_analysis["risk_score"],
-                "recommendations": rule_analysis["recommendations"],
-                "compliance_notes": rule_analysis["compliance_notes"],
-                "raw_response": ai_response,
+                "raw_response": ai_response.content,
             }
         except Exception as exc:
-            logger.error("Ollama call failed: %s", exc)
+            logger.error(f"AI service provider ({self._service_manager.active_provider}) call failed: {exc}")
             return {
-                **rule_analysis,
-                "provider": "rule-based-fallback",
-                "model": "built-in",
+                "provider": None,
+                "model": None,
                 "raw_response": None,
             }
 
     # ── Ad-hoc query ──────────────────────────────────────────────────────────
     def query(self, question: str, context: dict | None = None) -> str:
         if not self.is_available():
-            return self._rule_based_query(question)
+            return "AI is currently not available. Please configure AI settings to enable AI-powered analysis."
         ctx_str = ""
         if context:
             vulns = context.get("vulnerabilities", {})
@@ -124,7 +110,7 @@ Provide a professional penetration test analysis with:
             ai_response = self._service_manager.chat(question + ctx_str)
             return ai_response.content
         except Exception as exc:
-            return f"AI query failed: {exc}"
+            return f"AI service provider ({self._service_manager.active_provider}) query failed: {exc}"
 
     # ── AI Exploit Generator ──────────────────────────────────────────────────
     def generate_exploit(self, finding: dict) -> str:
@@ -473,115 +459,3 @@ if __name__ == "__main__":
 ## NOTE
 # Install Ollama (https://ollama.ai) and run: ollama pull llama3
 # This will enable detailed AI-generated exploit scripts using your RTX 4060 GPU."""
-
-    # ── Rule-based fallback ───────────────────────────────────────────────────
-    def _rule_based_analysis(self, audit_results: dict) -> dict:
-        vulns = audit_results.get("vulnerabilities", {})
-        findings = vulns.get("findings", [])
-        critical = vulns.get("critical", 0)
-        high = vulns.get("high", 0)
-        medium = vulns.get("medium", 0)
-
-        # Risk score
-        score = min(100, critical * 20 + high * 10 + medium * 3)
-
-        # Summary
-        total = vulns.get("total", 0)
-        if critical > 0:
-            level = "CRITICAL"
-        elif high > 0:
-            level = "HIGH"
-        elif medium > 0:
-            level = "MEDIUM"
-        else:
-            level = "LOW"
-
-        summary = (
-            f"Overall risk level: {level}. "
-            f"Detected {total} vulnerabilities across {len(audit_results.get('scan', {}).get('hosts', []))} host(s). "
-            f"{critical} critical and {high} high-severity issues require immediate attention."
-        )
-
-        # Attack paths
-        attack_paths = []
-        types = {f.get("type") for f in findings}
-        cve_ids = {f.get("cve_id", "") for f in findings}
-        if "DEFAULT_CREDENTIALS" in types:
-            attack_paths.append(
-                "Default credentials → admin panel access → firewall rule modification → full network compromise"
-            )
-        if any("telnet" in str(f.get("description", "")).lower() for f in findings):
-            attack_paths.append(
-                "Cleartext Telnet → credential sniffing via ARP poisoning → lateral movement"
-            )
-        if "CVE-2014-9222" in cve_ids:
-            attack_paths.append(
-                "Misfortune Cookie (TR-069) → session forgery → router config takeover → DNS hijack"
-            )
-        if any("UPnP" in str(f.get("description", "")) for f in findings):
-            attack_paths.append(
-                "UPnP SSRF → internal port forwarding → bypass NAT → expose internal services"
-            )
-        if not attack_paths:
-            attack_paths.append(
-                "No clear attack chain identified; individual vulnerabilities may still be exploitable"
-            )
-
-        # Recommendations
-        recs = []
-        seen_ports = {f.get("cve_id") for f in findings}
-        for f in findings[:5]:
-            recs.append(f"[{f['severity']}] {f.get('patch', 'Apply vendor patch')}")
-
-        # Compliance
-        compliance = []
-        if any(f["type"] == "DEFAULT_CREDENTIALS" for f in findings):
-            compliance.append(
-                "OWASP IoT #2: Insecure Network Services — Change default credentials"
-            )
-        if any("telnet" in str(f.get("description", "")).lower() for f in findings):
-            compliance.append(
-                "OWASP IoT #7: Insecure Data Transfer — Replace cleartext protocols"
-            )
-        if any(f["type"] == "MISCONFIGURATION" for f in findings):
-            compliance.append(
-                "NIST SP 800-213: IoT device configuration hardening required"
-            )
-
-        return {
-            "summary": summary,
-            "attack_paths": attack_paths,
-            "risk_score": score,
-            "recommendations": recs,
-            "compliance_notes": compliance,
-        }
-
-    @staticmethod
-    def _rule_based_query(question: str) -> str:
-        q = question.lower()
-        if "telnet" in q:
-            return (
-                "Telnet transmits all data including credentials in plaintext. "
-                "Disable it and replace with SSH (port 22). "
-                "Many routers allow SSH in advanced settings."
-            )
-        if "mqtt" in q:
-            return (
-                "MQTT without TLS (port 1883) exposes IoT messages to sniffing. "
-                "Enable TLS on port 8883 and require client certificates or username/password auth."
-            )
-        if "upnp" in q:
-            return (
-                "UPnP allows devices to automatically open ports — attackers can abuse this "
-                "to expose internal services. Disable UPnP in your router's WAN settings."
-            )
-        if "default" in q or "credential" in q or "password" in q:
-            return (
-                "Default credentials are the #1 IoT attack vector. "
-                "Always change admin/admin, admin/password, and root/root on first boot. "
-                "Enable account lockout after failed attempts."
-            )
-        return (
-            "Please install Ollama (https://ollama.ai) and pull a model "
-            "(e.g. `ollama pull llama3`) to enable AI-powered analysis on your RTX 4060 GPU."
-        )
