@@ -1,19 +1,22 @@
 """
-authentication/wps_tester.py — CLS SP-151-5 §9 Test AU-6
+MTS 2.10.1 — WPS PIN Brute-Force Resistance
 
-AU-6: Verify WPS PIN brute-force resistance and that WPS is disabled
-      (complements PS-4's WPS detection).
+Test ID: 2.10.1
+MTS Reference: CLS SP-151-5 §2.10.1
+Description:
+    Verify that WPS PIN brute-force resistance is implemented and that WPS is
+    disabled. If WPS is detected as enabled (via MTS 2.10.2 disabled services
+    check), this test additionally checks for WPS lockout after N PIN failures
+    (WPS 2.0 lockout mechanism), WPS version (1.0 is vulnerable), and Pixie
+    Dust vulnerability indicators. Physical WPS testing (PIN cracking via
+    wash/reaver) requires a local wireless interface and is flagged as MANUAL.
 
-If WPS is detected (via PS-4 / DisabledServicesChecker), AU-6 additionally:
-  1. Checks for WPS lockout after N PIN failures (WPS 2.0 lockout mechanism).
-  2. Checks for Pixie Dust vulnerability indicators (weak nonce generation).
-  3. Verifies WPS is disabled after factory reset.
-
-Physical WPS testing (PIN cracking via wash/reaver) requires a local
-wireless interface and is flagged as MANUAL for the physical portion.
+Dependencies:
+    mts_2_10_2_disabled_services.DisabledServicesChecker.run_2_10_2 — the
+    ``wps_detected`` flag in that result determines whether this test needs
+    to perform PIN resistance checks.
 """
 
-import socket
 import logging
 from datetime import datetime
 
@@ -21,15 +24,12 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# WPS Information Element (IE) in beacon frames — requires wireless capture
-# This module handles the web-UI and network-probing portion only
 WPS_ENABLED_HTTP_INDICATORS = {
     "wps_enable": "1",
     "wps_status": "configured",
     "wps_configured": "1",
 }
 
-# WPS probe paths (HTTP-based checks)
 WPS_PATHS = [
     "/wireless_wps.asp",
     "/wps.asp",
@@ -41,21 +41,15 @@ WPS_PATHS = [
     "/admin/wps",
 ]
 
-# WPS version indicators in page source
 WPS_V1_INDICATORS = ["wps 1.0", "wps version 1", "wps_version=1"]
 WPS_LOCK_INDICATORS = [
-    "wps lock",
-    "wps locked",
-    "pin locked",
-    "lockout",
-    "too many",
-    "pin attempts",
+    "wps lock", "wps locked", "pin locked", "lockout", "too many", "pin attempts",
 ]
 
 
-class WPSTester:
+class WPSPinTester:
     """
-    AU-6 — WPS PIN brute-force resistance and lockout check.
+    MTS 2.10.1 — WPS PIN brute-force resistance and lockout check.
     """
 
     def run_2_10_1(
@@ -66,13 +60,13 @@ class WPSTester:
         password: str | None = None,
     ) -> dict:
         """
-        Run AU-6 WPS brute-force resistance check.
+        Run WPS brute-force resistance check.
 
         Args:
-            portal_url: Base URL of the admin portal.
-            wps_detected: Whether WPS was found enabled (from PS-4 / CO checks).
-            username: Admin credentials for authenticated WPS page inspection.
-            password: Admin credentials for authenticated WPS page inspection.
+            portal_url:   Base URL of the admin portal.
+            wps_detected: Whether WPS was found enabled (from MTS 2.10.2).
+            username:     Admin credentials for authenticated WPS page inspection.
+            password:     Admin credentials for authenticated WPS page inspection.
         """
         step_begin()
         issues = []
@@ -80,13 +74,13 @@ class WPSTester:
 
         if not portal_url and not wps_detected:
             return self._manual_result(
-                "WPS status unknown — run PS-4 first or provide portal_url. "
+                "WPS status unknown — run MTS 2.10.2 first or provide portal_url. "
                 "Physical test: run 'wash -i <wlan_iface>' to check WPS beacon status."
             )
 
         if wps_detected:
             issues.append(
-                "WPS is enabled — AU-6 brute-force resistance test required. "
+                "WPS is enabled — 2.10.1 brute-force resistance test required. "
                 "WPS should be disabled to prevent PIN-based attacks."
             )
 
@@ -98,7 +92,6 @@ class WPSTester:
 
             base = portal_url.rstrip("/")
 
-            # Authenticate if credentials provided
             session = requests.Session()
             session.verify = False
             if username and password:
@@ -107,12 +100,10 @@ class WPSTester:
                     f"Authenticated as '{username}' for WPS page inspection"
                 )
 
-            # Check WPS page
             wps_issues, wps_ev = self._inspect_wps_page(session, base)
             issues += wps_issues
             evidence += wps_ev
 
-        # Physical test guidance
         evidence.append(
             "Physical WPS lockout test (MANUAL): "
             "Use 'reaver -i <iface> -b <BSSID> -vv' — "
@@ -160,9 +151,7 @@ class WPSTester:
                     continue
                 body = r.text.lower()
 
-                # Check if WPS is explicitly shown as enabled
                 if "wps" in body:
-                    # Check WPS version
                     for v1_ind in WPS_V1_INDICATORS:
                         if v1_ind in body:
                             issues.append(
@@ -171,7 +160,6 @@ class WPSTester:
                             )
                             break
 
-                    # Check for lockout indicators
                     has_lockout = any(ind in body for ind in WPS_LOCK_INDICATORS)
                     if has_lockout:
                         evidence.append(
@@ -183,16 +171,15 @@ class WPSTester:
                             "Manual reaver test required to verify lockout."
                         )
 
-                    # Check for WPS enabled status
                     for key, val in WPS_ENABLED_HTTP_INDICATORS.items():
                         if key in body and val in body:
                             issues.append(
                                 f"WPS appears enabled ('{key}={val}') at {path} — "
-                                "WPS must be disabled per PS-4 and AU-6"
+                                "WPS must be disabled per 2.10.2 and 2.10.1"
                             )
                             break
 
-                    break  # Process first found WPS page only
+                    break
             except Exception:
                 pass
 

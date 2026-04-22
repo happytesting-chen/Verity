@@ -1,22 +1,21 @@
 """
-firmware/account_audit.py — CLS SP-151-5 §5 Test FW-2
+MTS 2.3.2 — Undocumented Hidden Accounts
 
-FW-2: Check for undocumented hidden accounts and their privileges.
+Test ID: 2.3.2
+MTS Reference: CLS SP-151-5 §2.3.2
+Description:
+    Check the extracted firmware filesystem for undocumented hidden accounts
+    and assess their privileges. Parses /etc/passwd and /etc/shadow to
+    enumerate all accounts, compares against a developer-declared account
+    list, and flags undeclared accounts. Also assesses password hash strength
+    (SHA-512 or stronger required; MD5/DES/empty hashes are flagged).
 
-Accepts a firmware extraction directory (post-binwalk or equivalent)
-and parses /etc/passwd and /etc/shadow to enumerate all accounts.
-Compares against a developer-declared account list and flags any
-undeclared accounts. Also assesses password hash strength.
-
-Input:
-    firmware_dir: path to extracted firmware filesystem root
-    declared_accounts: list of account names declared by the developer
-                       in the Declaration of Conformity (can be empty list
-                       to flag all non-standard accounts)
+Dependencies: None. Requires an extracted firmware filesystem directory
+    (post-binwalk or equivalent). Optionally produced by
+    mts_2_3_1_firmware_retrieval.FirmwareRetrievalChecker.run_2_3_1.
 """
 
 import os
-import re
 import logging
 from datetime import datetime
 
@@ -24,80 +23,37 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# Accounts universally expected in any Linux-based firmware
 STANDARD_SYSTEM_ACCOUNTS = {
-    "root",
-    "daemon",
-    "bin",
-    "sys",
-    "sync",
-    "games",
-    "man",
-    "lp",
-    "mail",
-    "news",
-    "uucp",
-    "proxy",
-    "www-data",
-    "backup",
-    "list",
-    "irc",
-    "gnats",
-    "nobody",
-    "systemd-network",
-    "systemd-resolve",
-    "messagebus",
-    "halt",
-    "shutdown",
-    "operator",
-    "nfsnobody",
-    "dbus",
-    "vcsa",
-    "rtkit",
-    "avahi",
-    "ntp",
-    "sshd",
-    "postfix",
-    "chrony",
-    "tcpdump",
-    "tss",
-    "syslog",
-    "uuidd",
+    "root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail",
+    "news", "uucp", "proxy", "www-data", "backup", "list", "irc", "gnats",
+    "nobody", "systemd-network", "systemd-resolve", "messagebus", "halt",
+    "shutdown", "operator", "nfsnobody", "dbus", "vcsa", "rtkit", "avahi",
+    "ntp", "sshd", "postfix", "chrony", "tcpdump", "tss", "syslog", "uuidd",
     "systemd-timesync",
 }
 
-# Shells that indicate interactive (non-service) accounts
-INTERACTIVE_SHELLS = {
-    "/bin/sh",
-    "/bin/bash",
-    "/bin/ash",
-    "/bin/zsh",
-    "/bin/csh",
-    "/bin/tcsh",
-}
-# Shells for disabled / service accounts
+INTERACTIVE_SHELLS = {"/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh", "/bin/csh", "/bin/tcsh"}
 NOLOGIN_SHELLS = {"/sbin/nologin", "/usr/sbin/nologin", "/bin/false", "/dev/null"}
 
-# Hash prefixes → algorithm
 HASH_ALGORITHMS = {
-    "$1$": ("MD5", "CRITICAL"),
-    "$2$": ("Blowfish/bcrypt", "INFO"),
-    "$2a$": ("bcrypt", "INFO"),
-    "$2b$": ("bcrypt", "INFO"),
-    "$5$": ("SHA-256", "MEDIUM"),
-    "$6$": ("SHA-512", "LOW"),
-    "$y$": ("yescrypt", "INFO"),
-    "$7$": ("scrypt", "INFO"),
-    "!": ("Locked/disabled", "INFO"),
-    "*": ("Locked/disabled", "INFO"),
-    "x": ("Shadow password", "INFO"),
-    "": ("Empty password — NO AUTH REQUIRED", "CRITICAL"),
+    "$1$":  ("MD5",                        "CRITICAL"),
+    "$2$":  ("Blowfish/bcrypt",            "INFO"),
+    "$2a$": ("bcrypt",                     "INFO"),
+    "$2b$": ("bcrypt",                     "INFO"),
+    "$5$":  ("SHA-256",                    "MEDIUM"),
+    "$6$":  ("SHA-512",                    "LOW"),
+    "$y$":  ("yescrypt",                   "INFO"),
+    "$7$":  ("scrypt",                     "INFO"),
+    "!":    ("Locked/disabled",            "INFO"),
+    "*":    ("Locked/disabled",            "INFO"),
+    "x":    ("Shadow password",            "INFO"),
+    "":     ("Empty password — NO AUTH REQUIRED", "CRITICAL"),
 }
 
 
 class AccountAuditor:
     """
-    FW-2 — Parse firmware filesystem for hidden/undeclared accounts.
+    MTS 2.3.2 — Parse firmware filesystem for hidden/undeclared accounts.
     """
 
     def run_2_3_2(
@@ -106,12 +62,12 @@ class AccountAuditor:
         declared_accounts: list[str] | None = None,
     ) -> dict:
         """
-        Run FW-2 check on an extracted firmware directory.
+        Run account audit on an extracted firmware directory.
 
         Args:
-            firmware_dir: Root of the extracted firmware filesystem.
-            declared_accounts: Account names declared by the developer.
-                               If None, only flags accounts with interactive shells.
+            firmware_dir:       Root of the extracted firmware filesystem.
+            declared_accounts:  Account names declared by the developer.
+                                If None, only flags accounts with interactive shells.
         """
         step_begin()
         if not firmware_dir or not os.path.isdir(firmware_dir):
@@ -138,7 +94,6 @@ class AccountAuditor:
             uid = entry["uid"]
             shell = entry["shell"]
 
-            # Check against declared list if provided
             if (
                 declared
                 and username not in declared
@@ -149,7 +104,6 @@ class AccountAuditor:
                     f"Undeclared account: '{username}' ({priv}, shell: {shell})"
                 )
 
-            # Flag interactive shells for non-root service accounts
             if shell in INTERACTIVE_SHELLS and username not in STANDARD_SYSTEM_ACCOUNTS:
                 if uid == 0:
                     issues.append(
@@ -162,7 +116,6 @@ class AccountAuditor:
                         "verify this is declared and necessary"
                     )
 
-            # Check shadow hash if available
             shadow = shadow_entries.get(username)
             if shadow:
                 hash_assessment = self._assess_hash(shadow["hash"])
@@ -180,7 +133,6 @@ class AccountAuditor:
                         f"Account '{username}' has NO PASSWORD — empty hash in /etc/shadow"
                     )
 
-        # Summarise accounts for report
         evidence.append(
             "Accounts found: "
             + ", ".join(f"{e['username']}(uid={e['uid']})" for e in passwd_entries)
@@ -210,27 +162,21 @@ class AccountAuditor:
             "checked_at": datetime.now().isoformat(),
         }
 
-    # ── Parsers ───────────────────────────────────────────────────────────────
-
     def _find_and_parse_passwd(self, firmware_dir: str) -> list[dict]:
-        """Search for /etc/passwd in the extracted filesystem."""
         candidates = [
             os.path.join(firmware_dir, "etc", "passwd"),
             os.path.join(firmware_dir, "squashfs-root", "etc", "passwd"),
         ]
-        # Also do a walk to find passwd files anywhere
         for root, dirs, files in os.walk(firmware_dir):
             for fname in files:
                 if fname == "passwd" and os.path.basename(root) == "etc":
                     candidates.append(os.path.join(root, fname))
-
         for path in candidates:
             if os.path.isfile(path):
                 return self._parse_passwd(path)
         return []
 
     def _find_and_parse_shadow(self, firmware_dir: str) -> dict[str, dict]:
-        """Search for /etc/shadow and return {username: {hash, ...}}."""
         for root, dirs, files in os.walk(firmware_dir):
             for fname in files:
                 if fname == "shadow" and os.path.basename(root) == "etc":
@@ -250,17 +196,15 @@ class AccountAuditor:
                     parts = line.split(":")
                     if len(parts) < 7:
                         continue
-                    entries.append(
-                        {
-                            "username": parts[0],
-                            "password_field": parts[1],  # 'x' = shadow, '' = no pass
-                            "uid": int(parts[2]) if parts[2].isdigit() else -1,
-                            "gid": int(parts[3]) if parts[3].isdigit() else -1,
-                            "gecos": parts[4],
-                            "home": parts[5],
-                            "shell": parts[6],
-                        }
-                    )
+                    entries.append({
+                        "username": parts[0],
+                        "password_field": parts[1],
+                        "uid": int(parts[2]) if parts[2].isdigit() else -1,
+                        "gid": int(parts[3]) if parts[3].isdigit() else -1,
+                        "gecos": parts[4],
+                        "home": parts[5],
+                        "shell": parts[6],
+                    })
         except Exception as exc:
             logger.warning("Failed to parse %s: %s", path, exc)
         return entries
@@ -288,27 +232,17 @@ class AccountAuditor:
     @staticmethod
     def _assess_hash(hash_str: str) -> dict:
         if not hash_str:
-            return {
-                "algorithm": "Empty password (no authentication)",
-                "severity": "CRITICAL",
-            }
+            return {"algorithm": "Empty password (no authentication)", "severity": "CRITICAL"}
         if hash_str in ("!", "!!", "*"):
             return {"algorithm": "Locked/disabled", "severity": "INFO"}
         if hash_str == "x":
-            return {
-                "algorithm": "Shadow password (see /etc/shadow)",
-                "severity": "INFO",
-            }
+            return {"algorithm": "Shadow password (see /etc/shadow)", "severity": "INFO"}
         for prefix, (algo, sev) in HASH_ALGORITHMS.items():
             if hash_str.startswith(prefix):
                 return {"algorithm": algo, "severity": sev}
-        # Unknown format — could be DES (13-char) or something else
         if len(hash_str) == 13:
             return {"algorithm": "DES crypt (deprecated)", "severity": "CRITICAL"}
-        return {
-            "algorithm": f"Unknown format ({hash_str[:8]}...)",
-            "severity": "MEDIUM",
-        }
+        return {"algorithm": f"Unknown format ({hash_str[:8]}...)", "severity": "MEDIUM"}
 
     @staticmethod
     def _manual_result(reason: str) -> dict:

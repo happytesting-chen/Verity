@@ -459,14 +459,34 @@ class ReportGenerator:
           {"group": group_label, "checks": [{"id":..., "title":..., "evidence":[...], "steps":[...]}, ...]}
         """
         groups = [
-            ("§2.2 Ports and Services", ["ps1", "ps2", "ps3", "ps4"]),
-            ("§2.3 Firmware", ["fw2", "fw3"]),
-            ("§2.4 Firmware Updates", ["fu1", "fu2", "fu3", "fu4", "fu5"]),
-            ("§2.5 Communications", ["co1", "co2", "co3", "co4_co5"]),
-            ("§2.6 Configuration Portal", ["cp1", "cp2", "cp3_cp4", "cp5", "cp6", "cp7"]),
-            ("§2.7 Mobile Application", ["ma1", "ma2", "ma3", "ma4", "ma5", "ma6"]),
-            ("§2.8 Authentication", ["au1", "au2_au3_au4", "au5", "au6"]),
-            ("§2.9 Other Attacks", ["oa1", "oa2", "oa3", "oa4", "oa5"]),
+            ("2.2 — Ports and Services", [
+                "open_ports", "known_exploits", "service_creds",
+            ]),
+            ("2.3 — Firmware", [
+                "firmware_retrieval", "account_audit", "process_audit",
+            ]),
+            ("2.4 — Firmware Updates", [
+                "channel_security", "downgrade_protection", "signature_verify",
+                "tampered_firmware", "firmware_encryption", "key_extraction",
+            ]),
+            ("2.5 — Communications", [
+                "secure_protocols", "mgmt_encryption", "tls_quality",
+                "telemetry", "data_encryption",
+            ]),
+            ("2.6 — Configuration Portal", [
+                "endpoint_discovery", "auth_bypass", "sql_injection",
+                "command_injection", "session_security", "xss",
+            ]),
+            ("2.8 — Authentication", [
+                "brute_force", "breach_corpus",
+            ]),
+            ("2.9 — Other Attacks", [
+                "debug_interfaces",
+            ]),
+            ("2.10 — Wireless / Access Control", [
+                "disabled_services", "wps_pin", "wlan_isolation",
+                "password_complexity",
+            ]),
         ]
 
         all_checks = []

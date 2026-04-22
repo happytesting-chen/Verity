@@ -28,13 +28,14 @@ from datetime import datetime
 
 from api.core.evidence import step_begin, step, step_end
 
-from .checks.ports.disabled_services import DisabledServicesChecker
-from .checks.communications.tls_checks import TLSChecker
-from .checks.authentication.password_checks import PasswordPolicyChecker
-from .checks.authentication.brute_force import BruteForceTester
-from .checks.firmware_update.channel_security import ChannelSecurityChecker
-from .checks.portal.auth_bypass import AuthBypassChecker
-from .checks.portal.injection import InjectionChecker
+from .checks.ports.mts_2_10_2_disabled_services import DisabledServicesChecker
+from .checks.communications.mts_2_5_2_mgmt_encryption import MgmtEncryptionChecker
+from .checks.communications.mts_2_5_3_tls_quality import TLSQualityChecker
+from .checks.authentication.mts_2_10_3_password_complexity import PasswordComplexityChecker
+from .checks.authentication.mts_2_8_1_brute_force import BruteForceTester
+from .checks.firmware_update.mts_2_4_1_channel_security import ChannelSecurityChecker
+from .checks.portal.mts_2_6_2_auth_bypass import AuthBypassChecker
+from .checks.portal.mts_2_6_3_sql_injection import SQLInjectionChecker
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +49,13 @@ class CLSChecker:
 
     def __init__(self):
         self._disabled_svc = DisabledServicesChecker()
-        self._tls = TLSChecker()
-        self._passwords = PasswordPolicyChecker()
+        self._mgmt_encryption = MgmtEncryptionChecker()
+        self._tls_quality = TLSQualityChecker()
+        self._passwords = PasswordComplexityChecker()
         self._brute_force = BruteForceTester()
         self._channel = ChannelSecurityChecker()
         self._auth_bypass = AuthBypassChecker()
-        self._injection = InjectionChecker()
+        self._injection = SQLInjectionChecker()
 
     def run_all(
         self,
@@ -102,7 +104,7 @@ class CLSChecker:
             # §2.5.2 — TLS on auth channels (SP-151-4 §5.1-3)
             # Skipped per-host when co2 SP-151-5 result is available (added below).
             if "co2" not in ps:
-                results.append(self._tls.check_2_5_2_auth_channel(ip, ports, banners))
+                results.append(self._mgmt_encryption.check_2_5_2_auth_channel(ip, ports, banners))
 
             # §2.8.1 — Brute-force protection (SP-151-4 §5.1-5)
             results.append(self._brute_force.check_2_8_1_network(ip, ports))
@@ -113,7 +115,7 @@ class CLSChecker:
             # §2.5.2 — Secure comms / cleartext protocols (SP-151-4 §5.5-1)
             # Skipped per-host when co2 SP-151-5 result is available (added below).
             if "co2" not in ps:
-                results.append(self._tls.check_2_5_2_network(ip, ports, banners))
+                results.append(self._mgmt_encryption.check_2_5_2_network(ip, ports, banners))
 
             # §2.6.2 — Auth before security-relevant changes (SP-151-4 §5.5-5)
             results.append(self._auth_bypass.check_2_6_2_network(ip, ports))
@@ -121,7 +123,7 @@ class CLSChecker:
             # §2.5.3 — Remote access TLS (SP-151-4 §5.5-7)
             # Skipped per-host when co3 SP-151-5 result is available (added below).
             if "co3" not in ps:
-                results.append(self._tls.check_2_5_3_remote_access(ip, ports, banners))
+                results.append(self._tls_quality.check_2_5_3_remote_access(ip, ports, banners))
 
             # §2.2.1 — Unused interfaces disabled (SP-151-4 §5.6-1)
             results.append(self._disabled_svc.check_2_2_1_network(ip, ports, banners))

@@ -1,15 +1,19 @@
 """
-firmware/process_audit.py — CLS SP-151-5 §5 Test FW-3
+MTS 2.3.3 — Principle of Least Privilege for Running Processes
 
-FW-3: Verify that running processes operate with the principle of least privilege.
+Test ID: 2.3.3
+MTS Reference: CLS SP-151-5 §2.3.3
+Description:
+    Verify that running processes operate with the principle of least
+    privilege. Accepts either a firmware extraction directory for static
+    analysis of init scripts, systemd units, and SUID binaries, or a
+    live ps-aux string captured from the device. Flags processes that
+    run as root when they do not require root, SUID/SGID binaries that
+    are not part of the standard set, and service definitions lacking
+    privilege-drop directives.
 
-Accepts either:
-  - A firmware extraction directory (post-binwalk) for static analysis of
-    init scripts, systemd units, and busybox/sysvinit service configurations.
-  - A live ps-aux string (captured from the device) for runtime analysis.
-
-Both paths flag processes running as root that do not require root, look for
-SUID/SGID binaries, and check for privilege-dropping patterns.
+Dependencies: None. Optionally consumes a firmware_dir from
+    mts_2_3_1_firmware_retrieval or ps_aux_output captured from the device.
 """
 
 import os
@@ -21,140 +25,49 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# Processes that legitimately must run as root or UID 0
 EXPECTED_ROOT_PROCESSES = {
-    # Core OS
-    "init",
-    "systemd",
-    "kthreadd",
-    "ksoftirqd",
-    "migration",
-    "watchdog",
-    "kworker",
-    "kdevtmpfs",
-    "netns",
-    "kauditd",
-    "kswapd",
-    "kcompactd",
-    "khugepaged",
-    "scsi_eh",
-    "ata_sff",
-    "md",
-    "edac-poller",
-    # Network / routing (require raw socket / CAP_NET_ADMIN)
-    "dhclient",
-    "dhcp",
-    "dhcpd",
-    "udhcpc",
-    "ntpd",
-    "ntpdate",
-    "chronyd",
-    "hostapd",
-    "wpa_supplicant",
-    "pppd",
-    "openvpn",
-    "xl2tpd",
-    "racoon",
-    "ipsec",
-    "charon",
-    "bird",
-    "quagga",
-    "zebra",
-    "ripd",
-    "ospfd",
-    # Firewalling / packet capture
-    "iptables",
-    "nftables",
-    "tc",
-    "ip",
-    "tcpdump",
-    # Hardware/device management
-    "udevd",
-    "mdev",
-    "devd",
-    "hotplugd",
-    "klogd",
-    "syslogd",
-    "syslog-ng",
-    "rsyslogd",
-    "logd",
-    # Privilege management
-    "sshd",
-    "sudo",
-    "su",
-    # Firmware / update daemons (often need raw flash access)
-    "updaterd",
-    "fwupd",
-    "rauc",
-    "swupdate",
-    # Embedded / router-specific
-    "crond",
-    "atd",
+    "init", "systemd", "kthreadd", "ksoftirqd", "migration", "watchdog",
+    "kworker", "kdevtmpfs", "netns", "kauditd", "kswapd", "kcompactd",
+    "khugepaged", "scsi_eh", "ata_sff", "md", "edac-poller",
+    "dhclient", "dhcp", "dhcpd", "udhcpc", "ntpd", "ntpdate", "chronyd",
+    "hostapd", "wpa_supplicant", "pppd", "openvpn", "xl2tpd", "racoon",
+    "ipsec", "charon", "bird", "quagga", "zebra", "ripd", "ospfd",
+    "iptables", "nftables", "tc", "ip", "tcpdump",
+    "udevd", "mdev", "devd", "hotplugd", "klogd", "syslogd", "syslog-ng",
+    "rsyslogd", "logd",
+    "sshd", "sudo", "su",
+    "updaterd", "fwupd", "rauc", "swupdate",
+    "crond", "atd",
 }
 
-# Processes that almost never need root in production firmware
 SHOULD_NOT_BE_ROOT = {
-    # Web servers
-    "httpd",
-    "lighttpd",
-    "nginx",
-    "thttpd",
-    "mini_httpd",
-    "boa",
-    "goahead",
-    "uhttpd",
-    "mongoose",
-    # Scripting / interpreters
-    "python",
-    "python2",
-    "python3",
-    "lua",
-    "node",
-    "nodejs",
-    "php",
-    "php-fpm",
-    "perl",
-    "ruby",
-    # Database
-    "sqlite3",
-    "redis-server",
-    "mosquitto",
-    # Telnet / remote access (should not exist at all, let alone as root)
-    "telnetd",
-    "inetd",
-    "xinetd",
-    # Application-layer services
-    "smbd",
-    "nmbd",
-    "cupsd",
-    # Scripted entrypoints
-    "sh",
-    "bash",
-    "ash",
-    "dash",
+    "httpd", "lighttpd", "nginx", "thttpd", "mini_httpd", "boa", "goahead",
+    "uhttpd", "mongoose",
+    "python", "python2", "python3", "lua", "node", "nodejs", "php", "php-fpm",
+    "perl", "ruby",
+    "sqlite3", "redis-server", "mosquitto",
+    "telnetd", "inetd", "xinetd",
+    "smbd", "nmbd", "cupsd",
+    "sh", "bash", "ash", "dash",
 }
 
-# Systemd / init script patterns that suggest privilege dropping
 PRIV_DROP_PATTERNS = [
-    re.compile(r"User\s*=\s*(?!root)(\w+)", re.IGNORECASE),  # systemd User=
-    re.compile(r"Group\s*=\s*(?!root)(\w+)", re.IGNORECASE),  # systemd Group=
-    re.compile(r"setuid\s*\(", re.IGNORECASE),  # C setuid()
-    re.compile(r"su\s+-\w+\s+", re.IGNORECASE),  # su - username
-    re.compile(r"runuser\s+-", re.IGNORECASE),  # runuser -
-    re.compile(r"--user\s+(?!root)\w+", re.IGNORECASE),  # --user <non-root>
-    re.compile(
-        r"nobody|www-data|daemon|www|http", re.IGNORECASE
-    ),  # drop to service acct
+    re.compile(r"User\s*=\s*(?!root)(\w+)", re.IGNORECASE),
+    re.compile(r"Group\s*=\s*(?!root)(\w+)", re.IGNORECASE),
+    re.compile(r"setuid\s*\(", re.IGNORECASE),
+    re.compile(r"su\s+-\w+\s+", re.IGNORECASE),
+    re.compile(r"runuser\s+-", re.IGNORECASE),
+    re.compile(r"--user\s+(?!root)\w+", re.IGNORECASE),
+    re.compile(r"nobody|www-data|daemon|www|http", re.IGNORECASE),
 ]
 
-# SUID/SGID modes in octal
 SUID_BIT = 0o4000
 SGID_BIT = 0o2000
 
 
 class ProcessAuditor:
     """
-    FW-3 — Check that running processes use the principle of least privilege.
+    MTS 2.3.3 — Check that running processes use the principle of least privilege.
     """
 
     def run_2_3_3(
@@ -163,23 +76,18 @@ class ProcessAuditor:
         ps_aux_output: str | None = None,
     ) -> dict:
         """
-        Run FW-3 check.
+        Run process privilege check.
 
         Args:
-            firmware_dir: Root of the extracted firmware filesystem. Used for
-                          static analysis of init scripts and SUID binaries.
-            ps_aux_output: Raw text of `ps aux` or `ps -ef` captured from the
-                           live device. Used for runtime process privilege check.
+            firmware_dir:   Root of the extracted firmware filesystem.
+            ps_aux_output:  Raw text of `ps aux` or `ps -ef` from the live device.
         """
         step_begin()
         issues = []
         evidence = []
 
         if ps_aux_output:
-            step(
-                "Process list analysis",
-                f"Parsing ps aux output ({len(ps_aux_output)} chars)",
-            )
+            step("Process list analysis", f"Parsing ps aux output ({len(ps_aux_output)} chars)")
             i, e = self._analyse_ps_output(ps_aux_output)
             issues += i
             evidence += e
@@ -193,9 +101,7 @@ class ProcessAuditor:
             issues += i
             evidence += e
         elif not ps_aux_output:
-            return self._manual_result(
-                "Neither firmware_dir nor ps_aux_output was provided"
-            )
+            return self._manual_result("Neither firmware_dir nor ps_aux_output was provided")
 
         for issue in issues:
             step("Privilege finding", issue, "FAIL")
@@ -220,10 +126,7 @@ class ProcessAuditor:
             "checked_at": datetime.now().isoformat(),
         }
 
-    # ── Runtime ps aux analysis ───────────────────────────────────────────────
-
     def _analyse_ps_output(self, ps_text: str) -> tuple[list, list]:
-        """Parse ps aux / ps -ef output and flag processes running as root."""
         issues = []
         evidence = []
         root_count = 0
@@ -233,18 +136,12 @@ class ProcessAuditor:
             line = line.strip()
             if not line or line.startswith("USER") or line.startswith("UID"):
                 continue
-
             parts = line.split()
             if len(parts) < 8:
                 continue
-
-            # ps aux: USER PID %CPU %MEM VSZ RSS TTY STAT START TIME COMMAND
-            # ps -ef: UID PID PPID C STIME TTY TIME COMMAND
             user = parts[0]
-            # Command is the last field(s) — take from index 10 for ps aux, 7 for ps -ef
             cmd_start = 10 if len(parts) > 10 else 7
             cmd = " ".join(parts[cmd_start:]) if len(parts) > cmd_start else parts[-1]
-            # Strip path to get bare binary name
             binary = os.path.basename(cmd.split()[0].lstrip("-")) if cmd else ""
 
             if user in ("root", "0"):
@@ -258,31 +155,21 @@ class ProcessAuditor:
 
         evidence.append(f"Parsed ps output: {root_count} root processes found")
         if not flagged:
-            evidence.append(
-                "No obviously over-privileged processes detected in ps output ✓"
-            )
+            evidence.append("No obviously over-privileged processes detected in ps output ✓")
         return issues, evidence
 
-    # ── Static init-script analysis ───────────────────────────────────────────
-
     def _analyse_init_scripts(self, firmware_dir: str) -> tuple[list, list]:
-        """
-        Walk init.d scripts, systemd units, rc scripts, and procd configs.
-        Flag services that lack privilege-dropping directives and appear to
-        start user-facing services as root.
-        """
         issues = []
         evidence = []
         checked = 0
 
-        # Locations for service definitions across firmware types
         search_dirs = [
             os.path.join(firmware_dir, "etc", "init.d"),
             os.path.join(firmware_dir, "etc", "rc.d"),
             os.path.join(firmware_dir, "lib", "systemd", "system"),
             os.path.join(firmware_dir, "usr", "lib", "systemd", "system"),
             os.path.join(firmware_dir, "etc", "systemd", "system"),
-            os.path.join(firmware_dir, "etc", "config"),  # OpenWRT procd
+            os.path.join(firmware_dir, "etc", "config"),
         ]
 
         for sdir in search_dirs:
@@ -299,12 +186,9 @@ class ProcessAuditor:
                 except Exception:
                     continue
 
-                # Does this script start a binary that should not be root?
                 for svc in SHOULD_NOT_BE_ROOT:
                     if svc in content.lower():
-                        has_priv_drop = any(
-                            p.search(content) for p in PRIV_DROP_PATTERNS
-                        )
+                        has_priv_drop = any(p.search(content) for p in PRIV_DROP_PATTERNS)
                         if not has_priv_drop:
                             issues.append(
                                 f"Init script '{fname}' starts '{svc}' with no "
@@ -314,38 +198,23 @@ class ProcessAuditor:
                             evidence.append(
                                 f"Init script '{fname}' starts '{svc}' with privilege drop ✓"
                             )
-                        break  # One flag per file is enough
+                        break
 
         if checked:
             evidence.append(f"Analysed {checked} init/service scripts")
         return issues, evidence
 
-    # ── SUID/SGID binary scan ─────────────────────────────────────────────────
-
     def _find_suid_binaries(self, firmware_dir: str) -> tuple[list, list]:
-        """Walk the filesystem and flag SUID/SGID binaries."""
         issues = []
         evidence = []
         suid_found = []
 
-        # Standard SUID binaries that are expected and safe
         expected_suid = {
-            "sudo",
-            "su",
-            "passwd",
-            "ping",
-            "ping6",
-            "traceroute",
-            "newgrp",
-            "chsh",
-            "chfn",
-            "mount",
-            "umount",
-            "crontab",
+            "sudo", "su", "passwd", "ping", "ping6", "traceroute",
+            "newgrp", "chsh", "chfn", "mount", "umount", "crontab",
         }
 
         for root, dirs, files in os.walk(firmware_dir):
-            # Skip virtual/proc-like directories
             dirs[:] = [d for d in dirs if d not in ("proc", "sys", "dev")]
             for fname in files:
                 fpath = os.path.join(root, fname)

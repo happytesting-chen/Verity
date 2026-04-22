@@ -1,44 +1,38 @@
 """
-portal/wlan_isolation.py — CLS SP-151-5 §8 Test CP-7
+MTS 2.10.4 — WLAN Isolation from Management Interface
 
-CP-7: Verify that the WLAN is properly isolated from the management interface.
-      Specifically:
-        - Management interface (admin portal) must NOT be accessible from the
-          WLAN/guest network.
-        - LAN and WLAN clients should be isolated from each other if AP
-          isolation is enabled.
-        - Guest network must not route to internal management subnet.
+Test ID: 2.10.4
+MTS Reference: CLS SP-151-5 §2.10.4
+Description:
+    Verify that the WLAN is properly isolated from the management interface:
+      - Management interface (admin portal) must NOT be accessible from the
+        WLAN/guest network.
+      - LAN and WLAN clients should be isolated from each other if AP isolation
+        is enabled.
+      - Guest network must not route to internal management subnet.
 
-This test is partly automated (probing the management interface from a WLAN
-perspective given the device's WLAN IP) and partly MANUAL (physical WLAN
-connection required for full testing).
+    Automated testing: probes management ports from the test host perspective
+    (informational). Full test requires physical WLAN connection — noted in
+    manual test evidence.
+
+Dependencies: None. Requires portal_url; optionally wlan_ip and mgmt_ip.
 """
 
 import socket
 import logging
 from datetime import datetime
+from urllib.parse import urlparse
 
 from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# Common admin portal ports
 MGMT_PORTS = [80, 443, 8080, 8443, 23, 22]
-
-# Management subnet prefixes that should not be reachable from WLAN
-MGMT_SUBNET_HINTS = [
-    "192.168.0.",
-    "192.168.1.",
-    "192.168.2.",
-    "10.0.0.",
-    "10.1.1.",
-    "172.16.",
-]
 
 
 class WLANIsolationChecker:
     """
-    CP-7 — WLAN isolation from management interface.
+    MTS 2.10.4 — WLAN isolation from management interface.
     """
 
     def run_2_10_4(
@@ -48,15 +42,13 @@ class WLANIsolationChecker:
         mgmt_ip: str | None = None,
     ) -> dict:
         """
-        Run CP-7 WLAN isolation check.
+        Run WLAN isolation check.
 
         Args:
-            portal_url: Base URL of the admin portal (used to extract mgmt_ip).
-            wlan_ip: IP address of the device's WLAN interface (if known).
-                     If provided, we test reachability to the management interface
-                     from the perspective of a WLAN client.
-            mgmt_ip: IP address of the management (LAN) interface.
-                     If not provided, extracted from portal_url.
+            portal_url: Base URL of the admin portal.
+            wlan_ip:    IP address of the device's WLAN interface (if known).
+            mgmt_ip:    IP address of the management (LAN) interface.
+                        Extracted from portal_url if not provided.
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
@@ -68,16 +60,12 @@ class WLANIsolationChecker:
         evidence = []
         base = portal_url.rstrip("/")
 
-        # Extract management IP from portal_url
         if not mgmt_ip:
-            from urllib.parse import urlparse
-
             parsed = urlparse(portal_url)
             mgmt_ip = parsed.hostname
 
         evidence.append(f"Management interface IP: {mgmt_ip}")
 
-        # Check if WLAN IP is different from management IP
         if wlan_ip:
             evidence.append(f"WLAN interface IP: {wlan_ip}")
             if wlan_ip == mgmt_ip:
@@ -91,7 +79,6 @@ class WLANIsolationChecker:
                     "may be isolated; verify firewall rules"
                 )
 
-            # Probe management port from WLAN perspective
             port_issues, port_ev = self._probe_mgmt_from_wlan(mgmt_ip, wlan_ip)
             issues += port_issues
             evidence += port_ev
@@ -101,12 +88,10 @@ class WLANIsolationChecker:
                 "Connect to the WLAN and try to reach the management IP manually."
             )
 
-        # Check admin portal for WLAN-specific access control headers / config
         access_issues, access_ev = self._check_interface_binding(base, requests)
         issues += access_issues
         evidence += access_ev
 
-        # Always add manual test note for CP-7
         evidence.append(
             "Manual verification required: connect to device WLAN, "
             "attempt to navigate to management IP — should be unreachable from WLAN. "
@@ -134,12 +119,6 @@ class WLANIsolationChecker:
         }
 
     def _probe_mgmt_from_wlan(self, mgmt_ip: str, wlan_ip: str) -> tuple[list, list]:
-        """
-        Attempt to reach management ports on mgmt_ip.
-        In a properly isolated device, these should be unreachable from WLAN.
-        Since we can't truly source from wlan_ip here, this is a reachability
-        probe from the test host — informational only.
-        """
         issues = []
         evidence = []
 
@@ -154,15 +133,9 @@ class WLANIsolationChecker:
                         f"Management port {port} reachable on {mgmt_ip} — "
                         "verify this is not reachable from WLAN subnet"
                     )
-                    step(
-                        f"TCP connect {mgmt_ip}:{port}",
-                        "connected",
-                        "Verify WLAN cannot reach this",
-                    )
+                    step(f"TCP connect {mgmt_ip}:{port}", "connected", "Verify WLAN cannot reach this")
                 else:
-                    evidence.append(
-                        f"Management port {port} not responding on {mgmt_ip}"
-                    )
+                    evidence.append(f"Management port {port} not responding on {mgmt_ip}")
                     step(
                         f"TCP connect {mgmt_ip}:{port}",
                         f"connection refused or filtered (code {conn_result})",
@@ -174,19 +147,12 @@ class WLANIsolationChecker:
         return issues, evidence
 
     def _check_interface_binding(self, base: str, requests) -> tuple[list, list]:
-        """
-        Check the admin portal for any indication of interface binding config.
-        Some routers expose this in their management UI.
-        """
         issues = []
         evidence = []
 
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
-            step(
-                f"GET {base}/",
-                f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}",
-            )
+            step(f"GET {base}/", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:5000]}")
             body = r.text.lower()
             if "lan only" in body or "lan interface" in body:
                 evidence.append("Admin portal indicates LAN-only binding in UI ✓")

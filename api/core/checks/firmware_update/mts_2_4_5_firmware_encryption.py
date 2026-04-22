@@ -1,26 +1,25 @@
 """
-firmware/entropy_analysis.py — CLS SP-151-5 §6 Test FU-5
+MTS 2.4.5 — Firmware Image Encryption
 
-FU-5: Verify that the firmware image (or update package) is encrypted.
+Test ID: 2.4.5
+MTS Reference: CLS SP-151-5 §2.4.5
+Description:
+    Verify that the firmware image (or update package) is encrypted. Uses
+    Shannon entropy analysis on the raw binary: high entropy (≥ 7.0 bits/byte)
+    indicates encryption or strong compression. Also scans for unencrypted
+    filesystem signatures (squashfs, cramfs, jffs2, ext2/3/4, gzip, etc.)
+    that would reveal plaintext sections, and detects known firmware container
+    formats (uImage, TRX, Chk, SHRS).
 
-High Shannon entropy across most of the binary indicates encryption or
-strong compression. Low entropy regions indicate plaintext sections.
+    Returns `is_encrypted` in the result dict for use by
+    mts_2_4_5_key_extraction if the firmware is not encrypted.
 
-Also checks for:
-  - Unencrypted filesystem signatures (squashfs, cramfs, jffs2, ext2/3/4,
-    FAT, YAFFS) present inside what should be an encrypted blob.
-  - Common firmware container formats (uImage, TRX, Chk, SHRS) to verify
-    whether the payload section appears encrypted.
-  - Known plaintext header magic that reveals firmware structure without
-    needing decryption.
-
-This module operates on the raw (pre-extraction) firmware binary. For
-post-extraction analysis, use account_audit (FW-2) and process_audit (FW-3).
+Dependencies: None. Requires a raw (pre-extraction) firmware binary.
+    Optionally produced by mts_2_3_1_firmware_retrieval.FirmwareRetrievalChecker.run_2_3_1.
 """
 
 import os
 import math
-import struct
 import logging
 from datetime import datetime
 from typing import Iterator
@@ -29,8 +28,6 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# ── Filesystem / container signatures ──────────────────────────────────────────
-# (magic_bytes, offset_in_header, label)
 FS_SIGNATURES: list[tuple[bytes, int, str]] = [
     (b"sqsh", 0, "SquashFS (little-endian)"),
     (b"hsqs", 0, "SquashFS (big-endian)"),
@@ -56,36 +53,29 @@ FS_SIGNATURES: list[tuple[bytes, int, str]] = [
     (b"070702", 0, "cpio (newc CRC)"),
 ]
 
-# Firmware container magic
 CONTAINER_MAGIC: list[tuple[bytes, str]] = [
     (b"\x27\x05\x19\x56", "uImage (U-Boot)"),
     (b"HDR0", "TRX firmware header"),
     (b"\x2a\x23\x24\x5e", "Chk firmware (Netgear)"),
     (b"SHRS", "SHRS firmware container"),
     (b"W54S", "WRGG firmware (D-Link)"),
-    (
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00",
-        "SEAMA firmware (Engenius/D-Link)",
-    ),
+    (b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00", "SEAMA firmware (Engenius/D-Link)"),
 ]
 
-# Entropy thresholds
-ENTROPY_ENCRYPTED_MIN = 7.0  # >= 7.0 bits/byte ≈ encrypted or well-compressed
-ENTROPY_SUSPECT_MIN = 6.0  # 6.0–7.0: likely compressed but may be unencrypted
-ENTROPY_PLAINTEXT_MAX = 6.0  # < 6.0: plaintext or structured data
-
-# Analysis block size (bytes)
-BLOCK_SIZE = 65536  # 64 KiB — fine-grained enough to catch plaintext sections
+ENTROPY_ENCRYPTED_MIN = 7.0
+ENTROPY_SUSPECT_MIN = 6.0
+ENTROPY_PLAINTEXT_MAX = 6.0
+BLOCK_SIZE = 65536
 
 
-class EntropyAnalyzer:
+class FirmwareEncryptionChecker:
     """
-    FU-5 — Verify firmware image encryption via entropy analysis.
+    MTS 2.4.5 — Verify firmware image encryption via entropy analysis.
     """
 
     def run_2_4_5(self, firmware_path: str) -> dict:
         """
-        Run FU-5 check on a raw firmware binary.
+        Run firmware encryption check on a raw firmware binary.
 
         Args:
             firmware_path: Path to the raw firmware file (e.g. firmware.bin).
@@ -107,14 +97,12 @@ class EntropyAnalyzer:
             f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)"
         )
 
-        # 1. Container format detection
         container = self._detect_container(firmware_path)
         if container:
             evidence.append(f"Firmware container format detected: {container}")
         else:
             evidence.append("No recognised firmware container header found")
 
-        # 2. Filesystem / plaintext signature scan
         plaintext_sigs = self._scan_signatures(firmware_path, file_size)
         if plaintext_sigs:
             for sig, offset in plaintext_sigs:
@@ -123,24 +111,16 @@ class EntropyAnalyzer:
                     f"{sig} — firmware payload may not be encrypted"
                 )
         else:
-            evidence.append(
-                "No plaintext filesystem signatures found in firmware blob ✓"
-            )
+            evidence.append("No plaintext filesystem signatures found in firmware blob ✓")
 
-        # 3. Block entropy analysis
         entropy_results = list(self._block_entropy(firmware_path))
         if not entropy_results:
-            return self._manual_result(
-                "Could not read firmware file for entropy analysis"
-            )
+            return self._manual_result("Could not read firmware file for entropy analysis")
 
         overall_entropy = sum(e for _, e in entropy_results) / len(entropy_results)
-        low_entropy_blocks = [
-            (off, ent) for off, ent in entropy_results if ent < ENTROPY_PLAINTEXT_MAX
-        ]
+        low_entropy_blocks = [(off, ent) for off, ent in entropy_results if ent < ENTROPY_PLAINTEXT_MAX]
         suspect_blocks = [
-            (off, ent)
-            for off, ent in entropy_results
+            (off, ent) for off, ent in entropy_results
             if ENTROPY_PLAINTEXT_MAX <= ent < ENTROPY_ENCRYPTED_MIN
         ]
 
@@ -185,6 +165,7 @@ class EntropyAnalyzer:
             ),
         )
 
+        is_encrypted = overall_entropy >= ENTROPY_ENCRYPTED_MIN and not plaintext_sigs
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.4.5",
@@ -194,6 +175,7 @@ class EntropyAnalyzer:
             "issues": issues,
             "evidence": evidence,
             "test_steps": step_end(),
+            "is_encrypted": is_encrypted,
             "entropy_summary": {
                 "mean_entropy": round(overall_entropy, 4),
                 "low_entropy_blocks": len(low_entropy_blocks),
@@ -212,19 +194,14 @@ class EntropyAnalyzer:
             "checked_at": datetime.now().isoformat(),
         }
 
-    # ── Entropy calculation ────────────────────────────────────────────────────
-
     @staticmethod
     def _block_entropy(firmware_path: str) -> Iterator[tuple[int, float]]:
-        """Yield (offset, shannon_entropy) for each BLOCK_SIZE chunk."""
         try:
             with open(firmware_path, "rb") as fh:
                 offset = 0
                 while True:
                     block = fh.read(BLOCK_SIZE)
-                    if not block:
-                        break
-                    if len(block) < 16:
+                    if not block or len(block) < 16:
                         break
                     counts = [0] * 256
                     for byte in block:
@@ -240,14 +217,8 @@ class EntropyAnalyzer:
         except Exception as exc:
             logger.warning("Entropy analysis failed: %s", exc)
 
-    # ── Signature scanning ─────────────────────────────────────────────────────
-
     @staticmethod
     def _scan_signatures(firmware_path: str, file_size: int) -> list[tuple[str, int]]:
-        """
-        Scan for known plaintext filesystem and archive magic bytes.
-        Returns list of (label, offset) for any matches found.
-        """
         found = []
         try:
             with open(firmware_path, "rb") as fh:
@@ -262,20 +233,15 @@ class EntropyAnalyzer:
                 pos = data.find(magic, search_start)
                 if pos == -1:
                     break
-                # Check alignment: the magic should be at data[pos - magic_offset]
                 if magic_offset == 0 or pos >= magic_offset:
                     actual_offset = pos - magic_offset if magic_offset else pos
                     found.append((label, actual_offset))
-                # Only report first hit per signature type
                 break
 
         return found
 
-    # ── Container detection ────────────────────────────────────────────────────
-
     @staticmethod
     def _detect_container(firmware_path: str) -> str | None:
-        """Return container format name if a known header is found."""
         try:
             with open(firmware_path, "rb") as fh:
                 header = fh.read(512)
@@ -298,6 +264,7 @@ class EntropyAnalyzer:
             "issues": [],
             "evidence": [reason],
             "test_steps": step_end(),
+            "is_encrypted": None,
             "entropy_summary": {},
             "remediation": [
                 "Download firmware binary from vendor site or extract via UART/JTAG",

@@ -62,26 +62,35 @@ cls_checker = CLSChecker()
 static_analyzer = StaticAnalyzer()
 
 # SP-151-5 modular checkers
-svc_checker = ServiceChecker()
+open_ports_checker = OpenPortsChecker()
+known_exploits_checker = KnownExploitsChecker()
+service_creds_checker = ServiceCredentialsChecker()
+debug_interfaces_checker = DebugInterfacesChecker()
 disabled_svc_checker = DisabledServicesChecker()
+firmware_retrieval_checker = FirmwareRetrievalChecker()
 account_auditor = AccountAuditor()
 process_auditor = ProcessAuditor()
-entropy_analyzer = EntropyAnalyzer()
 channel_checker = ChannelSecurityChecker()
-integrity_checker = IntegrityChecker()
-fw_upload_tester = FirmwareUploadTester()
-tls_checker = TLSChecker()
-telemetry_monitor = TelemetryMonitor()
+downgrade_checker = DowngradeProtectionChecker()
+sig_verify_checker = SignatureVerifyChecker()
+tampered_fw_tester = TamperedFirmwareTester()
+fw_encryption_checker = FirmwareEncryptionChecker()
+secure_protocols_checker = SecureProtocolsChecker()
+mgmt_encryption_checker = MgmtEncryptionChecker()
+tls_quality_checker = TLSQualityChecker()
+telemetry_checker = TelemetryChecker()
+data_encryption_checker = DataEncryptionChecker()
 endpoint_discovery = EndpointDiscovery()
 auth_bypass_checker = AuthBypassChecker()
-injection_checker = InjectionChecker()
+sql_checker = SQLInjectionChecker()
+cmd_checker = CommandInjectionChecker()
 session_checker = SessionSecurityChecker()
 xss_checker = XSSChecker()
 wlan_checker = WLANIsolationChecker()
 brute_force_tester = BruteForceTester()
-password_checker = PasswordPolicyChecker()
-auth_policy_tester = AuthPolicyTester()
-wps_tester = WPSTester()
+breach_corpus_checker = BreachCorpusChecker()
+password_complexity_checker = PasswordComplexityChecker()
+wps_pin_tester = WPSPinTester()
 
 """
 In-memory job store
@@ -229,32 +238,33 @@ def run_audit(job_id: str, target: str, options: dict):
             results["exploits"] = exploit_data
             emit_progress(job_id, "exploit", "Exploit testing complete", 68)
 
-        # ── 5. SP-151-5 §2.2 / §2.8 Port / Service Checks ────────────────
-        # PS-3 runs first so its device fingerprints can be reused by PS-2,
-        # avoiding duplicate active-probe network round-trips per host.
+        # ── 5. SP-151-5 §2.2 / §2.9 / §2.10 Port / Service Checks ──────────
+        # Known exploits (2.2.2) runs first so its fingerprints can be reused
+        # by service credentials (2.2.1), avoiding duplicate active probes.
         emit_progress(
-            job_id, "ports", "Running §2.2.2 / §2.8.2 / §2.2.1 service checks...", 62
+            job_id, "ports", "Running §2.2.1 / §2.2.2 / §2.9.3 / §2.10.2 service checks...", 62
         )
         logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
-        results["ps1"] = svc_checker.run_2_2_1(scan_data)
-        results["ps3"] = svc_checker.run_2_2_2(scan_data)
-        results["ps2"] = svc_checker.run_2_8_2(
+        results["open_ports"] = open_ports_checker.run_2_2_1(scan_data)
+        results["known_exploits"] = known_exploits_checker.run_2_2_2(scan_data)
+        results["service_creds"] = service_creds_checker.run_2_2_1(
             scan_data,
-            fingerprints=results["ps3"].get("fingerprints"),
+            fingerprints=results["known_exploits"].get("fingerprints"),
         )
-        results["ps4"] = disabled_svc_checker.run_2_2_1(scan_data)
+        results["debug_interfaces"] = debug_interfaces_checker.run_2_9_3(scan_data)
+        results["disabled_services"] = disabled_svc_checker.run_2_10_2(scan_data)
         emit_progress(job_id, "ports", "Port/service checks complete", 65)
 
         # ── 6. SP-151-5 §2.5 Communications / TLS Checks ─────────────────
-        # Run before CLS so co2/co3 can be forwarded as prior_sp151, letting
-        # CLS skip redundant per-host TLS probes for §5.1-3, §5.5-1, §5.5-7.
+        # Run before CLS so mgmt_encryption/tls_quality can be forwarded as
+        # prior_sp151, letting CLS skip redundant per-host TLS probes.
         emit_progress(
             job_id, "comms", "Running §2.5.1 / §2.5.2 / §2.5.3 comms checks...", 66
         )
         logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
-        results["co1"] = tls_checker.run_2_5_1(scan_data)
-        results["co2"] = tls_checker.run_2_5_2(scan_data)
-        results["co3"] = tls_checker.run_2_5_3(scan_data)
+        results["secure_protocols"] = secure_protocols_checker.run_2_5_1(scan_data)
+        results["mgmt_encryption"] = mgmt_encryption_checker.run_2_5_2(scan_data)
+        results["tls_quality"] = tls_quality_checker.run_2_5_3(scan_data)
         emit_progress(job_id, "comms", "Communications checks complete", 68)
 
         # ── 7. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
@@ -273,8 +283,8 @@ def run_audit(job_id: str, target: str, options: dict):
             enum_data,
             vendor_info,
             prior_sp151={
-                "co2": results["co2"],
-                "co3": results["co3"],
+                "co2": results["mgmt_encryption"],
+                "co3": results["tls_quality"],
             },
         )
         results["cls_compliance"] = cls_data
@@ -325,52 +335,55 @@ def run_audit(job_id: str, target: str, options: dict):
             fw_raw or "(none)",
             update_url or "(none)",
         )
+        results["firmware_retrieval"] = firmware_retrieval_checker.run_2_3_1(
+            firmware_path=fw_raw, update_url=update_url
+        )
         if firmware_dir:
-            results["fw2"] = account_auditor.run_2_3_2(firmware_dir)
-            results["fw3"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
-            results["fu2"] = integrity_checker.run_2_4_3(firmware_dir)
-            results["fu3"] = integrity_checker.run_2_4_4(firmware_dir)
+            results["account_audit"] = account_auditor.run_2_3_2(firmware_dir)
+            results["process_audit"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
+            results["downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
+            results["signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
         else:
-            results["fw2"] = _manual_check(
-                "FW-2.3.2",
-                "Filesystem Account Audit",
-                "SP-151-5 §2.3.2",
+            results["account_audit"] = _manual_check(
+                "2.3.2",
+                "Firmware Account Audit",
+                "CCC SP-151-5 §2.3.2",
                 "Provide firmware_dir to run this check",
             )
-            results["fw3"] = _manual_check(
-                "FW-2.3.3",
+            results["process_audit"] = _manual_check(
+                "2.3.3",
                 "Running Process Audit",
-                "SP-151-5 §2.3.3",
+                "CCC SP-151-5 §2.3.3",
                 "Provide firmware_dir to run this check",
             )
-            results["fu2"] = _manual_check(
-                "FU-2.4.3",
+            results["downgrade_protection"] = _manual_check(
+                "2.4.2",
+                "Downgrade Protection",
+                "CCC SP-151-5 §2.4.2",
+                "Provide firmware_dir to run this check",
+            )
+            results["signature_verify"] = _manual_check(
+                "2.4.3",
                 "Firmware Integrity Verification",
-                "SP-151-5 §2.4.3",
-                "Provide firmware_dir to run this check",
-            )
-            results["fu3"] = _manual_check(
-                "FU-2.4.4",
-                "Firmware Signing Verification",
-                "SP-151-5 §2.4.4",
+                "CCC SP-151-5 §2.4.3",
                 "Provide firmware_dir to run this check",
             )
         if fw_raw:
-            results["fu5"] = entropy_analyzer.run_2_4_5(fw_raw)
+            results["firmware_encryption"] = fw_encryption_checker.run_2_4_5(fw_raw)
         else:
-            results["fu5"] = _manual_check(
-                "FU-2.4.5",
-                "Firmware Entropy Analysis",
-                "SP-151-5 §2.4.5",
+            results["firmware_encryption"] = _manual_check(
+                "2.4.5",
+                "Firmware Image Encryption",
+                "CCC SP-151-5 §2.4.5",
                 "Provide firmware_path to run this check",
             )
         if update_url:
-            results["fu1"] = channel_checker.run_2_4_1(update_url)
+            results["channel_security"] = channel_checker.run_2_4_1(update_url)
         else:
-            results["fu1"] = _manual_check(
-                "FU-2.4.1",
-                "Update Channel Security",
-                "SP-151-5 §2.4.1",
+            results["channel_security"] = _manual_check(
+                "2.4.1",
+                "Secure Firmware Update Channel",
+                "CCC SP-151-5 §2.4.1",
                 "Provide update_url to run this check",
             )
         emit_progress(job_id, "firmware", "Firmware checks complete", 85)
@@ -389,60 +402,55 @@ def run_audit(job_id: str, target: str, options: dict):
             )
 
             # §2.6.1: Endpoint discovery — also does the Playwright crawl so
-            # CP-3 can reuse the form map without a second browser session.
+            # 2.6.3 and 2.6.4 can reuse the form map without a second browser session.
             cp1 = endpoint_discovery.run_2_6_1(portal_url, p_user, p_pass)
             # Extract the internal crawl data (form_map + login cookies) before
-            # storing cp1 — it must not be written into the JSON report because
+            # storing — it must not be written into the JSON report because
             # it contains live session cookies for the device admin portal.
             prior_crawl = cp1.pop("_playwright_crawl", None)
-            results["cp1"] = cp1
+            results["endpoint_discovery"] = cp1
             protected_paths = [
                 e.replace(portal_url.rstrip("/"), "")
                 for e in cp1.get("endpoints_discovered", [])
             ]
 
-            results["cp2"] = auth_bypass_checker.run_2_6_2(
+            results["auth_bypass"] = auth_bypass_checker.run_2_6_2(
                 portal_url, protected_paths or None
             )
-            results["cp3_cp4"] = injection_checker.run_2_6_3(
-                portal_url,
-                p_user,
-                p_pass,
-                prior_crawl=prior_crawl,
+            results["sql_injection"] = sql_checker.run_2_6_3(
+                portal_url, p_user, p_pass, prior_crawl=prior_crawl,
             )
-            results["cp5"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
-            results["cp6"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass)
-            results["cp7"] = wlan_checker.run_2_10_4(portal_url)
+            results["command_injection"] = cmd_checker.run_2_6_4(
+                portal_url, p_user, p_pass, prior_crawl=prior_crawl,
+            )
+            results["session_security"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
+            results["xss"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass, prior_crawl=prior_crawl)
+            results["wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
             emit_progress(job_id, "portal", "Portal checks complete", 88)
 
-            # §2.8.2 / §2.8.3 / §2.8.4 / §2.5.1 / §2.10.1 — run first while the
-            # session is still clean (brute-force check runs last to avoid lockout)
+            # §2.10.3 / §2.10.1 — run while session is clean (brute-force last)
             emit_progress(
-                job_id, "auth", "Running §2.8 / §2.10 authentication checks...", 89
+                job_id, "auth", "Running §2.8.1 / §2.10.1 / §2.10.3 authentication checks...", 89
             )
-            results["au2_au3_au4"] = password_checker.run_2_8_2(
+            results["password_complexity"] = password_complexity_checker.run_2_10_3(
                 portal_url, p_user, p_pass
             )
-            results["au5"] = auth_policy_tester.run_2_5_1(portal_url)
-            # §2.10.1: WPS — use §2.2.1 result to inform WPS status
-            wps_detected = any(
-                "wps" in str(i).lower()
-                for i in results.get("ps4", {}).get("issues", [])
-            )
-            results["au6"] = wps_tester.run_2_10_1(
+            # §2.10.1: WPS — use §2.10.2 result to inform WPS status
+            wps_detected = results.get("disabled_services", {}).get("wps_detected", False)
+            results["wps_pin"] = wps_pin_tester.run_2_10_1(
                 portal_url=portal_url,
                 wps_detected=wps_detected,
                 username=p_user,
                 password=p_pass,
             )
 
-            # §2.4.2: Firmware upload test (needs portal)
-            results["fu4"] = fw_upload_tester.run_2_4_2(portal_url, p_user, p_pass)
+            # §2.4.4: Tampered firmware rejection test (needs portal)
+            results["tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, p_user, p_pass)
 
             # §2.8.1: Brute-force lockout — intentionally last so that repeated
             # failed login attempts do not lock out the account before the checks
-            # above (spidering, injection, XSS, password policy) have completed.
-            results["au1"] = brute_force_tester.run_2_8_1(
+            # above (spidering, injection, XSS, password complexity) have completed.
+            results["brute_force"] = brute_force_tester.run_2_8_1(
                 portal_url=portal_url, username=p_user
             )
             emit_progress(job_id, "auth", "Authentication checks complete", 90)
@@ -453,73 +461,76 @@ def run_audit(job_id: str, target: str, options: dict):
                 "No portal_url — marking portal/auth checks as MANUAL...",
                 86,
             )
-            results["cp1"] = _manual_check(
-                "CP-2.6.1",
-                "Endpoint Discovery",
-                "SP-151-5 §2.6.1",
+            results["endpoint_discovery"] = _manual_check(
+                "2.6.1",
+                "Web Management Interface Endpoint Discovery",
+                "CCC SP-151-5 §2.6.1",
                 "Provide portal_url to run this check",
             )
-            results["cp2"] = _manual_check(
-                "CP-2.6.2",
-                "Authentication Bypass Testing",
-                "SP-151-5 §2.6.2",
+            results["auth_bypass"] = _manual_check(
+                "2.6.2",
+                "Authentication Bypass",
+                "CCC SP-151-5 §2.6.2",
                 "Provide portal_url to run this check",
             )
-            results["cp3_cp4"] = _manual_check(
-                "CP-2.6.3/4",
-                "Injection & Command Injection Testing",
-                "SP-151-5 §2.6.3 / §2.6.4",
+            results["sql_injection"] = _manual_check(
+                "2.6.3",
+                "SQL Injection",
+                "CCC SP-151-5 §2.6.3",
                 "Provide portal_url to run this check",
             )
-            results["cp5"] = _manual_check(
-                "CP-2.6.5",
-                "Session Security Testing",
-                "SP-151-5 §2.6.5",
+            results["command_injection"] = _manual_check(
+                "2.6.4",
+                "Command Injection",
+                "CCC SP-151-5 §2.6.4",
                 "Provide portal_url to run this check",
             )
-            results["cp6"] = _manual_check(
-                "CP-2.6.6",
-                "XSS Testing",
-                "SP-151-5 §2.6.6",
+            results["session_security"] = _manual_check(
+                "2.6.5",
+                "Session Security",
+                "CCC SP-151-5 §2.6.5",
                 "Provide portal_url to run this check",
             )
-            results["cp7"] = _manual_check(
-                "CP-2.10.4",
-                "WLAN Client Isolation",
-                "SP-151-5 §2.10.4",
+            results["xss"] = _manual_check(
+                "2.6.6",
+                "Cross-Site Scripting (XSS)",
+                "CCC SP-151-5 §2.6.6",
                 "Provide portal_url to run this check",
             )
-            results["au1"] = _manual_check(
-                "AU-2.8.1",
-                "Brute-Force Lockout Testing",
-                "SP-151-5 §2.8.1",
+            results["wlan_isolation"] = _manual_check(
+                "2.10.4",
+                "WLAN Isolation from Management Interface",
+                "CCC SP-151-5 §2.10.4",
                 "Provide portal_url to run this check",
             )
-            results["au2_au3_au4"] = _manual_check(
-                "AU-2.8.2/3/4",
-                "Password Policy & Default Credential Testing",
-                "SP-151-5 §2.8.2 / §2.8.3 / §2.8.4",
+            results["brute_force"] = _manual_check(
+                "2.8.1",
+                "Brute-Force Lockout",
+                "CCC SP-151-5 §2.8.1",
                 "Provide portal_url to run this check",
             )
-            results["au5"] = _manual_check(
-                "AU-2.5.1",
-                "Authentication Policy Testing",
-                "SP-151-5 §2.5.1",
+            results["password_complexity"] = _manual_check(
+                "2.10.3",
+                "Password Complexity Requirements",
+                "CCC SP-151-5 §2.10.3",
                 "Provide portal_url to run this check",
             )
-            results["au6"] = _manual_check(
-                "AU-2.10.1",
-                "WPS Security Testing",
-                "SP-151-5 §2.10.1",
+            results["wps_pin"] = _manual_check(
+                "2.10.1",
+                "WPS PIN Security",
+                "CCC SP-151-5 §2.10.1",
                 "Provide portal_url to run this check",
             )
-            results["fu4"] = _manual_check(
-                "FU-2.4.2",
-                "Firmware Upload Validation",
-                "SP-151-5 §2.4.2",
+            results["tampered_firmware"] = _manual_check(
+                "2.4.4",
+                "Tampered Firmware Rejection",
+                "CCC SP-151-5 §2.4.4",
                 "Provide portal_url to run this check",
             )
             emit_progress(job_id, "auth", "Portal/auth checks marked as MANUAL", 90)
+
+        # §2.8.3 — Breach corpus check (needs password only, not portal URL)
+        results["breach_corpus"] = breach_corpus_checker.run_2_8_3(p_pass)
 
         # ── 11. SP-151-5 §2.5.4 Telemetry / Traffic Analysis ─────────────
         pcap_path = options.get("pcap_path", "") or None
@@ -527,13 +538,33 @@ def run_audit(job_id: str, target: str, options: dict):
             emit_progress(
                 job_id, "telemetry", "Analysing §2.5.4 network telemetry...", 91
             )
-            results["co4_co5"] = telemetry_monitor.run_2_5_4(pcap_path=pcap_path)
+            results["telemetry"] = telemetry_checker.run_2_5_4(
+                traffic_log=None, pcap_path=pcap_path
+            )
+            external_connections = results["telemetry"].get("external_connections", [])
+            if external_connections:
+                results["data_encryption"] = data_encryption_checker.run_2_5_4(
+                    external_connections, traffic_log=None, pcap_path=pcap_path
+                )
+            else:
+                results["data_encryption"] = _manual_check(
+                    "2.5.4",
+                    "Sensitive Data Encryption",
+                    "CCC SP-151-5 §2.5.4",
+                    "No external connections detected — data encryption check not applicable",
+                )
             emit_progress(job_id, "telemetry", "Telemetry analysis complete", 92)
         else:
-            results["co4_co5"] = _manual_check(
-                "CO-2.5.4/5",
-                "Telemetry & Traffic Analysis",
-                "SP-151-5 §2.5.4 / §2.5.5",
+            results["telemetry"] = _manual_check(
+                "2.5.4",
+                "Telemetry Traffic Analysis",
+                "CCC SP-151-5 §2.5.4",
+                "Provide pcap_path to run this check",
+            )
+            results["data_encryption"] = _manual_check(
+                "2.5.4",
+                "Sensitive Data Encryption",
+                "CCC SP-151-5 §2.5.4",
                 "Provide pcap_path to run this check",
             )
 
@@ -981,20 +1012,20 @@ def firmware_analyse():
     results = {}
 
     if firmware_dir:
-        results["fw2"] = account_auditor.run_2_3_2(firmware_dir, declared_accounts)
-        results["fw3"] = process_auditor.run_2_3_3(
+        results["account_audit"] = account_auditor.run_2_3_2(firmware_dir, declared_accounts)
+        results["process_audit"] = process_auditor.run_2_3_3(
             firmware_dir=firmware_dir, ps_aux_output=ps_aux_output
         )
-        results["fu2"] = integrity_checker.run_2_4_3(firmware_dir)
-        results["fu3"] = integrity_checker.run_2_4_4(firmware_dir)
+        results["downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
+        results["signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
     elif ps_aux_output:
-        results["fw3"] = process_auditor.run_2_3_3(ps_aux_output=ps_aux_output)
+        results["process_audit"] = process_auditor.run_2_3_3(ps_aux_output=ps_aux_output)
 
     if firmware_path:
-        results["fu5"] = entropy_analyzer.run_2_4_5(firmware_path)
+        results["firmware_encryption"] = fw_encryption_checker.run_2_4_5(firmware_path)
 
     if update_url:
-        results["fu1"] = channel_checker.run_2_4_1(update_url)
+        results["channel_security"] = channel_checker.run_2_4_1(update_url)
 
     if not results:
         return (
@@ -1038,12 +1069,12 @@ def portal_check():
 
     results = {}
 
-    if want("cp1"):
+    if want("endpoint_discovery"):
         cp1 = endpoint_discovery.run_2_6_1(portal_url, username, password)
         # Strip internal crawl data (contains live session cookies) before
-        # returning — it is only used to share context between CP-1 and CP-3.
+        # returning — it is only used to share context between 2.6.1 and 2.6.3/4.
         prior_crawl = cp1.pop("_playwright_crawl", None)
-        results["cp1"] = cp1
+        results["endpoint_discovery"] = cp1
         protected = [
             e.replace(portal_url.rstrip("/"), "")
             for e in cp1.get("endpoints_discovered", [])
@@ -1052,34 +1083,38 @@ def portal_check():
         protected = None
         prior_crawl = None
 
-    if want("cp2"):
-        results["cp2"] = auth_bypass_checker.run_2_6_2(portal_url, protected)
-    if want("cp3_cp4"):
-        results["cp3_cp4"] = injection_checker.run_2_6_3(
+    if want("auth_bypass"):
+        results["auth_bypass"] = auth_bypass_checker.run_2_6_2(portal_url, protected)
+    if want("sql_injection"):
+        results["sql_injection"] = sql_checker.run_2_6_3(
             portal_url, username, password, prior_crawl=prior_crawl
         )
-    if want("cp5"):
-        results["cp5"] = session_checker.run_2_6_5(portal_url, username, password)
-    if want("cp6"):
-        results["cp6"] = xss_checker.run_2_6_6(portal_url, username, password)
-    if want("cp7"):
-        results["cp7"] = wlan_checker.run_2_10_4(portal_url)
-    if want("au2_au3_au4"):
-        results["au2_au3_au4"] = password_checker.run_2_8_2(
+    if want("command_injection"):
+        results["command_injection"] = cmd_checker.run_2_6_4(
+            portal_url, username, password, prior_crawl=prior_crawl
+        )
+    if want("session_security"):
+        results["session_security"] = session_checker.run_2_6_5(portal_url, username, password)
+    if want("xss"):
+        results["xss"] = xss_checker.run_2_6_6(portal_url, username, password, prior_crawl=prior_crawl)
+    if want("wlan_isolation"):
+        results["wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
+    if want("password_complexity"):
+        results["password_complexity"] = password_complexity_checker.run_2_10_3(
             portal_url, username, password
         )
-    if want("au5"):
-        results["au5"] = auth_policy_tester.run_2_5_1(portal_url)
-    if want("au6"):
-        results["au6"] = wps_tester.run_2_10_1(
+    if want("breach_corpus"):
+        results["breach_corpus"] = breach_corpus_checker.run_2_8_3(password)
+    if want("wps_pin"):
+        results["wps_pin"] = wps_pin_tester.run_2_10_1(
             portal_url=portal_url, username=username, password=password
         )
-    if want("fu4"):
-        results["fu4"] = fw_upload_tester.run_2_4_2(portal_url, username, password)
+    if want("tampered_firmware"):
+        results["tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, username, password)
     # Brute-force last — repeated failed attempts may trigger lockout, which
     # would break all authenticated checks above if run earlier.
-    if want("au1"):
-        results["au1"] = brute_force_tester.run_2_8_1(
+    if want("brute_force"):
+        results["brute_force"] = brute_force_tester.run_2_8_1(
             portal_url=portal_url, username=username
         )
 

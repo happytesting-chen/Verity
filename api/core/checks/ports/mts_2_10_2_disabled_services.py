@@ -1,18 +1,25 @@
 """
-ports/disabled_services.py — CLS SP-151-5 §4 Test PS-4
+MTS 2.10.2 — Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)
 
-PS-4: Ensure that WPS, HNAP, UPnP and NAT-PMP are disabled.
+Test ID: 2.10.2
+MTS Reference: CLS SP-151-5 §2.10.2
+Description:
+    Verify that WPS, HNAP, UPnP, and NAT-PMP are disabled on the device
+    after factory reset, across all network interfaces. Each service is
+    probed actively: HNAP via HTTP SOAP, UPnP via SSDP M-SEARCH, NAT-PMP
+    via UDP version request, and WPS via the device's web admin interface.
+    WPS beacon scanning (wash -i) requires a local wireless interface and
+    is flagged as requiring manual verification.
 
-Also covers the WPS-specific portion of AU-6 (WPS brute-force
-resistance) since detecting WPS is a prerequisite for that test.
-
-Tests run after factory reset per SP-151-5: verify all four services
-are absent across all network interfaces.
+Dependencies:
+    Produces a ``wps_detected`` boolean flag in the result that
+    mts_2_10_1_wps_pin.WPSPinTester.run_2_10_1 uses to determine whether
+    WPS PIN resistance testing is applicable.
 """
 
 import socket
-import logging
 import ssl
+import logging
 import urllib.request
 import urllib.error
 from datetime import datetime
@@ -21,10 +28,8 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# HNAP paths to probe — Home Network Administration Protocol
 HNAP_PATHS = ["/HNAP1/", "/hnap1/", "/HNAP/"]
 
-# UPnP SSDP M-SEARCH message
 SSDP_MSEARCH = (
     "M-SEARCH * HTTP/1.1\r\n"
     "HOST: 239.255.255.250:1900\r\n"
@@ -33,24 +38,23 @@ SSDP_MSEARCH = (
     "ST: ssdp:all\r\n\r\n"
 ).encode()
 
-# NAT-PMP probe: send a NAT-PMP version request (opcode 0x00)
-NAT_PMP_REQUEST = bytes([0x00, 0x00])  # version=0, opcode=0 (external address)
+NAT_PMP_REQUEST = bytes([0x00, 0x00])
 
-# WPS status values that indicate WPS is enabled (per CLS SP-151-5)
 WPS_ENABLED_STATES = {"configured", "not configured", "locked", "enabled"}
 
 
 class DisabledServicesChecker:
     """
-    PS-4 — Checks that WPS, HNAP, UPnP, and NAT-PMP are disabled after
-    factory reset, across all network interfaces.
+    MTS 2.10.2 — Verify that WPS, HNAP, UPnP, and NAT-PMP are all disabled
+    after factory reset. Sets ``wps_detected`` in the result for use by the
+    WPS PIN test (2.10.1).
     """
 
-    def run_2_2_1(self, scan_data: dict) -> dict:
-        """Run all 2.2.1 service-disabled checks (WPS, HNAP, UPnP, NAT-PMP)."""
+    def run_2_10_2(self, scan_data: dict) -> dict:
         step_begin()
         issues = []
         evidence = []
+        wps_detected = False
 
         for host in scan_data.get("hosts", []):
             ip = host["ip"]
@@ -68,34 +72,115 @@ class DisabledServicesChecker:
             issues += i
             evidence += e
 
-            i, e = self._check_wps_beacon(ip, ports)
+            i, e, wps = self._check_wps_beacon(ip, ports)
             issues += i
             evidence += e
+            if wps:
+                wps_detected = True
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
-            "test_id": "2.2.1",
-            "title": "WPS, HNAP, UPnP and NAT-PMP Disabled",
+            "test_id": "2.10.2",
+            "title": "Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)",
             "cls_provision": "N/A",
             "result": result,
             "issues": issues,
             "evidence": evidence,
             "test_steps": step_end(),
+            "wps_detected": wps_detected,
             "remediation": [
                 "Disable WPS in wireless settings; verify beacon shows WPS status 'No'",
                 "Remove HNAP endpoint (/HNAP1/) from HTTP server config",
                 "Disable UPnP daemon; block UDP/1900 on all interfaces",
                 "Disable NAT-PMP; block UDP/5351 on all interfaces",
-                "Disable Remote Administration on TCP/8080 and TCP/443 WAN",
             ],
-            "reference": "CCC SP-151-5 §2.2.1",
+            "reference": "CCC SP-151-5 §2.10.2",
             "checked_at": datetime.now().isoformat(),
         }
 
-    # ── HNAP check ────────────────────────────────────────────────────────────
+    def check_2_2_1_network(self, ip: str, ports: list, banners: dict) -> dict:
+        """CLS provision 5.6-1 — per-host unused interfaces/ports check."""
+        step_begin()
+        issues = []
+        evidence = []
+
+        unusual = {
+            21: "FTP", 23: "Telnet", 2323: "Telnet-alt", 512: "rexec",
+            513: "rlogin", 514: "rsh", 111: "portmapper/RPC",
+            2049: "NFS", 5900: "VNC", 3389: "RDP",
+        }
+        for port, proto in unusual.items():
+            if port in ports:
+                issues.append(
+                    f"Potentially unnecessary service on {ip}:{port} ({proto}) — "
+                    "all unused network interfaces must be disabled per CLS 5.6-1"
+                )
+                step(f"Port {port} open — {ip}", f"{proto} detected", "FAIL")
+
+        std_mgmt = [p for p in ports if p in (22, 80, 443, 8080, 8443)]
+        if std_mgmt:
+            evidence.append(f"Standard management ports on {ip}: {std_mgmt}")
+
+        if not issues:
+            evidence.append(f"No obviously unnecessary ports detected on {ip} ✓")
+
+        result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
+        return {
+            "provision": "5.6-1",
+            "title": "Unused Network Interfaces and Ports Disabled",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "test_steps": step_end(),
+            "remediation": [
+                "Disable all services not required for device operation",
+                "Block unused ports at the iptables/firewall level",
+                "Remove FTP, Telnet, VNC, and legacy protocols from firmware",
+            ],
+            "reference": "CCC SP-151-4 §5.6-1 | CCC SP-151-5 §2.2.1",
+        }
+
+    def check_2_9_3(self, ip: str, ports: list) -> dict:
+        """CLS provision 5.6-4 — per-host debug interface check."""
+        step_begin()
+        issues = []
+        evidence = []
+
+        debug_ports = {
+            4444: "common debug/backdoor", 5555: "Android ADB",
+            7777: "debug/dev port", 9090: "debug/dev UI",
+            9999: "debug/dev port", 31337: "classic debug port",
+        }
+        for port, desc in debug_ports.items():
+            if port in ports:
+                issues.append(
+                    f"Debug port {port} ({desc}) open on {ip} — "
+                    "debug interfaces must be disabled in production firmware"
+                )
+                step(f"Port {port} open — {ip}", f"Debug port: {desc}", "FAIL")
+
+        if not issues:
+            evidence.append(f"No common debug ports detected on {ip} ✓")
+
+        result = "FAIL" if issues else "PASS"
+        return {
+            "provision": "5.6-4",
+            "title": "Debug Interfaces Disabled",
+            "cls_level": 2,
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "test_steps": step_end(),
+            "remediation": [
+                "Disable debug interfaces (UART, JTAG, ADB) in production builds",
+                "Remove or firewall debug TCP/UDP ports from production firmware",
+                "Use compile-time flags to strip debug code from release builds",
+            ],
+            "reference": "CCC SP-151-4 §5.6-4 | CCC SP-151-5 §2.9.3",
+        }
 
     def _check_hnap(self, ip: str, ports: list) -> tuple[list, list]:
-        """Check /HNAP1/ path on all HTTP ports. Any 200/401/soap response = present."""
         issues = []
         evidence = []
         http_ports = [p for p in ports if p in (80, 8080, 8443, 443, 8000, 8888)]
@@ -165,16 +250,7 @@ class DisabledServicesChecker:
             evidence.append(f"HNAP endpoint not found on {ip} ✓")
         return issues, evidence
 
-    # ── UPnP / SSDP check ────────────────────────────────────────────────────
-
     def _check_upnp(self, ip: str, ports: list) -> tuple[list, list]:
-        """
-        Confirm UPnP status using the nmap scan result for UDP/1900.
-
-        If the scan found port 1900 open (or open|filtered), send an active
-        SSDP M-SEARCH probe to confirm.  If the scan did not find 1900 at all,
-        record it as not detected without probing.
-        """
         issues = []
         evidence = []
 
@@ -193,7 +269,6 @@ class DisabledServicesChecker:
             f"UPnP check — {ip}",
             "UDP/1900 found in scan results — sending SSDP M-SEARCH probe",
         )
-        # Port is open/open|filtered — try unicast SSDP to confirm it responds
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.settimeout(3)
@@ -203,10 +278,9 @@ class DisabledServicesChecker:
             if data:
                 issues.append(
                     f"UPnP SSDP responding on {ip}:1900 — "
-                    "Universal Plug and Play must be disabled (CLS PS-4)"
+                    "Universal Plug and Play must be disabled (CLS 2.10.2)"
                 )
                 location = ""
-                # Extract location header if present
                 for line in data.splitlines():
                     if line.lower().startswith("location:"):
                         location = line[9:].strip()
@@ -235,16 +309,7 @@ class DisabledServicesChecker:
 
         return issues, evidence
 
-    # ── NAT-PMP check ─────────────────────────────────────────────────────────
-
     def _check_nat_pmp(self, ip: str, ports: list) -> tuple[list, list]:
-        """
-        Confirm NAT-PMP status using the nmap scan result for UDP/5351.
-
-        If the scan found port 5351 open (or open|filtered), send an active
-        NAT-PMP external-address probe to confirm.  If the scan did not find
-        5351 at all, record it as not detected without probing.
-        """
         issues = []
         evidence = []
 
@@ -259,7 +324,6 @@ class DisabledServicesChecker:
             )
             return issues, evidence
 
-        # Port was detected by the scan — send active probe to confirm
         step(
             f"NAT-PMP check — {ip}",
             "UDP/5351 found in scan results — sending active probe",
@@ -274,7 +338,7 @@ class DisabledServicesChecker:
                 result_code = int.from_bytes(data[2:4], "big") if len(data) >= 4 else -1
                 issues.append(
                     f"NAT-PMP responding on {ip}:5351/UDP "
-                    f"(result code: {result_code}) — must be disabled per CLS PS-4"
+                    f"(result code: {result_code}) — must be disabled per CLS 2.10.2"
                 )
                 step(
                     f"NAT-PMP external-address request → {ip}:5351/UDP",
@@ -306,18 +370,11 @@ class DisabledServicesChecker:
 
         return issues, evidence
 
-    # ── WPS beacon check ──────────────────────────────────────────────────────
-
-    def _check_wps_beacon(self, ip: str, ports: list) -> tuple[list, list]:
-        """
-        Check WPS status via HTTP — many routers expose WPS state in their
-        admin interface or beacon info endpoint. Physical beacon scanning
-        (wash -i <iface>) requires local wireless interface — flagged as MANUAL.
-
-        We check the router's web interface for WPS configuration indicators.
-        """
+    def _check_wps_beacon(self, ip: str, ports: list) -> tuple[list, list, bool]:
+        """Returns (issues, evidence, wps_detected)."""
         issues = []
         evidence = []
+        wps_detected = False
 
         http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
         wps_paths = [
@@ -329,7 +386,6 @@ class DisabledServicesChecker:
             "/wifi/wps",
         ]
 
-        wps_found_in_ui = False
         for port in http_ports[:1]:
             scheme = "https" if port in (443, 8443) else "http"
             for path in wps_paths:
@@ -349,174 +405,29 @@ class DisabledServicesChecker:
                         f"GET {scheme}://{ip}:{port}{path}",
                         f"HTTP {resp.status} ({len(body)} bytes)\n{body[:500]}",
                     )
-                    body = body.lower()
-                    if "wps" in body:
-                        # Check for enabled state indicators
+                    body_lower = body.lower()
+                    if "wps" in body_lower:
                         for state in WPS_ENABLED_STATES:
-                            if state in body:
+                            if state in body_lower:
                                 issues.append(
                                     f"WPS appears enabled on {ip} — "
                                     f"status indicator '{state}' found at {path}"
                                 )
-                                wps_found_in_ui = True
+                                wps_detected = True
                                 break
-                        if not wps_found_in_ui:
+                        if not wps_detected:
                             evidence.append(
                                 f"WPS page at {path} — state unclear, manual beacon scan required"
                             )
                         break
                 except Exception as exc:
-                    step(
-                        f"GET {scheme}://{ip}:{port}{path}",
-                        f"Exception: {exc}",
-                    )
+                    step(f"GET {scheme}://{ip}:{port}{path}", f"Exception: {exc}")
 
-        if not wps_found_in_ui and not issues:
+        if not wps_detected and not issues:
             evidence.append(
                 f"WPS UI page not found on {ip} — "
                 "physical beacon scan required: run 'wash -i <wlan_iface>' "
                 "and assert WPS status = 'No'"
             )
 
-        return issues, evidence
-
-    # ── SP-151-5 §2.2.1: Unnecessary network interfaces (network-scan level) ──
-
-    def check_2_2_1_network(self, ip: str, ports: list, banners: dict) -> dict:
-        """
-        2.2.1 — Verify all unused/risky network interfaces are disabled.
-        Network-scan level check used by the CLS compliance assessment.
-        """
-        issues = []
-        evidence = []
-
-        RISKY_UNNECESSARY = {
-            21: "FTP — typically unnecessary on production devices",
-            23: "Telnet — should always be disabled",
-            2323: "Telnet alternate — should always be disabled",
-            111: "RPC portmapper — unnecessary exposure",
-            135: "MS RPC — unnecessary on IoT",
-            139: "NetBIOS — unnecessary on IoT",
-            445: "SMB — high risk, unnecessary on most IoT",
-            512: "rexec — legacy, unnecessary",
-            513: "rlogin — legacy, unnecessary",
-            514: "rsh — legacy, cleartext",
-            5555: "ADB — should be disabled in production",
-            6666: "IRC / unofficial — suspicious",
-            7547: "TR-069 — should be disabled by default",
-        }
-
-        # Ports expected to be open on routers and IP cameras.
-        # SSH (22) is intentionally excluded: consumer devices should not
-        # expose SSH by default — any open SSH port warrants justification.
-        EXPECTED_PORTS = {
-            53:   "DNS — router LAN resolver",
-            67:   "DHCP server",
-            80:   "HTTP — device admin interface",
-            443:  "HTTPS — device admin interface (secure)",
-            554:  "RTSP — IP camera video streaming",
-            8080: "HTTP alternate — admin interface",
-            8443: "HTTPS alternate — admin interface (secure)",
-            8554: "RTSP alternate — IP camera streaming",
-        }
-
-        for port, reason in RISKY_UNNECESSARY.items():
-            if port in ports:
-                issues.append(f"Port {port} open: {reason}")
-
-        # Flag ports that are neither risky-known nor expected for this device class
-        unexpected = [
-            p for p in ports
-            if p not in RISKY_UNNECESSARY and p not in EXPECTED_PORTS
-        ]
-        for port in sorted(unexpected):
-            issues.append(
-                f"Port {port} open — not a standard router/camera port; "
-                "verify this service is required"
-            )
-
-        evidence.append(f"Total open ports: {len(ports)} — {sorted(ports)}")
-        if EXPECTED_PORTS:
-            expected_open = sorted(p for p in ports if p in EXPECTED_PORTS)
-            if expected_open:
-                evidence.append(
-                    f"Expected ports open: {expected_open} "
-                    f"({', '.join(EXPECTED_PORTS[p].split(' — ')[0] for p in expected_open)})"
-                )
-
-        result = "FAIL" if issues else "PASS"
-        return {
-            "provision": "5.6-1",
-            "title": "All Unused Network Interfaces Disabled",
-            "cls_level": 2,
-            "result": result,
-            "issues": issues,
-            "evidence": evidence,
-            "remediation": [
-                "Close all ports not required for device operation",
-                "Disable Telnet, FTP, RPC, NetBIOS, SMB on IoT devices",
-                "Document justification for every open port",
-            ],
-            "reference": "CCC SP-151-4 §5.6-1 | CCC SP-151-5 §2.2.1",
-        }
-
-    # ── SP-151-5 §2.9.3: Debug interfaces disabled (network-scan level) ────────
-
-    def check_2_9_3(self, ip: str, ports: list) -> dict:
-        """
-        2.9.3 — Verify JTAG/UART and debug interfaces are disabled.
-        Network-scan level check used by the CLS compliance assessment.
-        """
-        DEBUG_PORTS = {
-            5555: "ADB (Android Debug Bridge)",
-            4444: "ADB alternate",
-            22222: "SSH debug alternate",
-            4321: "RealPort / debug",
-            10000: "Webmin / debug interface",
-            8888: "HTTP debug / Jupyter",
-            31337: "Back Orifice / backdoor",
-        }
-
-        issues = []
-        evidence = []
-
-        for port, name in DEBUG_PORTS.items():
-            if port in ports:
-                issues.append(f"Potential debug interface on port {port}: {name}")
-                evidence.append(f"Port {port} open — associated with: {name}")
-
-        if 5555 in ports:
-            try:
-                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                s.settimeout(3)
-                s.connect((ip, 5555))
-                step(f"TCP connect {ip}:5555", "connected")
-                banner = s.recv(512).decode(errors="ignore").strip()
-                s.close()
-                step(f"Banner grab {ip}:5555", banner[:500] or "(no banner)")
-                issues.append(
-                    f"ADB debug interface confirmed on port 5555: {banner[:60]}"
-                )
-            except Exception as exc:
-                step(f"TCP connect {ip}:5555", f"Exception: {exc}")
-
-        if not any(p in ports for p in DEBUG_PORTS):
-            evidence.append("No known debug interface ports detected ✓")
-            result = "PASS"
-        else:
-            result = "FAIL"
-
-        return {
-            "provision": "5.6-4",
-            "title": "Debug Interfaces Disabled in Software",
-            "cls_level": 2,
-            "result": result,
-            "issues": issues,
-            "evidence": evidence,
-            "remediation": [
-                "Disable ADB over network (port 5555) in production firmware",
-                "Remove all backdoor/debug accounts from production builds",
-                "Verify UART is inaccessible on physical interface",
-            ],
-            "reference": "CCC SP-151-4 §5.6-4 | CCC SP-151-5 §2.9.3",
-        }
+        return issues, evidence, wps_detected

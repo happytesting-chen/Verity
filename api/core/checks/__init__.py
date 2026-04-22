@@ -1,22 +1,35 @@
-from .ports import DisabledServicesChecker, ServiceChecker, ExploitTester
-from .firmware import AccountAuditor, ProcessAuditor, EntropyAnalyzer
+from .ports import (
+    OpenPortsChecker,
+    KnownExploitsChecker,
+    ServiceCredentialsChecker,
+    DebugInterfacesChecker,
+    DisabledServicesChecker,
+    ExploitTester,
+)
+from .firmware import FirmwareRetrievalChecker, AccountAuditor, ProcessAuditor
 from .firmware_update import (
     ChannelSecurityChecker,
-    IntegrityChecker,
-    FirmwareUploadTester,
+    DowngradeProtectionChecker,
+    SignatureVerifyChecker,
+    TamperedFirmwareTester,
+    FirmwareEncryptionChecker,
+    KeyExtractionChecker,
 )
-from .communications import TLSChecker, TelemetryMonitor
+from .communications import (
+    SecureProtocolsChecker,
+    MgmtEncryptionChecker,
+    TLSQualityChecker,
+    TelemetryChecker,
+    DataEncryptionChecker,
+)
 from .portal import (
     EndpointDiscovery,
     AuthBypassChecker,
-    InjectionChecker,
+    SQLInjectionChecker,
+    CommandInjectionChecker,
     SessionSecurityChecker,
     XSSChecker,
     WLANIsolationChecker,
 )
-from .authentication import (
-    BruteForceTester,
-    PasswordPolicyChecker,
-    AuthPolicyTester,
-    WPSTester,
-)
+from .authentication import BruteForceTester, BreachCorpusChecker, WPSPinTester, PasswordComplexityChecker
+from .hub import PairingSecurityChecker, PrivacyInterfacesChecker

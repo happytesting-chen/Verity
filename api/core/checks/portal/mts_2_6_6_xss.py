@@ -1,16 +1,22 @@
 """
-portal/xss_checks.py — CLS SP-151-5 §8 Test CP-6
+MTS 2.6.6 — Cross-Site Scripting (XSS)
 
-CP-6: Test for reflected and stored Cross-Site Scripting (XSS) vulnerabilities
-      in the web management interface.
+Test ID: 2.6.6
+MTS Reference: CLS SP-151-5 §2.6.6
+Description:
+    Test for reflected and stored XSS vulnerabilities in the web management
+    interface. Checks:
+      1. Security response headers (CSP, X-Frame-Options, X-Content-Type-Options).
+      2. DOM sink patterns in JS-rendered page source (innerHTML, eval, etc.)
+         across all pages discovered by the crawler (or a default set).
+      3. Reflected XSS in GET parameters — Playwright detects triggered alert()
+         dialogs and unencoded payload reflection in the DOM.
+      4. Stored XSS in configuration fields via Playwright form submission and
+         subsequent page inspection, using the crawler's form_map when available.
 
-Checks:
-  1. Security response headers (CSP, X-Frame-Options, X-Content-Type-Options).
-  2. DOM sink patterns in JS-rendered page source.
-  3. Reflected XSS in GET parameters — Playwright detects triggered alert()
-     dialogs as well as unencoded payload reflection in the DOM.
-  4. Stored XSS in configuration fields via Playwright form submission and
-     subsequent page inspection.
+Dependencies: Optionally consumes _playwright_crawl (form_map + login_cookies
+    + pages + home_url) from mts_2_6_1_endpoint_discovery.EndpointDiscovery
+    to avoid a second login and to target actually-crawled pages.
 """
 
 import re
@@ -22,30 +28,23 @@ from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-# XSS probe payloads
 XSS_PROBES = [
-    # Safe reflection markers
     ("<verity-xss>", "basic angle bracket reflection"),
     ('"><verity-xss>', "attribute escape probe"),
     ("'><verity-xss>", "single-quote attribute escape"),
-    # Event handler injection
     ('" onmouseover="alert(1)', "event handler injection"),
     ("' onmouseover='alert(1)'", "single-quote event handler"),
-    # Script tag — will trigger alert() if executed
     ("<script>alert('verity-xss')</script>", "script tag with alert"),
-    # SVG injection
     ("<svg onload=alert('verity-xss')>", "SVG onload probe"),
 ]
 
-# CSP evaluation
 CSP_REQUIRED_DIRECTIVES = {"default-src", "script-src"}
 CSP_WEAK_PATTERNS = [
     re.compile(r"'unsafe-inline'"),
     re.compile(r"'unsafe-eval'"),
-    re.compile(r"\*"),  # Wildcard source
+    re.compile(r"\*"),
 ]
 
-# DOM sink patterns (JS code that may lead to DOM XSS)
 DOM_SINK_PATTERNS = [
     re.compile(r"innerHTML\s*=", re.IGNORECASE),
     re.compile(r"outerHTML\s*=", re.IGNORECASE),
@@ -56,8 +55,8 @@ DOM_SINK_PATTERNS = [
     re.compile(r"location\.href\s*=\s*(?!['\"]/)", re.IGNORECASE),
 ]
 
-# Configuration form paths that may accept stored input
-STORED_XSS_PATHS = [
+# Fallback stored-XSS targets used when no form_map is available.
+_FALLBACK_STORED_XSS_PATHS = [
     ("/setup", ["device_name", "ssid", "wan_hostname", "hostname"]),
     ("/wireless", ["ssid", "ap_name", "wifi_name"]),
     ("/network", ["hostname", "device_name"]),
@@ -68,7 +67,7 @@ STORED_XSS_PATHS = [
 
 class XSSChecker:
     """
-    CP-6 — XSS testing on the web admin portal using Playwright.
+    MTS 2.6.6 — XSS testing on the web admin portal using Playwright.
     """
 
     def run_2_6_6(
@@ -76,34 +75,57 @@ class XSSChecker:
         portal_url: str,
         username: str | None = None,
         password: str | None = None,
+        prior_crawl: dict | None = None,
     ) -> dict:
         """
-        Run CP-6 XSS checks.
+        Run XSS checks.
 
         Args:
-            portal_url: Base URL of the device admin portal.
-            username: Admin credentials for authenticated tests.
-            password: Admin credentials for authenticated tests.
+            portal_url:  Base URL of the device admin portal.
+            username:    Admin credentials (used only if prior_crawl has no cookies).
+            password:    Admin credentials (used only if prior_crawl has no cookies).
+            prior_crawl: Crawl result from 2.6.1. Expected keys: form_map,
+                         login_cookies, pages, home_url.
         """
         import requests
         from urllib3.exceptions import InsecureRequestWarning
 
         requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
+        logger.debug("[2.6.6] Starting XSS checks for %s", portal_url)
         step_begin()
         issues = []
         evidence = []
         base = portal_url.rstrip("/")
 
-        # 1. Security response headers — simple HTTP probe, no browser needed
+        # Prefer home_url from prior_crawl; fall back to portal_url.
+        _pc = prior_crawl or {}
+        home_url: str = _pc.get("home_url", base)
+        crawled_pages: list[str] = _pc.get("pages", [])
+        cookies: dict = _pc.get("login_cookies", {})
+
+        # Prefer classifier output; compute inline if only form_map is available.
+        if _pc.get("classified"):
+            classified_xss = _pc["classified"].get("xss", [])
+        elif _pc.get("form_map"):
+            from api.core.checks.portal.field_classifier import classify_form_map
+            classified_xss = classify_form_map(_pc["form_map"]).get("xss", [])
+        else:
+            classified_xss = []
+
+        logger.debug(
+            "[2.6.6] home_url=%s | crawled_pages=%d | classified_xss=%d",
+            home_url, len(crawled_pages), len(classified_xss),
+        )
+
+        logger.debug("[2.6.6] Checking security headers at %s", base)
         hdr_issues, hdr_ev = self._check_security_headers(base, requests)
         issues += hdr_issues
         evidence += hdr_ev
 
-        # 2–4 require Playwright
         try:
             from playwright.sync_api import sync_playwright
-            from api.core.checks.authentication.portal_browser import PortalBrowser
+            from api.core.checks.authentication.portal_crawler import PortalCrawler
         except ImportError:
             evidence.append(
                 "Playwright not available — DOM, reflected, and stored XSS tests skipped. "
@@ -112,61 +134,81 @@ class XSSChecker:
             result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
             return self._build_result(result, issues, evidence)
 
-        pb = PortalBrowser()
+        pb = PortalCrawler()
         parsed = urlparse(base)
         origin = f"{parsed.scheme}://{parsed.netloc}"
 
-        # Unauthenticated browser tests (DOM sinks + reflected XSS)
+        # Reuse prior session cookies when available; otherwise log in fresh.
+        if not cookies and password is not None:
+            try:
+                from api.core.checks.authentication.portal_authenticator import (
+                    PortalAuthenticator,
+                )
+                auth = PortalAuthenticator()
+                login_result = auth.login(base, password, username)
+                if login_result and login_result["success"]:
+                    cookies = login_result["cookies"]
+                    home_url = login_result["current_url"]
+                    evidence.append(
+                        f"Authenticated as '{username or '(password-only)'}' "
+                        "for stored XSS test"
+                    )
+                elif login_result:
+                    evidence.append("Authentication failed — stored XSS test skipped")
+            except Exception as exc:
+                evidence.append(f"Login error — stored XSS test skipped: {exc}")
+
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             ctx = browser.new_context(ignore_https_errors=True)
             page = ctx.new_page()
 
-            # 2. DOM sink analysis — use Playwright so JS-rendered content is visible
-            dom_issues, dom_ev = self._check_dom_sinks(pb, page, base)
+            # DOM sink scan: use crawled pages when available, else default set.
+            dom_targets = crawled_pages if crawled_pages else [
+                home_url,
+                base + "/login",
+                base + "/status",
+            ]
+            logger.debug("[2.6.6] DOM sink scan: %d page(s) to scan", len(dom_targets))
+            dom_issues, dom_ev = self._check_dom_sinks(pb, page, dom_targets)
             issues += dom_issues
             evidence += dom_ev
 
-            # 3. Reflected XSS on common parameters (unauthenticated)
-            refl_issues, refl_ev = self._check_reflected_xss(pb, page, base)
+            logger.debug("[2.6.6] Reflected XSS scan (home_url=%s)", home_url)
+            refl_issues, refl_ev = self._check_reflected_xss(pb, page, home_url, origin)
             issues += refl_issues
             evidence += refl_ev
 
             browser.close()
 
-        # 4. Stored XSS — requires authentication
-        if password is not None:
-            login_result = pb.login(base, password, username)
-            if login_result and login_result["success"]:
-                cookies = login_result["cookies"]
-                with sync_playwright() as pw:
-                    browser = pw.chromium.launch(headless=True)
-                    ctx = browser.new_context(ignore_https_errors=True)
-                    for name, value in cookies.items():
-                        try:
-                            ctx.add_cookies(
-                                [{"name": name, "value": value, "url": origin}]
-                            )
-                        except Exception:
-                            pass
-                    page = ctx.new_page()
+        if cookies:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(headless=True)
+                ctx = browser.new_context(ignore_https_errors=True)
+                for name, value in cookies.items():
+                    try:
+                        ctx.add_cookies([{"name": name, "value": value, "url": origin}])
+                    except Exception:
+                        pass
+                page = ctx.new_page()
 
-                    stored_issues, stored_ev = self._check_stored_xss(pb, page, base)
-                    issues += stored_issues
-                    evidence += stored_ev
+                logger.debug(
+                    "[2.6.6] Stored XSS scan: %d classified XSS field(s)", len(classified_xss)
+                )
+                stored_issues, stored_ev = self._check_stored_xss(
+                    pb, page, home_url, origin, classified_xss
+                )
+                issues += stored_issues
+                evidence += stored_ev
 
-                    browser.close()
-            else:
-                evidence.append("Stored XSS test skipped — authentication failed")
+                browser.close()
         else:
             evidence.append(
-                "Stored XSS test skipped — provide a password for authenticated tests"
+                "Stored XSS test skipped — provide credentials or a prior_crawl session"
             )
 
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return self._build_result(result, issues, evidence)
-
-    # ── Security headers ───────────────────────────────────────────────────────
 
     def _check_security_headers(self, base: str, requests) -> tuple[list, list]:
         issues = []
@@ -177,29 +219,25 @@ class XSSChecker:
             headers = {k.lower(): v for k, v in r.headers.items()}
             step(
                 f"GET {base}/",
-                f"HTTP {r.status_code} | Headers: "
-                + (
+                "HTTP {} | Headers: {}".format(
+                    r.status_code,
                     ", ".join(
                         f"{k}: {v[:40]}"
                         for k, v in headers.items()
-                        if k
-                        in (
+                        if k in (
                             "content-security-policy",
                             "x-frame-options",
                             "x-xss-protection",
                             "x-content-type-options",
                         )
-                    )
-                    or "(no security headers)"
+                    ) or "(no security headers)",
                 ),
             )
 
-            # CSP
             csp = headers.get("content-security-policy", "")
             if not csp:
                 issues.append(
-                    "Content-Security-Policy header missing — "
-                    "XSS mitigation depends on CSP"
+                    "Content-Security-Policy header missing — XSS mitigation depends on CSP"
                 )
             else:
                 directives = {d.strip().split()[0].lower() for d in csp.split(";")}
@@ -210,24 +248,19 @@ class XSSChecker:
                 for weak in CSP_WEAK_PATTERNS:
                     if weak.search(csp):
                         issues.append(
-                            f"Weak CSP directive detected ('{weak.pattern}'): "
-                            f"{csp[:100]}"
+                            f"Weak CSP directive detected ('{weak.pattern}'): {csp[:100]}"
                         )
                         weak_found = True
                 if not weak_found:
                     evidence.append(f"CSP header present ✓: {csp[:80]}")
 
-            # X-Frame-Options
             if "x-frame-options" not in headers:
                 issues.append("X-Frame-Options header missing — clickjacking risk")
             else:
                 evidence.append(f"X-Frame-Options: {headers['x-frame-options']} ✓")
 
-            # X-Content-Type-Options
             if "x-content-type-options" not in headers:
-                issues.append(
-                    "X-Content-Type-Options: nosniff missing — MIME sniffing risk"
-                )
+                issues.append("X-Content-Type-Options: nosniff missing — MIME sniffing risk")
             else:
                 evidence.append("X-Content-Type-Options: nosniff ✓")
 
@@ -236,25 +269,16 @@ class XSSChecker:
 
         return issues, evidence
 
-    # ── DOM sink analysis ──────────────────────────────────────────────────────
-
-    def _check_dom_sinks(self, pb, page, base: str) -> tuple[list, list]:
-        """
-        Use Playwright to fetch JS-rendered page source and search for DOM XSS
-        sinks.  Playwright executes the page JS so dynamically loaded scripts
-        are visible in page.content().
-        """
+    def _check_dom_sinks(
+        self, pb, page, targets: list[str]
+    ) -> tuple[list, list]:
         issues = []
         evidence = []
 
-        for path in ["/", "/login", "/status"]:
-            url = base + path
+        for url in targets:
+            logger.debug("[2.6.6] DOM sink scan: %s", url)
             nav = pb.navigate_check(page, url)
-            step(
-                f"GET {url}",
-                f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n"
-                f"{nav['body'][:5000]}",
-            )
+            step(f"GET {url}", f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n{nav['body'][:5000]}")
             for pattern in DOM_SINK_PATTERNS:
                 if pattern.search(nav["body"]):
                     issues.append(
@@ -264,37 +288,33 @@ class XSSChecker:
 
         if not issues:
             evidence.append(
-                "DOM sink analysis: no obvious sinks in scanned pages ✓"
+                f"DOM sink analysis: no obvious sinks across {len(targets)} scanned page(s) ✓"
             )
 
         return issues, evidence
 
-    # ── Reflected XSS ─────────────────────────────────────────────────────────
-
-    def _check_reflected_xss(self, pb, page, base: str) -> tuple[list, list]:
-        """
-        Inject XSS probes as query parameters via Playwright.  Detects:
-          - alert() dialogs triggered by executed script payloads.
-          - Unencoded payload reflection in the rendered DOM.
-        """
+    def _check_reflected_xss(
+        self, pb, page, home_url: str, origin: str
+    ) -> tuple[list, list]:
         issues = []
         evidence = []
 
         test_params = [
-            (base + "/search", "q"),
-            (base + "/", "redirect"),
-            (base + "/login", "username"),
-            (base + "/error", "msg"),
+            (home_url + "/search" if "?" not in home_url else home_url, "q"),
+            (home_url, "redirect"),
+            (origin + "/login", "username"),
+            (origin + "/error", "msg"),
         ]
 
         for url, param in test_params:
+            logger.debug("[2.6.6] Reflected XSS: probing %s?%s=...", url, param)
             for payload, label in XSS_PROBES:
-                probe_url = f"{url}?{param}={payload}"
+                logger.debug("[2.6.6]   Probe: %s (%s)", label, payload[:40])
+                probe_url = f"{url}{'&' if '?' in url else '?'}{param}={payload}"
                 nav = pb.navigate_check(page, probe_url)
                 step(
                     f"GET {probe_url[:200]}",
-                    f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n"
-                    f"{nav['body'][:5000]}",
+                    f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n{nav['body'][:5000]}",
                 )
 
                 if nav["dialog_triggered"]:
@@ -314,8 +334,7 @@ class XSSChecker:
                     if raw_payload in nav["body"]:
                         issues.append(
                             f"Reflected XSS: probe '{label}' reflected unencoded "
-                            f"in {url}?{param}=... — "
-                            "input is not HTML-encoded before rendering"
+                            f"in {url}?{param}=... — input is not HTML-encoded before rendering"
                         )
                         step(
                             f"Reflected XSS [{label}]",
@@ -332,50 +351,57 @@ class XSSChecker:
 
         return issues, evidence
 
-    # ── Stored XSS ────────────────────────────────────────────────────────────
-
-    def _check_stored_xss(self, pb, page, base: str) -> tuple[list, list]:
-        """
-        Submit XSS probes to configuration forms via Playwright, then reload
-        the page and check whether the probe appears unencoded in the DOM.
-        """
+    def _check_stored_xss(
+        self, pb, page, home_url: str, origin: str, classified_xss: list
+    ) -> tuple[list, list]:
         issues = []
         evidence = []
         probe = "<verity-xss-stored>"
 
-        for path, fields in STORED_XSS_PATHS:
-            url = base + path
+        # Build targets from classifier output; fall back to hardcoded paths.
+        if classified_xss:
+            url_fields: dict[str, list[str]] = {}
+            for page_url, field_name in classified_xss:
+                url_fields.setdefault(page_url, []).append(field_name)
+            targets: list[tuple[str, list[str]]] = list(url_fields.items())
+        else:
+            logger.debug("[2.6.6] No classified XSS fields — using fallback paths")
+            targets = [
+                (origin + path, fields)
+                for path, fields in _FALLBACK_STORED_XSS_PATHS
+            ]
+
+        logger.debug("[2.6.6] Stored XSS: %d target URL(s)", len(targets))
+
+        for url, fields in targets:
+            logger.debug("[2.6.6] Stored XSS: checking %s (fields: %s)", url, fields)
             nav = pb.navigate_check(page, url)
             step(
                 f"GET {url}",
-                f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n"
-                f"{nav['body'][:5000]}",
+                f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n{nav['body'][:5000]}",
             )
             if nav["status"] != 200:
                 continue
 
             for field in fields:
+                logger.debug("[2.6.6]   Injecting probe into field '%s'", field)
                 result = pb.fill_form(page, url, {field: probe})
                 step(
                     f"POST {url}\nBody: {field}={probe}",
-                    f"URL after: {result['url']} ({len(result['body'])} bytes)\n"
-                    f"{result['body'][:5000]}",
+                    f"URL after: {result['url']} ({len(result['body'])} bytes)\n{result['body'][:5000]}",
                 )
 
                 if result["dialog_triggered"]:
                     issues.append(
                         f"Stored XSS: probe in field '{field}' at {url} triggered "
-                        f"alert(): '{result['dialog_message']}' — "
-                        "stored input executed as script"
+                        f"alert(): '{result['dialog_message']}' — stored input executed as script"
                     )
                     break
 
-                # Re-fetch to check persistent reflection
                 nav2 = pb.navigate_check(page, url)
                 step(
                     f"GET {url} (reload after probe)",
-                    f"HTTP {nav2['status']} ({len(nav2['body'])} bytes)\n"
-                    f"{nav2['body'][:5000]}",
+                    f"HTTP {nav2['status']} ({len(nav2['body'])} bytes)\n{nav2['body'][:5000]}",
                 )
                 if nav2["dialog_triggered"]:
                     issues.append(
@@ -390,19 +416,13 @@ class XSSChecker:
                         "input is stored and rendered without HTML encoding"
                     )
                 else:
-                    evidence.append(
-                        f"Stored XSS probe not reflected in {field} at {path} ✓"
-                    )
-                break  # One field per path is sufficient signal
+                    evidence.append(f"Stored XSS probe not reflected in '{field}' at {url} ✓")
+                break
 
         if not issues and not evidence:
-            evidence.append(
-                "Stored XSS: no configuration forms found or no injection reflected ✓"
-            )
+            evidence.append("Stored XSS: no configuration forms found or no injection reflected ✓")
 
         return issues, evidence
-
-    # ── Result builder ─────────────────────────────────────────────────────────
 
     def _build_result(self, result: str, issues: list, evidence: list) -> dict:
         return {
