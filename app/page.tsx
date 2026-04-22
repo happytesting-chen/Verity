@@ -388,7 +388,12 @@ export default function Home() {
                       }
                     }}
                   >
-                    <div className="text-accent font-bold">{esc(job.target)}</div>
+                    <div className="text-accent font-bold">
+                      {esc(job.target)}
+                      <span className="text-accent/50 ml-1.5 text-[0.79em] font-normal">
+                        [Job ID: {job.job_id.slice(0, 6)}]
+                      </span>
+                    </div>
                     <div>
                       <Badge
                         className="uppercase"

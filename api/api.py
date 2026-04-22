@@ -132,17 +132,7 @@ if reports_path.is_dir():
         job_id = match.group(1)
         logger.debug(f"Found saved report for job ID: {job_id}")
         with open(item.absolute(), "r") as file:
-            content = json.loads(file.read())
-            job = {
-                "job_id": job_id,
-                "target": content.get("target", "Unknown"),
-                "created_at": content.get("created_at", "Unknown"),
-                "started_at": content.get("started_at", "Unknown"),
-                "completed_at": content.get("completed_at", "Unknown"),
-                "status": "completed",
-            }
-            job["results"] = content
-            jobs[job_id] = job
+            jobs[job_id] = json.loads(file.read())
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -816,6 +806,7 @@ def status():
             "timestamp": datetime.now().isoformat(),
         }
     )
+
 
 @app.route("/api/static/<job_id>", methods=["GET"])
 def get_static_report(job_id):

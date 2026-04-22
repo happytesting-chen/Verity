@@ -664,7 +664,8 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
         <div className={clsx(activeTab === TAB.AI ? 'block' : 'hidden')}>
           <div>
             <div className="text-accent mb-1.75 font-mono text-[0.84em]">
-              AI Generated Response (provider: {ai.provider || "None"}, model: {esc(ai.model || 'None')})
+              AI Generated Response (provider: {ai.provider || 'None'}, model:{' '}
+              {esc(ai.model || 'None')})
             </div>
             {ai.raw_response ? (
               <div className="bg-bg border-border text-text max-h-120 overflow-y-auto rounded-md border p-3.5 font-mono text-[0.81em] leading-[1.7] wrap-break-word whitespace-pre-wrap">
