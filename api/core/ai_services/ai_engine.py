@@ -44,10 +44,14 @@ class AIEngine:
             f"(CVSS {f.get('cvss', 'N/A')})"
             for f in findings[:20]
         )
-        services_text = ", ".join(
-            f"{s['service']}:{s['port']}"
-            for s in audit_results.get("enumeration", {}).get("services", [])[:15]
-        )
+        services = []
+        for host in scan.get("hosts", []):
+            for port_info in host.get("ports", []):
+                services.append({
+                    "service": port_info.get("service", ""),
+                    "port": port_info["port"],
+                })
+        services_text = ", ".join(f"{s['service']}:{s['port']}" for s in services)
         host_count = len(scan.get("hosts", []))
         os_info = (
             ", ".join(

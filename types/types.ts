@@ -177,7 +177,6 @@ export interface SP151Check {
 
 export interface AuditResults {
   scan?: { hosts?: unknown[] }
-  enumeration?: unknown
   vulnerabilities?: VulnResults
   cls_compliance?: CLSCompliance
   static_analysis?: StaticAnalysis | null

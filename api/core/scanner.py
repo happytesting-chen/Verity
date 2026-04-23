@@ -213,41 +213,6 @@ class NetworkScanner:
                     )
         return ports
 
-    def enumerate_services(self, scan_data: dict) -> dict:
-        """Extract and enrich service info from scan results."""
-        services = []
-        for host in scan_data.get("hosts", []):
-            for port_info in host.get("ports", []):
-                service_entry = {
-                    "ip": host["ip"],
-                    "port": port_info["port"],
-                    "service": port_info.get("service", ""),
-                    "version": port_info.get("version", ""),
-                    "product": port_info.get("product", ""),
-                    "banner": port_info.get("banner", ""),
-                    "risk_flags": self._flag_risky_service(port_info),
-                }
-                services.append(service_entry)
-        return {"services": services, "total": len(services)}
-
-    def _flag_risky_service(self, port_info: dict) -> list[str]:
-        flags = []
-        port = port_info.get("port", 0)
-        svc = port_info.get("service", "").lower()
-        if port in (23, 2323) or "telnet" in svc:
-            flags.append("CLEARTEXT_PROTOCOL:telnet")
-        if port == 21 or "ftp" in svc:
-            flags.append("CLEARTEXT_PROTOCOL:ftp")
-        if port in (1883,) or "mqtt" in svc:
-            flags.append("UNENCRYPTED_IOT:mqtt")
-        if port == 7547 or "cwmp" in svc:
-            flags.append("ROUTER_MGMT:TR-069")
-        if port in (5555,) or "adb" in svc:
-            flags.append("ANDROID_DEBUG:adb")
-        if port == 1900 or "upnp" in svc:
-            flags.append("IOT_DISCOVERY:upnp")
-        return flags
-
     def _extract_os(self, host_info) -> dict:
         try:
             osmatch = host_info.get("osmatch", [{}])
