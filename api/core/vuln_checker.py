@@ -249,7 +249,7 @@ class VulnerabilityChecker:
     CCC SP-151-4 v1.2. No speculative CVE matching is performed.
     """
 
-    def check(self, scan_data: dict, enum_data: dict) -> dict:
+    def check(self, scan_data: dict) -> dict:
         findings: list[dict] = []
 
         for host in scan_data.get("hosts", []):

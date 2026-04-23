@@ -329,22 +329,15 @@ def run_audit(job_id: str, target: str, options: dict):
         scan_data = scanner.scan(target)
         results["scan"] = scan_data
         emit_progress(
-            job_id, "scan", f"Discovered {len(scan_data.get('hosts', []))} host(s)", 20
+            job_id, "scan", f"Discovered {len(scan_data.get('hosts', []))} host(s)", 30
         )
 
-        # ── 2. Service & Banner Grab ──────────────────────────────────────
-        emit_progress(job_id, "enum", "Enumerating services & banners...", 25)
-        logger.debug(
-            "[STAGE] Service enumeration on %d host(s)", len(scan_data.get("hosts", []))
-        )
-        enum_data = scanner.enumerate_services(scan_data)
-        results["enumeration"] = enum_data
-        emit_progress(job_id, "enum", "Service enumeration complete", 40)
+        # ── 2. Service & Banner Grab (removed) ────────────────────────────
 
         # ── 3. Vulnerability Check ────────────────────────────────────────
-        emit_progress(job_id, "vuln", "Checking vulnerability databases...", 42)
+        emit_progress(job_id, "vuln", "Checking vulnerability databases...", 35)
         logger.debug("[STAGE] Vulnerability check against local CVE database")
-        vuln_data = vuln_checker.check(scan_data, enum_data)
+        vuln_data = vuln_checker.check(scan_data)
         results["vulnerabilities"] = vuln_data
         emit_progress(
             job_id,
@@ -353,7 +346,7 @@ def run_audit(job_id: str, target: str, options: dict):
             60,
         )
 
-        # ── 4. Exploit Testing (safe / non-destructive) ───────────────────
+        # ── 3. Exploit Testing (safe / non-destructive) ───────────────────
         if options.get("test_exploits", False):
             emit_progress(job_id, "exploit", "Running safe exploit tests...", 62)
             exploit_data = exploit.test(scan_data, vuln_data)
@@ -403,7 +396,6 @@ def run_audit(job_id: str, target: str, options: dict):
         )
         cls_data = cls_checker.run_all(
             scan_data,
-            enum_data,
             vendor_info,
             prior_sp151={
                 "co2": results["mts_2_5_2_mgmt_encryption"],

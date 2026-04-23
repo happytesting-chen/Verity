@@ -60,7 +60,6 @@ class CLSChecker:
     def run_all(
         self,
         scan_data: dict,
-        enum_data: dict,
         vendor_info: dict | None = None,
         prior_sp151: dict | None = None,
     ) -> dict:
@@ -69,7 +68,6 @@ class CLSChecker:
 
         Args:
             scan_data:    Nmap scan result dict (from NetworkScanner.scan).
-            enum_data:    Service enumeration dict.
             vendor_info:  Optional dict with keys: vendor_url, vendor_name.
             prior_sp151:  Optional dict of already-computed SP-151-5 results
                           (keys: 'co2', 'co3') produced by TLSChecker.  When
