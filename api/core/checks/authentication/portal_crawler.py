@@ -46,19 +46,29 @@ def _is_crawlable_href(href: str) -> bool:
 
     Rejects:
       • Empty or whitespace-only strings
-      • javascript: and mailto: schemes
+      • javascript:, mailto:, tel:, data: schemes
       • Purely numeric values ("1", "2", "/3") — tab indices
       • Known non-URL keywords ("true", "false", "null", …)
+      • All-uppercase alphabetic words / first path segments — these are
+        option or mode values masquerading as hrefs in many router UIs
+        (e.g. "ALWAYS", "NEVER", "/WPA/WPA2-Personal").
+        Segments that contain digits are kept: "HNAP1" is a real endpoint.
     """
     h = href.strip()
     if not h:
         return False
     if h.startswith(("javascript:", "mailto:", "tel:", "data:")):
         return False
-    # Strip a single leading slash before the digit check so "/1" is caught too.
-    if h.lstrip("/").isdigit():
+    h_stripped = h.lstrip("/")
+    if h_stripped.isdigit():
         return False
     if h.lower() in _NON_URL_KEYWORDS:
+        return False
+    # "ALWAYS" → h_stripped = "ALWAYS", first_seg = "ALWAYS"
+    # "/WPA/WPA2-Personal" → h_stripped = "WPA/WPA2-Personal", first_seg = "WPA"
+    # "/HNAP1/" → first_seg = "HNAP1" → isalpha() False → kept
+    first_seg = h_stripped.split("/")[0]
+    if first_seg and first_seg.isalpha() and first_seg.isupper():
         return False
     return True
 
@@ -252,11 +262,13 @@ class PortalCrawler:
         visited: dict,
     ) -> list[str]:
         """
-        Hover over likely dropdown / nav triggers and return any same-host links
+        Hover over likely dropdown / nav triggers and click any same-host links
         that become visible afterwards.
 
-        Strategy: snapshot which <a href> elements are currently visible, then
-        after each hover collect links that are now visible but weren't before.
+        Each revealed item is clicked immediately while the menu is open, then
+        the crawler returns to page_url.  Because page.goto() invalidates all
+        element handles, the trigger is re-queried by (selector, text) before
+        each subsequent click rather than reusing the original stale reference.
         """
         new_links: list[str] = []
         seen_hrefs: set[str] = set()
@@ -288,15 +300,17 @@ class PortalCrawler:
                 try:
                     if not el.is_visible():
                         continue
-                    label = (el.text_content() or "").strip()[:60]
-                    logger.debug("[CRAWL]   Hover: '%s' (%s)", label, selector)
+                    # Store full text — used to re-locate this trigger after navigation.
+                    trigger_text = (el.text_content() or "").strip()
+                    logger.debug("[CRAWL]   Hover: '%s' (%s)", trigger_text, selector)
                     el.hover(timeout=1_500)
-                    # 400 ms — gives CSS transitions time to complete before scanning.
+                    # 400 ms lets CSS slide/fade transitions finish before scanning.
                     page.wait_for_timeout(400)
                     hover_count += 1
 
-                    # Collect links that are now visible but weren't before hovering.
-                    # Store (abs_href, raw_href) so we can re-locate the element for clicking.
+                    # Collect links that became visible after the hover.
+                    # Store (abs_href, raw_href) — raw_href is needed to re-locate
+                    # the <a> element by its exact attribute value when clicking.
                     newly_visible: list[tuple[str, str]] = []
                     for a in page.query_selector_all("a[href]"):
                         try:
@@ -325,16 +339,30 @@ class PortalCrawler:
                             [h for h, _ in newly_visible],
                         )
 
-                    # Click each revealed dropdown item while re-hovering the trigger
-                    # to keep the menu open between clicks.
-                    for abs_href, raw_href in newly_visible:
+                    for click_idx, (abs_href, raw_href) in enumerate(newly_visible):
                         new_links.append(abs_href)
-                        logger.debug("[CRAWL]   Hover-click: %s", abs_href)
+                        logger.debug(
+                            "[CRAWL]   Hover-click (%d/%d): %s",
+                            click_idx + 1, len(newly_visible), abs_href,
+                        )
                         try:
-                            # Re-open the dropdown before each click (the previous
-                            # click/navigation will have closed it).
-                            el.hover(timeout=1_500)
-                            page.wait_for_timeout(300)
+                            # page.goto() invalidates all element handles, so we
+                            # re-query the trigger by selector + text on every iteration.
+                            fresh_trigger = None
+                            for candidate in page.query_selector_all(selector):
+                                try:
+                                    if (
+                                        (candidate.text_content() or "").strip() == trigger_text
+                                        and candidate.is_visible()
+                                    ):
+                                        fresh_trigger = candidate
+                                        break
+                                except Exception:
+                                    continue
+                            if fresh_trigger:
+                                fresh_trigger.hover(timeout=1_500)
+                                page.wait_for_timeout(300)
+
                             a_el = page.query_selector(f'a[href="{raw_href}"]')
                             if a_el and a_el.is_visible():
                                 a_el.click(timeout=2_000)
@@ -344,7 +372,7 @@ class PortalCrawler:
                                     )
                                 except Exception:
                                     page.wait_for_timeout(500)
-                            # Return to the page being crawled for the next item.
+
                             page.goto(
                                 page_url, timeout=8_000, wait_until="domcontentloaded"
                             )
