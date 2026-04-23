@@ -143,7 +143,7 @@ After the audit:
 ## Backend modules
 
 ```
-verity/
+Celos/
 ├── ...
 ├── modules/                    ← backend modules
 │   ├── scanner.py              ← nmap/socket network scanner

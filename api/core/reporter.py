@@ -308,7 +308,7 @@ class ReportGenerator:
 </div>
 
 <div class="footer">
-  Verity — CSA CLS(IoT) Level 4 Assessment Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
+  Celos — CSA CLS(IoT) Level 4 Assessment Tool &nbsp;|&nbsp; For authorized testing only &nbsp;|&nbsp;
   Report ID: {_esc(job_id)} &nbsp;|&nbsp; {_esc(timestamp)}
 </div>
 </body>

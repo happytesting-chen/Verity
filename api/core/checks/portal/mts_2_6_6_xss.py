@@ -29,13 +29,13 @@ from api.core.evidence import step_begin, step, step_end
 logger = logging.getLogger(__name__)
 
 XSS_PROBES = [
-    ("<verity-xss>", "basic angle bracket reflection"),
-    ('"><verity-xss>', "attribute escape probe"),
-    ("'><verity-xss>", "single-quote attribute escape"),
+    ("<celos-xss>", "basic angle bracket reflection"),
+    ('"><celos-xss>', "attribute escape probe"),
+    ("'><celos-xss>", "single-quote attribute escape"),
     ('" onmouseover="alert(1)', "event handler injection"),
     ("' onmouseover='alert(1)'", "single-quote event handler"),
-    ("<script>alert('verity-xss')</script>", "script tag with alert"),
-    ("<svg onload=alert('verity-xss')>", "SVG onload probe"),
+    ("<script>alert('celos-xss')</script>", "script tag with alert"),
+    ("<svg onload=alert('celos-xss')>", "SVG onload probe"),
 ]
 
 CSP_REQUIRED_DIRECTIVES = {"default-src", "script-src"}
@@ -356,7 +356,7 @@ class XSSChecker:
     ) -> tuple[list, list]:
         issues = []
         evidence = []
-        probe = "<verity-xss-stored>"
+        probe = "<celos-xss-stored>"
 
         # Build targets from classifier output; fall back to hardcoded paths.
         if classified_xss:

@@ -656,7 +656,7 @@ def run_audit(job_id: str, target: str, options: dict):
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/api/")
 def index():
-    return "<p>Verity API</p>"
+    return "<p>Celos API</p>"
 
 
 @app.route("/api/discover", methods=["POST"])
@@ -1131,7 +1131,7 @@ if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
     os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
     os.makedirs(PCAP_UPLOAD_DIR, exist_ok=True)
-    logger.info("Starting Verity on http://localhost:%d", LISTEN_PORT)
+    logger.info("Starting Celos on http://localhost:%d", LISTEN_PORT)
     socketio.run(
         app, host=LISTEN_HOST, port=LISTEN_PORT, debug=False, allow_unsafe_werkzeug=True
     )
