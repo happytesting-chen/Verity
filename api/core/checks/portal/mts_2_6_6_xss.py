@@ -428,7 +428,7 @@ class XSSChecker:
         return {
             "test_id": "2.6.6",
             "title": "Cross-Site Scripting (XSS)",
-            "cls_provision": "N/A",
+            "cls_provision": "5.13-1",
             "result": result,
             "issues": issues,
             "evidence": evidence,

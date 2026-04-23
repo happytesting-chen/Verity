@@ -146,7 +146,7 @@ class AuthBypassChecker:
         return {
             "test_id": "2.6.2",
             "title": "Authentication Bypass",
-            "cls_provision": "N/A",
+            "cls_provision": "5.5-5",
             "result": result,
             "issues": issues,
             "evidence": evidence,

@@ -102,7 +102,7 @@ class WLANIsolationChecker:
         return {
             "test_id": "2.10.4",
             "title": "WLAN Isolation from Management Interface",
-            "cls_provision": "N/A",
+            "cls_provision": "5.5-5",
             "result": result,
             "issues": issues,
             "evidence": evidence,

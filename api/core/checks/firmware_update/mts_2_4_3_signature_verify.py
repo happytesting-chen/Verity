@@ -121,7 +121,7 @@ class SignatureVerifyChecker:
         return {
             "test_id": "2.4.3",
             "title": "Firmware Integrity Verification",
-            "cls_provision": "N/A",
+            "cls_provision": "5.3-10",
             "result": result,
             "issues": issues,
             "evidence": evidence,

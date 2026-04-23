@@ -459,7 +459,7 @@ def run_audit(job_id: str, target: str, options: dict):
             update_url or "(none)",
         )
         results["mts_2_3_1_firmware_retrieval"] = firmware_retrieval_checker.run_2_3_1(
-            firmware_path=fw_raw, update_url=update_url
+            firmware_path=fw_raw, update_url=update_url, firmware_dir=firmware_dir
         )
         if firmware_dir:
             results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(firmware_dir)
@@ -1129,6 +1129,9 @@ def firmware_analyse():
     results = {}
 
     if firmware_dir:
+        results["mts_2_3_1_firmware_retrieval"] = firmware_retrieval_checker.run_2_3_1(
+            firmware_dir=firmware_dir, update_url=update_url
+        )
         results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(firmware_dir, declared_accounts)
         results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(
             firmware_dir=firmware_dir, ps_aux_output=ps_aux_output

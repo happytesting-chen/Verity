@@ -312,7 +312,7 @@ class PasswordComplexityChecker:
         return {
             "test_id": "2.10.3",
             "title": "Password Complexity Requirements",
-            "cls_provision": "N/A",
+            "cls_provision": "5.1-4",
             "result": result,
             "issues": issues,
             "evidence": evidence,

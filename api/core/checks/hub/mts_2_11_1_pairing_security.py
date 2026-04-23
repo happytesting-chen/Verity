@@ -44,7 +44,7 @@ class PairingSecurityChecker:
         return {
             "test_id": "2.11.1",
             "title": "Smart Home Hub: Device Pairing Security",
-            "cls_provision": "N/A",
+            "cls_provision": "5.1-3, 5.5-1",
             "result": "MANUAL",
             "issues": [],
             "evidence": [

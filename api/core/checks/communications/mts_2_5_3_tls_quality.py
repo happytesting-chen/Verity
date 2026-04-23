@@ -104,7 +104,7 @@ class TLSQualityChecker:
         return {
             "test_id": "2.5.3",
             "title": "TLS Quality Assessment",
-            "cls_provision": "N/A",
+            "cls_provision": "5.5-1, 5.5-7, 5.8-2",
             "result": result,
             "issues": issues,
             "evidence": evidence,

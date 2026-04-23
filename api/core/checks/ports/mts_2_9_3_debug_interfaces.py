@@ -60,7 +60,7 @@ class DebugInterfacesChecker:
         return {
             "test_id": "2.9.3",
             "title": "Debug Interfaces Disabled",
-            "cls_provision": "N/A",
+            "cls_provision": "5.6-4",
             "result": result,
             "issues": issues,
             "evidence": evidence,

@@ -94,7 +94,7 @@ class BruteForceTester:
         return {
             "test_id": "2.8.1",
             "title": "Brute-Force Lockout / Rate Limiting",
-            "cls_provision": "N/A",
+            "cls_provision": "5.1-5",
             "result": result,
             "issues": issues,
             "evidence": evidence,

@@ -49,7 +49,7 @@ class SecureProtocolsChecker:
         return {
             "test_id": "2.5.1",
             "title": "Secure Communication Protocol Defaults",
-            "cls_provision": "N/A",
+            "cls_provision": "5.5-1",
             "result": result,
             "issues": issues,
             "evidence": evidence,

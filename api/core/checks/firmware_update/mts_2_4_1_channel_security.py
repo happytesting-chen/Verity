@@ -67,7 +67,7 @@ class ChannelSecurityChecker:
             return {
                 "test_id": "2.4.1",
                 "title": "Secure Firmware Update Channel",
-                "cls_provision": "N/A",
+                "cls_provision": "5.3-7",
                 "result": "FAIL",
                 "issues": issues,
                 "evidence": [f"Update URL: {update_url}"],
@@ -99,7 +99,7 @@ class ChannelSecurityChecker:
         return {
             "test_id": "2.4.1",
             "title": "Secure Firmware Update Channel",
-            "cls_provision": "N/A",
+            "cls_provision": "5.3-7",
             "result": result,
             "issues": issues,
             "evidence": evidence,

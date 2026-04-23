@@ -128,7 +128,7 @@ class DowngradeProtectionChecker:
         return {
             "test_id": "2.4.2",
             "title": "Downgrade Protection",
-            "cls_provision": "N/A",
+            "cls_provision": "5.3-2",
             "result": result,
             "issues": issues,
             "evidence": evidence,

@@ -82,7 +82,7 @@ class DisabledServicesChecker:
         return {
             "test_id": "2.10.2",
             "title": "Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)",
-            "cls_provision": "N/A",
+            "cls_provision": "5.6-1",
             "result": result,
             "issues": issues,
             "evidence": evidence,

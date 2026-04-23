@@ -260,7 +260,7 @@ class TelemetryChecker:
         return {
             "test_id": "2.5.4",
             "title": "Telemetry Exfiltration Detection",
-            "cls_provision": "N/A",
+            "cls_provision": "6.5",
             "result": "MANUAL",
             "issues": [],
             "evidence": ["No traffic data provided. Provide traffic_log or pcap_path."],

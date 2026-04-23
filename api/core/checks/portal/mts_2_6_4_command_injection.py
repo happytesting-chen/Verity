@@ -152,7 +152,7 @@ class CommandInjectionChecker:
         return {
             "test_id": "2.6.4",
             "title": "Command Injection",
-            "cls_provision": "N/A",
+            "cls_provision": "5.13-1",
             "result": result,
             "issues": issues,
             "evidence": evidence,

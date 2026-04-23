@@ -134,7 +134,7 @@ class OpenPortsChecker:
         return {
             "test_id": "2.2.1",
             "title": "No Unnecessary Open Network Ports",
-            "cls_provision": "N/A",
+            "cls_provision": "5.5-5, 5.6-1, 5.6-2, CK-LP-05",
             "result": result,
             "issues": issues,
             "evidence": evidence,

@@ -84,7 +84,7 @@ class MgmtEncryptionChecker:
         return {
             "test_id": "2.5.2",
             "title": "Encrypted Management Interfaces",
-            "cls_provision": "N/A",
+            "cls_provision": "5.1-3",
             "result": result,
             "issues": issues,
             "evidence": evidence,

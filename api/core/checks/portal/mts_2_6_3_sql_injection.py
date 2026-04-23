@@ -173,7 +173,7 @@ class SQLInjectionChecker:
         return {
             "test_id": "2.6.3",
             "title": "SQL Injection",
-            "cls_provision": "N/A",
+            "cls_provision": "5.13-1",
             "result": result,
             "issues": issues,
             "evidence": evidence,
