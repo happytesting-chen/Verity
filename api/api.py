@@ -75,6 +75,7 @@ downgrade_checker = DowngradeProtectionChecker()
 sig_verify_checker = SignatureVerifyChecker()
 tampered_fw_tester = TamperedFirmwareTester()
 fw_encryption_checker = FirmwareEncryptionChecker()
+key_extraction_checker = KeyExtractionChecker()
 secure_protocols_checker = SecureProtocolsChecker()
 mgmt_encryption_checker = MgmtEncryptionChecker()
 tls_quality_checker = TLSQualityChecker()
@@ -160,6 +161,137 @@ def _resolve_file_id(file_id: str | None) -> str:
     return entry["path"] if entry else ""
 
 
+def _merge_2_2_1(ports_result: dict, creds_result: dict) -> dict:
+    """Combine open-ports and service-credential sub-checks into one 2.2.1 result."""
+    service_not_required = any(
+        "No Telnet/FTP/SSH service found" in e
+        for e in creds_result.get("evidence", [])
+    )
+
+    issues = ports_result.get("issues", []) + (
+        [] if service_not_required else creds_result.get("issues", [])
+    )
+    evidence = list(ports_result.get("evidence", []))
+    if service_not_required:
+        evidence.append(
+            "Service credential testing not required — no Telnet/FTP/SSH ports discovered"
+        )
+    else:
+        evidence += creds_result.get("evidence", [])
+
+    remediation = list(ports_result.get("remediation", []))
+    if not service_not_required:
+        for r in creds_result.get("remediation", []):
+            if r not in remediation:
+                remediation.append(r)
+
+    test_steps = (ports_result.get("test_steps") or []) + (
+        creds_result.get("test_steps") or []
+    )
+
+    if service_not_required:
+        result = ports_result["result"]
+    else:
+        priority = {"FAIL": 0, "WARNING": 1, "MANUAL": 2, "PASS": 3}
+        result = min(
+            [ports_result["result"], creds_result["result"]],
+            key=lambda r: priority.get(r, 9),
+        )
+
+    return {
+        "test_id": "2.2.1",
+        "title": "No Unnecessary Open Network Ports / Default Service Credentials",
+        "cls_provision": "N/A",
+        "result": result,
+        "issues": issues,
+        "evidence": evidence,
+        "test_steps": test_steps,
+        "remediation": remediation,
+        "reference": "CCC SP-151-5 §2.2.1",
+        "checked_at": ports_result.get("checked_at", datetime.now().isoformat()),
+    }
+
+
+def _merge_2_4_5(enc_result: dict, keys_result: dict | None) -> dict:
+    """Combine firmware-encryption and key-extraction sub-checks into one 2.4.5 result."""
+    if keys_result is None:
+        # Firmware not encrypted — key extraction not required
+        result = enc_result.copy()
+        result["evidence"] = list(enc_result.get("evidence", [])) + [
+            "Hardcoded key extraction not required — firmware does not appear to be encrypted"
+        ]
+        return result
+
+    priority = {"FAIL": 0, "WARNING": 1, "MANUAL": 2, "PASS": 3}
+    worst = min(
+        [enc_result["result"], keys_result["result"]],
+        key=lambda r: priority.get(r, 9),
+    )
+
+    issues = enc_result.get("issues", []) + keys_result.get("issues", [])
+    evidence = enc_result.get("evidence", []) + keys_result.get("evidence", [])
+    test_steps = (enc_result.get("test_steps") or []) + (keys_result.get("test_steps") or [])
+
+    remediation = list(enc_result.get("remediation", []))
+    for r in keys_result.get("remediation", []):
+        if r not in remediation:
+            remediation.append(r)
+
+    return {
+        "test_id": "2.4.5",
+        "title": "Firmware Image Encryption / Hardcoded Key Extraction",
+        "cls_provision": "N/A",
+        "result": worst,
+        "issues": issues,
+        "evidence": evidence,
+        "test_steps": test_steps,
+        "entropy_summary": enc_result.get("entropy_summary", {}),
+        "remediation": remediation,
+        "reference": "CCC SP-151-5 §2.4.5",
+        "checked_at": enc_result.get("checked_at", datetime.now().isoformat()),
+    }
+
+
+def _merge_2_5_4(telemetry_result: dict, enc_result: dict | None) -> dict:
+    """Combine telemetry and data-encryption sub-checks into one 2.5.4 result."""
+    if enc_result is None:
+        # Data encryption was not run — no external connections found
+        result = telemetry_result.copy()
+        result["evidence"] = list(telemetry_result.get("evidence", [])) + [
+            "Data encryption testing not required — no external connections detected"
+        ]
+        return result
+
+    priority = {"FAIL": 0, "WARNING": 1, "MANUAL": 2, "PASS": 3}
+    worst = min(
+        [telemetry_result["result"], enc_result["result"]],
+        key=lambda r: priority.get(r, 9),
+    )
+
+    issues = telemetry_result.get("issues", []) + enc_result.get("issues", [])
+    evidence = telemetry_result.get("evidence", []) + enc_result.get("evidence", [])
+    test_steps = (telemetry_result.get("test_steps") or []) + (enc_result.get("test_steps") or [])
+
+    remediation = list(telemetry_result.get("remediation", []))
+    for r in enc_result.get("remediation", []):
+        if r not in remediation:
+            remediation.append(r)
+
+    return {
+        "test_id": "2.5.4",
+        "title": "Telemetry Exfiltration Detection / Personal Data Encrypted in Transit",
+        "cls_provision": "N/A",
+        "result": worst,
+        "issues": issues,
+        "evidence": evidence,
+        "test_steps": test_steps,
+        "connections_analysed": telemetry_result.get("connections_analysed", 0),
+        "remediation": remediation,
+        "reference": "CCC SP-151-5 §2.5.4",
+        "checked_at": telemetry_result.get("checked_at", datetime.now().isoformat()),
+    }
+
+
 def _manual_check(test_id: str, title: str, reference: str, reason: str) -> dict:
     """Return a MANUAL placeholder for a test that cannot run without user input."""
     return {
@@ -235,14 +367,15 @@ def run_audit(job_id: str, target: str, options: dict):
             job_id, "ports", "Running §2.2.1 / §2.2.2 / §2.9.3 / §2.10.2 service checks...", 62
         )
         logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
-        results["open_ports"] = open_ports_checker.run_2_2_1(scan_data)
-        results["known_exploits"] = known_exploits_checker.run_2_2_2(scan_data)
-        results["service_creds"] = service_creds_checker.run_2_2_1(
+        _open_ports = open_ports_checker.run_2_2_1(scan_data)
+        results["mts_2_2_2_known_exploits"] = known_exploits_checker.run_2_2_2(scan_data)
+        _service_creds = service_creds_checker.run_2_2_1(
             scan_data,
-            fingerprints=results["known_exploits"].get("fingerprints"),
+            fingerprints=results["mts_2_2_2_known_exploits"].get("fingerprints"),
         )
-        results["debug_interfaces"] = debug_interfaces_checker.run_2_9_3(scan_data)
-        results["disabled_services"] = disabled_svc_checker.run_2_10_2(scan_data)
+        results["mts_2_2_1_open_ports"] = _merge_2_2_1(_open_ports, _service_creds)
+        results["mts_2_9_3_debug_interfaces"] = debug_interfaces_checker.run_2_9_3(scan_data)
+        results["mts_2_10_2_disabled_services"] = disabled_svc_checker.run_2_10_2(scan_data)
         emit_progress(job_id, "ports", "Port/service checks complete", 65)
 
         # ── 6. SP-151-5 §2.5 Communications / TLS Checks ─────────────────
@@ -252,9 +385,9 @@ def run_audit(job_id: str, target: str, options: dict):
             job_id, "comms", "Running §2.5.1 / §2.5.2 / §2.5.3 comms checks...", 66
         )
         logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
-        results["secure_protocols"] = secure_protocols_checker.run_2_5_1(scan_data)
-        results["mgmt_encryption"] = mgmt_encryption_checker.run_2_5_2(scan_data)
-        results["tls_quality"] = tls_quality_checker.run_2_5_3(scan_data)
+        results["mts_2_5_1_secure_protocols"] = secure_protocols_checker.run_2_5_1(scan_data)
+        results["mts_2_5_2_mgmt_encryption"] = mgmt_encryption_checker.run_2_5_2(scan_data)
+        results["mts_2_5_3_tls_quality"] = tls_quality_checker.run_2_5_3(scan_data)
         emit_progress(job_id, "comms", "Communications checks complete", 68)
 
         # ── 7. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
@@ -273,8 +406,8 @@ def run_audit(job_id: str, target: str, options: dict):
             enum_data,
             vendor_info,
             prior_sp151={
-                "co2": results["mgmt_encryption"],
-                "co3": results["tls_quality"],
+                "co2": results["mts_2_5_2_mgmt_encryption"],
+                "co3": results["mts_2_5_3_tls_quality"],
             },
         )
         results["cls_compliance"] = cls_data
@@ -325,52 +458,58 @@ def run_audit(job_id: str, target: str, options: dict):
             fw_raw or "(none)",
             update_url or "(none)",
         )
-        results["firmware_retrieval"] = firmware_retrieval_checker.run_2_3_1(
+        results["mts_2_3_1_firmware_retrieval"] = firmware_retrieval_checker.run_2_3_1(
             firmware_path=fw_raw, update_url=update_url
         )
         if firmware_dir:
-            results["account_audit"] = account_auditor.run_2_3_2(firmware_dir)
-            results["process_audit"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
-            results["downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
-            results["signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
+            results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(firmware_dir)
+            results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
+            results["mts_2_4_2_downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
+            results["mts_2_4_3_signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
         else:
-            results["account_audit"] = _manual_check(
+            results["mts_2_3_2_account_audit"] = _manual_check(
                 "2.3.2",
                 "Firmware Account Audit",
                 "CCC SP-151-5 §2.3.2",
                 "Provide firmware_dir to run this check",
             )
-            results["process_audit"] = _manual_check(
+            results["mts_2_3_3_process_audit"] = _manual_check(
                 "2.3.3",
                 "Running Process Audit",
                 "CCC SP-151-5 §2.3.3",
                 "Provide firmware_dir to run this check",
             )
-            results["downgrade_protection"] = _manual_check(
+            results["mts_2_4_2_downgrade_protection"] = _manual_check(
                 "2.4.2",
                 "Downgrade Protection",
                 "CCC SP-151-5 §2.4.2",
                 "Provide firmware_dir to run this check",
             )
-            results["signature_verify"] = _manual_check(
+            results["mts_2_4_3_signature_verify"] = _manual_check(
                 "2.4.3",
                 "Firmware Integrity Verification",
                 "CCC SP-151-5 §2.4.3",
                 "Provide firmware_dir to run this check",
             )
         if fw_raw:
-            results["firmware_encryption"] = fw_encryption_checker.run_2_4_5(fw_raw)
+            _enc = fw_encryption_checker.run_2_4_5(fw_raw)
+            _keys = (
+                key_extraction_checker.run_2_4_5_keys(firmware_path=fw_raw)
+                if _enc.get("is_encrypted")
+                else None
+            )
+            results["mts_2_4_5_firmware_encryption"] = _merge_2_4_5(_enc, _keys)
         else:
-            results["firmware_encryption"] = _manual_check(
+            results["mts_2_4_5_firmware_encryption"] = _manual_check(
                 "2.4.5",
-                "Firmware Image Encryption",
+                "Firmware Image Encryption / Hardcoded Key Extraction",
                 "CCC SP-151-5 §2.4.5",
                 "Provide firmware_path to run this check",
             )
         if update_url:
-            results["channel_security"] = channel_checker.run_2_4_1(update_url)
+            results["mts_2_4_1_channel_security"] = channel_checker.run_2_4_1(update_url)
         else:
-            results["channel_security"] = _manual_check(
+            results["mts_2_4_1_channel_security"] = _manual_check(
                 "2.4.1",
                 "Secure Firmware Update Channel",
                 "CCC SP-151-5 §2.4.1",
@@ -398,36 +537,36 @@ def run_audit(job_id: str, target: str, options: dict):
             # storing — it must not be written into the JSON report because
             # it contains live session cookies for the device admin portal.
             prior_crawl = cp1.pop("_playwright_crawl", None)
-            results["endpoint_discovery"] = cp1
+            results["mts_2_6_1_endpoint_discovery"] = cp1
             protected_paths = [
                 e.replace(portal_url.rstrip("/"), "")
                 for e in cp1.get("endpoints_discovered", [])
             ]
 
-            results["auth_bypass"] = auth_bypass_checker.run_2_6_2(
+            results["mts_2_6_2_auth_bypass"] = auth_bypass_checker.run_2_6_2(
                 portal_url, protected_paths or None
             )
-            results["sql_injection"] = sql_checker.run_2_6_3(
+            results["mts_2_6_3_sql_injection"] = sql_checker.run_2_6_3(
                 portal_url, p_user, p_pass, prior_crawl=prior_crawl,
             )
-            results["command_injection"] = cmd_checker.run_2_6_4(
+            results["mts_2_6_4_command_injection"] = cmd_checker.run_2_6_4(
                 portal_url, p_user, p_pass, prior_crawl=prior_crawl,
             )
-            results["session_security"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
-            results["xss"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass, prior_crawl=prior_crawl)
-            results["wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
+            results["mts_2_6_5_session_security"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
+            results["mts_2_6_6_xss"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass, prior_crawl=prior_crawl)
+            results["mts_2_10_4_wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
             emit_progress(job_id, "portal", "Portal checks complete", 88)
 
             # §2.10.3 / §2.10.1 — run while session is clean (brute-force last)
             emit_progress(
                 job_id, "auth", "Running §2.8.1 / §2.10.1 / §2.10.3 authentication checks...", 89
             )
-            results["password_complexity"] = password_complexity_checker.run_2_10_3(
+            results["mts_2_10_3_password_complexity"] = password_complexity_checker.run_2_10_3(
                 portal_url, p_user, p_pass
             )
             # §2.10.1: WPS — use §2.10.2 result to inform WPS status
-            wps_detected = results.get("disabled_services", {}).get("wps_detected", False)
-            results["wps_pin"] = wps_pin_tester.run_2_10_1(
+            wps_detected = results.get("mts_2_10_2_wps_status", {}).get("wps_detected", False)
+            results["mts_2_10_1_wps_pin"] = wps_pin_tester.run_2_10_1(
                 portal_url=portal_url,
                 wps_detected=wps_detected,
                 username=p_user,
@@ -435,12 +574,12 @@ def run_audit(job_id: str, target: str, options: dict):
             )
 
             # §2.4.4: Tampered firmware rejection test (needs portal)
-            results["tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, p_user, p_pass)
+            results["mts_2_4_4_tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, p_user, p_pass)
 
             # §2.8.1: Brute-force lockout — intentionally last so that repeated
             # failed login attempts do not lock out the account before the checks
             # above (spidering, injection, XSS, password complexity) have completed.
-            results["brute_force"] = brute_force_tester.run_2_8_1(
+            results["mts_2_8_1_brute_force"] = brute_force_tester.run_2_8_1(
                 portal_url=portal_url, username=p_user
             )
             emit_progress(job_id, "auth", "Authentication checks complete", 90)
@@ -451,67 +590,67 @@ def run_audit(job_id: str, target: str, options: dict):
                 "No portal_url — marking portal/auth checks as MANUAL...",
                 86,
             )
-            results["endpoint_discovery"] = _manual_check(
+            results["mts_2_6_1_endpoint_discovery"] = _manual_check(
                 "2.6.1",
                 "Web Management Interface Endpoint Discovery",
                 "CCC SP-151-5 §2.6.1",
                 "Provide portal_url to run this check",
             )
-            results["auth_bypass"] = _manual_check(
+            results["mts_2_6_2_auth_bypass"] = _manual_check(
                 "2.6.2",
                 "Authentication Bypass",
                 "CCC SP-151-5 §2.6.2",
                 "Provide portal_url to run this check",
             )
-            results["sql_injection"] = _manual_check(
+            results["mts_2_6_3_sql_injection"] = _manual_check(
                 "2.6.3",
                 "SQL Injection",
                 "CCC SP-151-5 §2.6.3",
                 "Provide portal_url to run this check",
             )
-            results["command_injection"] = _manual_check(
+            results["mts_2_6_4_command_injection"] = _manual_check(
                 "2.6.4",
                 "Command Injection",
                 "CCC SP-151-5 §2.6.4",
                 "Provide portal_url to run this check",
             )
-            results["session_security"] = _manual_check(
+            results["mts_2_6_5_session_security"] = _manual_check(
                 "2.6.5",
                 "Session Security",
                 "CCC SP-151-5 §2.6.5",
                 "Provide portal_url to run this check",
             )
-            results["xss"] = _manual_check(
+            results["mts_2_6_6_xss"] = _manual_check(
                 "2.6.6",
                 "Cross-Site Scripting (XSS)",
                 "CCC SP-151-5 §2.6.6",
                 "Provide portal_url to run this check",
             )
-            results["wlan_isolation"] = _manual_check(
+            results["mts_2_10_4_wlan_isolation"] = _manual_check(
                 "2.10.4",
                 "WLAN Isolation from Management Interface",
                 "CCC SP-151-5 §2.10.4",
                 "Provide portal_url to run this check",
             )
-            results["brute_force"] = _manual_check(
+            results["mts_2_8_1_brute_force"] = _manual_check(
                 "2.8.1",
                 "Brute-Force Lockout",
                 "CCC SP-151-5 §2.8.1",
                 "Provide portal_url to run this check",
             )
-            results["password_complexity"] = _manual_check(
+            results["mts_2_10_3_password_complexity"] = _manual_check(
                 "2.10.3",
                 "Password Complexity Requirements",
                 "CCC SP-151-5 §2.10.3",
                 "Provide portal_url to run this check",
             )
-            results["wps_pin"] = _manual_check(
+            results["mts_2_10_1_wps_pin"] = _manual_check(
                 "2.10.1",
                 "WPS PIN Security",
                 "CCC SP-151-5 §2.10.1",
                 "Provide portal_url to run this check",
             )
-            results["tampered_firmware"] = _manual_check(
+            results["mts_2_4_4_tampered_firmware"] = _manual_check(
                 "2.4.4",
                 "Tampered Firmware Rejection",
                 "CCC SP-151-5 §2.4.4",
@@ -520,7 +659,7 @@ def run_audit(job_id: str, target: str, options: dict):
             emit_progress(job_id, "auth", "Portal/auth checks marked as MANUAL", 90)
 
         # §2.8.3 — Breach corpus check (needs password only, not portal URL)
-        results["breach_corpus"] = breach_corpus_checker.run_2_8_3(p_pass)
+        results["mts_2_8_3_breach_corpus"] = breach_corpus_checker.run_2_8_3(p_pass)
 
         # ── 11. SP-151-5 §2.5.4 Telemetry / Traffic Analysis ─────────────
         pcap_path = options.get("pcap_path", "") or None
@@ -528,103 +667,90 @@ def run_audit(job_id: str, target: str, options: dict):
             emit_progress(
                 job_id, "telemetry", "Analysing §2.5.4 network telemetry...", 91
             )
-            results["telemetry"] = telemetry_checker.run_2_5_4(
-                traffic_log=None, pcap_path=pcap_path
+            _telemetry = telemetry_checker.run_2_5_4(traffic_log=None, pcap_path=pcap_path)
+            external_connections = _telemetry.get("external_connections", [])
+            _enc = (
+                data_encryption_checker.run_2_5_4(external_connections)
+                if external_connections
+                else None
             )
-            external_connections = results["telemetry"].get("external_connections", [])
-            if external_connections:
-                results["data_encryption"] = data_encryption_checker.run_2_5_4(
-                    external_connections, traffic_log=None, pcap_path=pcap_path
-                )
-            else:
-                results["data_encryption"] = _manual_check(
-                    "2.5.4",
-                    "Sensitive Data Encryption",
-                    "CCC SP-151-5 §2.5.4",
-                    "No external connections detected — data encryption check not applicable",
-                )
+            results["mts_2_5_4_telemetry"] = _merge_2_5_4(_telemetry, _enc)
             emit_progress(job_id, "telemetry", "Telemetry analysis complete", 92)
         else:
-            results["telemetry"] = _manual_check(
+            results["mts_2_5_4_telemetry"] = _manual_check(
                 "2.5.4",
-                "Telemetry Traffic Analysis",
-                "CCC SP-151-5 §2.5.4",
-                "Provide pcap_path to run this check",
-            )
-            results["data_encryption"] = _manual_check(
-                "2.5.4",
-                "Sensitive Data Encryption",
+                "Telemetry Traffic Analysis / Personal Data Encrypted in Transit",
                 "CCC SP-151-5 §2.5.4",
                 "Provide pcap_path to run this check",
             )
 
         # ── 11b. SP-151-5 §2.7 Mobile Application Tests ─────────────────
         emit_progress(job_id, "mobile", "Marking §2.7 mobile application checks...", 91)
-        results["ma1"] = _manual_check(
-            "MA-2.7.1",
+        results["mts_2_7_1_mobile_app_binary"] = _manual_check(
+            "2.7.1",
             "Mobile App Binary Analysis",
             "SP-151-5 §2.7.1",
             "Requires mobile application binary — manual test",
         )
-        results["ma2"] = _manual_check(
-            "MA-2.7.2",
+        results["mts_2_7_2_mobile_app_data_storage"] = _manual_check(
+            "2.7.2",
             "Mobile App Data Storage Security",
             "SP-151-5 §2.7.2",
             "Requires mobile application binary — manual test",
         )
-        results["ma3"] = _manual_check(
-            "MA-2.7.3",
+        results["mts_2_7_3_mobile_app_network_security"] = _manual_check(
+            "2.7.3",
             "Mobile App Network Security",
             "SP-151-5 §2.7.3",
             "Requires mobile application binary — manual test",
         )
-        results["ma4"] = _manual_check(
-            "MA-2.7.4",
+        results["mts_2_7_4_mobile_app_authentication"] = _manual_check(
+            "2.7.4",
             "Mobile App Authentication",
             "SP-151-5 §2.7.4",
             "Requires mobile application binary — manual test",
         )
-        results["ma5"] = _manual_check(
-            "MA-2.7.5",
+        results["mts_2_7_5_mobile_app_platform_interaction"] = _manual_check(
+            "2.7.5",
             "Mobile App Platform Interaction",
             "SP-151-5 §2.7.5",
             "Requires mobile application binary — manual test",
         )
-        results["ma6"] = _manual_check(
-            "MA-2.7.6",
+        results["mts_2_7_6_mobile_app_code_quality"] = _manual_check(
+            "2.7.6",
             "Mobile App Code Quality",
             "SP-151-5 §2.7.6",
             "Requires mobile application binary — manual test",
         )
 
         # ── 11c. SP-151-5 §2.9 Other Attacks ────────────────────────────
-        results["oa1"] = _manual_check(
-            "OA-2.9.1",
+        results["mts_2_9_1_physical_tamper_resistance"] = _manual_check(
+            "2.9.1",
             "Physical Tamper Resistance",
             "SP-151-5 §2.9.1",
             "Requires physical access — manual test",
         )
-        results["oa2"] = _manual_check(
-            "OA-2.9.2",
-            "JTAG / Debug Port Testing",
+        results["mts_2_9_2_sca_and_fault_injection"] = _manual_check(
+            "2.9.2",
+            "Side Channel Analysis and Fault Injection",
             "SP-151-5 §2.9.2",
             "Requires physical access — manual test",
         )
-        results["oa3"] = _manual_check(
-            "OA-2.9.3",
-            "UART / Serial Console Testing",
+        results["mts_2_9_3_jtag_uart_debug_port_testing"] = _manual_check(
+            "2.9.3",
+            "JTAG / Debug Port Testing",
             "SP-151-5 §2.9.3",
             "Requires physical access — manual test",
         )
-        results["oa4"] = _manual_check(
-            "OA-2.9.4",
-            "USB Attack Surface Testing",
+        results["mts_2_9_4_unnecessary_exposed_physical_interfaces"] = _manual_check(
+            "2.9.4",
+            "No Unnecessary Exposed Physical Interfaces",
             "SP-151-5 §2.9.4",
             "Requires physical access — manual test",
         )
-        results["oa5"] = _manual_check(
-            "OA-2.9.5",
-            "SPI / I2C / Bus Sniffing",
+        results["mts_2_9_5_usb_attack_surface_testing"] = _manual_check(
+            "2.9.5",
+            "USB Attack Surface Testing",
             "SP-151-5 §2.9.5",
             "Requires physical access — manual test",
         )
@@ -1003,20 +1129,26 @@ def firmware_analyse():
     results = {}
 
     if firmware_dir:
-        results["account_audit"] = account_auditor.run_2_3_2(firmware_dir, declared_accounts)
-        results["process_audit"] = process_auditor.run_2_3_3(
+        results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(firmware_dir, declared_accounts)
+        results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(
             firmware_dir=firmware_dir, ps_aux_output=ps_aux_output
         )
-        results["downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
-        results["signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
+        results["mts_2_4_2_downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
+        results["mts_2_4_3_signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
     elif ps_aux_output:
-        results["process_audit"] = process_auditor.run_2_3_3(ps_aux_output=ps_aux_output)
+        results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(ps_aux_output=ps_aux_output)
 
     if firmware_path:
-        results["firmware_encryption"] = fw_encryption_checker.run_2_4_5(firmware_path)
+        _enc = fw_encryption_checker.run_2_4_5(firmware_path)
+        _keys = (
+            key_extraction_checker.run_2_4_5_keys(firmware_path=firmware_path)
+            if _enc.get("is_encrypted")
+            else None
+        )
+        results["mts_2_4_5_firmware_encryption"] = _merge_2_4_5(_enc, _keys)
 
     if update_url:
-        results["channel_security"] = channel_checker.run_2_4_1(update_url)
+        results["mts_2_4_1_channel_security"] = channel_checker.run_2_4_1(update_url)
 
     if not results:
         return (
@@ -1065,7 +1197,7 @@ def portal_check():
         # Strip internal crawl data (contains live session cookies) before
         # returning — it is only used to share context between 2.6.1 and 2.6.3/4.
         prior_crawl = cp1.pop("_playwright_crawl", None)
-        results["endpoint_discovery"] = cp1
+        results["mts_2_6_1_endpoint_discovery"] = cp1
         protected = [
             e.replace(portal_url.rstrip("/"), "")
             for e in cp1.get("endpoints_discovered", [])
@@ -1075,37 +1207,37 @@ def portal_check():
         prior_crawl = None
 
     if want("auth_bypass"):
-        results["auth_bypass"] = auth_bypass_checker.run_2_6_2(portal_url, protected)
+        results["mts_2_6_2_auth_bypass"] = auth_bypass_checker.run_2_6_2(portal_url, protected)
     if want("sql_injection"):
-        results["sql_injection"] = sql_checker.run_2_6_3(
+        results["mts_2_6_3_sql_injection"] = sql_checker.run_2_6_3(
             portal_url, username, password, prior_crawl=prior_crawl
         )
     if want("command_injection"):
-        results["command_injection"] = cmd_checker.run_2_6_4(
+        results["mts_2_6_4_command_injection"] = cmd_checker.run_2_6_4(
             portal_url, username, password, prior_crawl=prior_crawl
         )
     if want("session_security"):
-        results["session_security"] = session_checker.run_2_6_5(portal_url, username, password)
+        results["mts_2_6_5_session_security"] = session_checker.run_2_6_5(portal_url, username, password)
     if want("xss"):
-        results["xss"] = xss_checker.run_2_6_6(portal_url, username, password, prior_crawl=prior_crawl)
+        results["mts_2_6_6_xss"] = xss_checker.run_2_6_6(portal_url, username, password, prior_crawl=prior_crawl)
     if want("wlan_isolation"):
-        results["wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
+        results["mts_2_10_4_wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
     if want("password_complexity"):
-        results["password_complexity"] = password_complexity_checker.run_2_10_3(
+        results["mts_2_10_3_password_complexity"] = password_complexity_checker.run_2_10_3(
             portal_url, username, password
         )
     if want("breach_corpus"):
-        results["breach_corpus"] = breach_corpus_checker.run_2_8_3(password)
+        results["mts_2_8_3_breach_corpus"] = breach_corpus_checker.run_2_8_3(password)
     if want("wps_pin"):
-        results["wps_pin"] = wps_pin_tester.run_2_10_1(
+        results["mts_2_10_1_wps_pin"] = wps_pin_tester.run_2_10_1(
             portal_url=portal_url, username=username, password=password
         )
     if want("tampered_firmware"):
-        results["tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, username, password)
+        results["mts_2_4_4_tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, username, password)
     # Brute-force last — repeated failed attempts may trigger lockout, which
     # would break all authenticated checks above if run earlier.
     if want("brute_force"):
-        results["brute_force"] = brute_force_tester.run_2_8_1(
+        results["mts_2_8_1_brute_force"] = brute_force_tester.run_2_8_1(
             portal_url=portal_url, username=username
         )
 

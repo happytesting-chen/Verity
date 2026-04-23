@@ -1,5 +1,5 @@
 """
-MTS 2.4.5 — Firmware Image Encryption
+MTS 2.4.5 — Firmware Image Encryption / Hardcoded Key Extraction
 
 Test ID: 2.4.5
 MTS Reference: CLS SP-151-5 §2.4.5
@@ -11,8 +11,10 @@ Description:
     that would reveal plaintext sections, and detects known firmware container
     formats (uImage, TRX, Chk, SHRS).
 
-    Returns `is_encrypted` in the result dict for use by
-    mts_2_4_5_key_extraction if the firmware is not encrypted.
+    When the firmware is found to be encrypted, KeyExtractionChecker
+    additionally attempts to locate hardcoded decryption keys, certificates,
+    or credentials embedded in the firmware binary or extracted filesystem
+    (automated extraction is a stub — manual analysis required).
 
 Dependencies: None. Requires a raw (pre-extraction) firmware binary.
     Optionally produced by mts_2_3_1_firmware_retrieval.FirmwareRetrievalChecker.run_2_3_1.
@@ -270,6 +272,50 @@ class FirmwareEncryptionChecker:
                 "Download firmware binary from vendor site or extract via UART/JTAG",
                 "Provide the raw firmware_path (e.g. /tmp/firmware.bin) to this check",
                 "Use binwalk to identify unencrypted sections: binwalk -E firmware.bin",
+            ],
+            "reference": "CCC SP-151-5 §2.4.5",
+            "checked_at": datetime.now().isoformat(),
+        }
+
+
+class KeyExtractionChecker:
+    """
+    MTS 2.4.5 (supplementary) — Hardcoded key extraction (STUB).
+    Only invoked when FirmwareEncryptionChecker confirms the firmware is encrypted.
+    """
+
+    def run_2_4_5_keys(
+        self,
+        firmware_path: str | None = None,
+        firmware_dir: str | None = None,
+    ) -> dict:
+        """
+        Attempt to locate hardcoded decryption keys, certificates, or credentials
+        embedded in the firmware binary or extracted filesystem (stub).
+
+        Args:
+            firmware_path: Path to raw firmware binary.
+            firmware_dir:  Root of the extracted firmware filesystem.
+        """
+        step_begin()
+        return {
+            "test_id": "2.4.5-keys",
+            "title": "Hardcoded Key Extraction",
+            "cls_provision": "N/A",
+            "result": "MANUAL",
+            "issues": [],
+            "evidence": [
+                "Automated key extraction not implemented — manual analysis required",
+                f"Firmware path: {firmware_path or 'not provided'}",
+                f"Firmware dir: {firmware_dir or 'not provided'}",
+            ],
+            "test_steps": step_end(),
+            "remediation": [
+                "Run: strings firmware.bin | grep -E '(key|secret|password|AES|RSA|BEGIN)' -i",
+                "Use binwalk --dd='.*' to extract embedded certificates and keys",
+                "Search extracted filesystem: grep -r 'BEGIN PRIVATE KEY' <firmware_dir>",
+                "Scan for AES key candidates using entropy-based key detection tools",
+                "Remove any hardcoded keys; use secure key storage (TPM, secure element)",
             ],
             "reference": "CCC SP-151-5 §2.4.5",
             "checked_at": datetime.now().isoformat(),

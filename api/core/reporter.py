@@ -460,32 +460,39 @@ class ReportGenerator:
         """
         groups = [
             ("2.2 — Ports and Services", [
-                "open_ports", "known_exploits", "service_creds",
+                "2_2_1_open_ports", "2_2_2_known_exploits",
             ]),
             ("2.3 — Firmware", [
-                "firmware_retrieval", "account_audit", "process_audit",
+                "2_3_1_firmware_retrieval", "2_3_2_account_audit", "2_3_3_process_audit",
             ]),
             ("2.4 — Firmware Updates", [
-                "channel_security", "downgrade_protection", "signature_verify",
-                "tampered_firmware", "firmware_encryption", "key_extraction",
+                "2_4_1_channel_security", "2_4_2_downgrade_protection", "2_4_3_signature_verify",
+                "2_4_4_tampered_firmware", "2_4_5_firmware_encryption",
             ]),
             ("2.5 — Communications", [
-                "secure_protocols", "mgmt_encryption", "tls_quality",
-                "telemetry", "data_encryption",
+                "2_5_1_secure_protocols", "2_5_2_mgmt_encryption", "2_5_3_tls_quality",
+                "2_5_4_telemetry",
             ]),
             ("2.6 — Configuration Portal", [
-                "endpoint_discovery", "auth_bypass", "sql_injection",
-                "command_injection", "session_security", "xss",
+                "2_6_1_endpoint_discovery", "2_6_2_auth_bypass", "2_6_3_sql_injection",
+                "2_6_4_command_injection", "2_6_5_session_security", "2_6_6_xss",
+            ]),
+            ("2.7 — Mobile Application", [
+                "2_7_1_mobile_app_binary", "2_7_2_mobile_app_data_storage",
+                "2_7_3_mobile_app_network_security", "2_7_4_mobile_app_authentication",
+                "2_7_5_mobile_app_platform_interaction", "2_7_6_mobile_app_code_quality",
             ]),
             ("2.8 — Authentication", [
-                "brute_force", "breach_corpus",
+                "2_8_1_brute_force", "2_8_3_breach_corpus",
             ]),
             ("2.9 — Other Attacks", [
-                "debug_interfaces",
+                "2_9_1_physical_tamper_resistance", "2_9_2_sca_and_fault_injection",
+                "2_9_3_jtag_debug_port_testing", "2_9_3_uart_serial_console_testing",
+                "2_9_4_unnecessary_exposed_physical_interfaces", "2_9_5_usb_attack_surface_testing"
             ]),
             ("2.10 — Wireless / Access Control", [
-                "disabled_services", "wps_pin", "wlan_isolation",
-                "password_complexity",
+                "2_10_1_wps_pin", "2_10_2_disabled_services"
+                "2_10_3_password_complexity", "2_10_4_wlan_isolation"
             ]),
         ]
 

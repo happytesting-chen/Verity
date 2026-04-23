@@ -9,44 +9,49 @@ interface Sp151ResultProps {
 // Groups mirror SP-151-5 sections
 const GROUPS: { label: string; keys: (keyof AuditResults)[]; section: string }[] = [
   {
-    label: 'Port & Service Tests',
-    section: '§2.2 / §2.8',
-    keys: ['ps2', 'ps3', 'ps4'],
+    label: 'Ports & Services Tests',
+    section: '§2.2',
+    keys: ['mts_2_2_1_open_ports', 'mts_2_2_2_known_exploits'],
   },
   {
     label: 'Firmware Analysis',
     section: '§2.3',
-    keys: ['fw2', 'fw3'],
+    keys: ['mts_2_3_1_firmware_retrieval', 'mts_2_3_2_account_audit', 'mts_2_3_3_process_audit'],
   },
   {
     label: 'Firmware Update',
     section: '§2.4',
-    keys: ['fu1', 'fu2', 'fu3', 'fu4', 'fu5'],
+    keys: ['mts_2_4_1_channel_security', 'mts_2_4_2_downgrade_protection', 'mts_2_4_3_signature_verify', 'mts_2_4_4_tampered_firmware', 'mts_2_4_5_firmware_encryption'],
   },
   {
     label: 'Communications',
     section: '§2.5',
-    keys: ['co1', 'co2', 'co3', 'co4_co5'],
+    keys: ['mts_2_5_1_secure_protocols', 'mts_2_5_2_mgmt_encryption', 'mts_2_5_3_tls_quality', 'mts_2_5_4_telemetry'],
   },
   {
     label: 'Portal / Web Interface',
     section: '§2.6',
-    keys: ['cp1', 'cp2', 'cp3_cp4', 'cp5', 'cp6', 'cp7'],
-  },
-  {
-    label: 'Authentication',
-    section: '§2.8 / §2.10',
-    keys: ['au1', 'au2_au3_au4', 'au5', 'au6'],
+    keys: ['mts_2_6_1_endpoint_discovery', 'mts_2_6_2_auth_bypass', 'mts_2_6_3_sql_injection', 'mts_2_6_4_command_injection', 'mts_2_6_5_session_security', 'mts_2_6_6_xss'],
   },
   {
     label: 'Mobile Application',
     section: '§2.7',
-    keys: ['ma1', 'ma2', 'ma3', 'ma4', 'ma5', 'ma6'],
+    keys: ['mts_2_7_1_mobile_app_binary', 'mts_2_7_2_mobile_app_data_storage', 'mts_2_7_3_mobile_app_network_security', 'mts_2_7_4_mobile_app_authentication', 'mts_2_7_5_mobile_app_platform_interaction', 'mts_2_7_6_mobile_app_code_quality'],
+  },
+  {
+    label: 'Authentication',
+    section: '§2.8',
+    keys: ['mts_2_8_1_brute_force', 'mts_2_8_3_breach_corpus'],
   },
   {
     label: 'Other Attacks (Physical / Hardware)',
     section: '§2.9',
-    keys: ['oa1', 'oa2', 'oa3', 'oa4', 'oa5'],
+    keys: ['mts_2_9_1_physical_tamper_resistance', 'mts_2_9_2_sca_and_fault_injection', 'mts_2_9_3_jtag_uart_debug_port_testing', 'mts_2_9_4_unnecessary_exposed_physical_interfaces', 'mts_2_9_5_usb_attack_surface_testing'],
+  },
+  {
+    label: 'Wireless Routers',
+    section: '§2.10',
+    keys: ['mts_2_10_1_wps_pin', 'mts_2_10_2_disabled_services', 'mts_2_10_3_password_complexity', 'mts_2_10_4_wlan_isolation'],
   },
 ]
 

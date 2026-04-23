@@ -155,7 +155,7 @@ export interface TestStep {
   verdict?: string
 }
 
-// SP-151-5 test result — shared shape for all new checks
+// MTS test result — shared shape for all new checks
 export interface SP151Check {
   test_id: string
   title: string
@@ -183,49 +183,52 @@ export interface AuditResults {
   static_analysis?: StaticAnalysis | null
   ai_analysis?: AiAnalysis
   exploits?: ExploitResults | null
-  // SP-151-5 §4 Port / Service
-  ps2?: SP151Check
-  ps3?: SP151Check
-  ps4?: SP151Check
-  // SP-151-5 §5 Firmware
-  fw2?: SP151Check
-  fw3?: SP151Check
-  // SP-151-5 §6 Firmware Update
-  fu1?: SP151Check
-  fu2?: SP151Check
-  fu3?: SP151Check
-  fu4?: SP151Check
-  fu5?: SP151Check
-  // SP-151-5 §7 Communications
-  co1?: SP151Check
-  co2?: SP151Check
-  co3?: SP151Check
-  co4_co5?: SP151Check
-  // SP-151-5 §8 Portal / Web Interface
-  cp1?: SP151Check
-  cp2?: SP151Check
-  cp3_cp4?: SP151Check
-  cp5?: SP151Check
-  cp6?: SP151Check
-  cp7?: SP151Check
-  // SP-151-5 §9 Authentication
-  au1?: SP151Check
-  au2_au3_au4?: SP151Check
-  au5?: SP151Check
-  au6?: SP151Check
-  // SP-151-5 §2.7 Mobile Application
-  ma1?: SP151Check
-  ma2?: SP151Check
-  ma3?: SP151Check
-  ma4?: SP151Check
-  ma5?: SP151Check
-  ma6?: SP151Check
-  // SP-151-5 §2.9 Other Attacks
-  oa1?: SP151Check
-  oa2?: SP151Check
-  oa3?: SP151Check
-  oa4?: SP151Check
-  oa5?: SP151Check
+  // MTS §2.2 Port / Service
+  mts_2_2_1_open_ports?: SP151Check
+  mts_2_2_2_known_exploits?: SP151Check
+  // MTS §2.3 Firmware
+  mts_2_3_1_firmware_retrieval?: SP151Check
+  mts_2_3_2_account_audit?: SP151Check
+  mts_2_3_3_process_audit?: SP151Check
+  // MTS §2.4 Firmware Update
+  mts_2_4_1_channel_security?: SP151Check
+  mts_2_4_2_downgrade_protection?: SP151Check
+  mts_2_4_3_signature_verify?: SP151Check
+  mts_2_4_4_tampered_firmware?: SP151Check
+  mts_2_4_5_firmware_encryption?: SP151Check
+  // MTS §2.5 Communications
+  mts_2_5_1_secure_protocols?: SP151Check
+  mts_2_5_2_mgmt_encryption?: SP151Check
+  mts_2_5_3_tls_quality?: SP151Check
+  mts_2_5_4_telemetry?: SP151Check
+  // MTS §2.6 Portal / Web Interface
+  mts_2_6_1_endpoint_discovery?: SP151Check
+  mts_2_6_2_auth_bypass?: SP151Check
+  mts_2_6_3_sql_injection?: SP151Check
+  mts_2_6_4_command_injection?: SP151Check
+  mts_2_6_5_session_security?: SP151Check
+  mts_2_6_6_xss: SP151Check
+  // MTS §2.7 Mobile Application
+  mts_2_7_1_mobile_app_binary?: SP151Check
+  mts_2_7_2_mobile_app_data_storage?: SP151Check
+  mts_2_7_3_mobile_app_network_security?: SP151Check
+  mts_2_7_4_mobile_app_authentication?: SP151Check
+  mts_2_7_5_mobile_app_platform_interaction?: SP151Check
+  mts_2_7_6_mobile_app_code_quality?: SP151Check
+  // MTS §2.8 Authentication
+  mts_2_8_1_brute_force?: SP151Check
+  mts_2_8_3_breach_corpus?: SP151Check
+  // MTS §2.9 Other Attacks
+  mts_2_9_1_physical_tamper_resistance?: SP151Check
+  mts_2_9_2_sca_and_fault_injection?: SP151Check
+  mts_2_9_3_jtag_uart_debug_port_testing?: SP151Check
+  mts_2_9_4_unnecessary_exposed_physical_interfaces?: SP151Check
+  mts_2_9_5_usb_attack_surface_testing?: SP151Check
+  // MTS §2.10 Wireless Routers
+  mts_2_10_1_wps_pin?: SP151Check
+  mts_2_10_2_disabled_services?: SP151Check
+  mts_2_10_3_password_complexity?: SP151Check
+  mts_2_10_4_wlan_isolation?: SP151Check
 }
 
 export interface AuditJobProgress {
