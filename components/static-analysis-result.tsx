@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import {
+  complianceColor,
   esc,
   order,
   resultClassName,
@@ -7,6 +8,7 @@ import {
   toggleProv,
 } from '@/utils/helpers'
 import { StaticAnalysis } from '@/types/types'
+import { ScoreCard } from '@/components/score-card'
 
 interface StaticAnalysisResultProps {
   data: StaticAnalysis
@@ -26,59 +28,28 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
       {cls?.provisions && (
         <>
           <div className="mb-4.5 grid grid-cols-[repeat(auto-fit,minmax(85px,1fr))] gap-2.25">
-            <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-              <div
-                className={clsx(
-                  'text-[1.9em] font-bold',
-                  pct >= 80 ? 'text-green' : pct >= 50 ? 'text-orange' : 'text-red'
-                )}
-              >
-                {pct}%
-              </div>
-              <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                COMPLIANCE
-              </div>
-            </div>
-            <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-              <div className="text-green text-[1.9em] font-bold">
-                {cls_summary.passed || 0}
-              </div>
-              <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                PASSED
-              </div>
-            </div>
-            <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-              <div className="text-red text-[1.9em] font-bold">
-                {cls_summary.failed || 0}
-              </div>
-              <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                FAILED
-              </div>
-            </div>
-            <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-              <div className="text-orange text-[1.9em] font-bold">
-                {cls_summary.warning || 0}
-              </div>
-              <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                WARNING
-              </div>
-            </div>
-            <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-              <div className="text-muted text-[1.9em] font-bold">
-                {cls_summary.manual || 0}
-              </div>
-              <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                MANUAL
-              </div>
-            </div>
+            <ScoreCard
+              score={`${pct.toFixed(1)}%`}
+              label="COMPLIANCE"
+              color={complianceColor(pct)}
+            />
+            <ScoreCard score={cls_summary.passed || 0} label="PASSED" color="green" />
+            <ScoreCard score={cls_summary.failed || 0} label="FAILED" color="red" />
+            <ScoreCard
+              score={cls_summary.warning || 0}
+              label="PARTIAL"
+              color="orange"
+            />
+            <ScoreCard score={cls_summary.manual || 0} label="MANUAL" color="muted" />
+            <ScoreCard score={cls.provisions.length} label="TOTAL" color="accent" />
           </div>
           <div className="bg-border my-2.75 h-1.75 overflow-hidden rounded">
             <div
               className={clsx(
                 'h-full rounded transition-[width] duration-1000',
-                `w-[${pct}]`,
                 pct >= 80 ? 'bg-green' : pct >= 50 ? 'bg-orange' : 'bg-red'
               )}
+              style={{ width: `${pct}%` }}
             ></div>
           </div>
           <div className="text-muted mb-3.5 font-mono text-[0.77em]">

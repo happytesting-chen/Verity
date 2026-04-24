@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { esc, resultClassName, order } from '@/utils/helpers'
+import { esc, resultClassName, order, complianceColor } from '@/utils/helpers'
 import { AuditResults, SP151Check, RESULT, TestStep } from '@/types/types'
+import { ScoreCard } from '@/components/score-card'
 
 interface Sp151ResultProps {
   results: AuditResults
@@ -16,27 +17,56 @@ const GROUPS: { label: string; keys: (keyof AuditResults)[]; section: string }[]
   {
     label: 'Firmware Analysis',
     section: '§2.3',
-    keys: ['mts_2_3_1_firmware_retrieval', 'mts_2_3_2_account_audit', 'mts_2_3_3_process_audit'],
+    keys: [
+      'mts_2_3_1_firmware_retrieval',
+      'mts_2_3_2_account_audit',
+      'mts_2_3_3_process_audit',
+    ],
   },
   {
     label: 'Firmware Update',
     section: '§2.4',
-    keys: ['mts_2_4_1_channel_security', 'mts_2_4_2_downgrade_protection', 'mts_2_4_3_signature_verify', 'mts_2_4_4_tampered_firmware', 'mts_2_4_5_firmware_encryption'],
+    keys: [
+      'mts_2_4_1_channel_security',
+      'mts_2_4_2_downgrade_protection',
+      'mts_2_4_3_signature_verify',
+      'mts_2_4_4_tampered_firmware',
+      'mts_2_4_5_firmware_encryption',
+    ],
   },
   {
     label: 'Communications',
     section: '§2.5',
-    keys: ['mts_2_5_1_secure_protocols', 'mts_2_5_2_mgmt_encryption', 'mts_2_5_3_tls_quality', 'mts_2_5_4_telemetry'],
+    keys: [
+      'mts_2_5_1_secure_protocols',
+      'mts_2_5_2_mgmt_encryption',
+      'mts_2_5_3_tls_quality',
+      'mts_2_5_4_telemetry',
+    ],
   },
   {
     label: 'Portal / Web Interface',
     section: '§2.6',
-    keys: ['mts_2_6_1_endpoint_discovery', 'mts_2_6_2_auth_bypass', 'mts_2_6_3_sql_injection', 'mts_2_6_4_command_injection', 'mts_2_6_5_session_security', 'mts_2_6_6_xss'],
+    keys: [
+      'mts_2_6_1_endpoint_discovery',
+      'mts_2_6_2_auth_bypass',
+      'mts_2_6_3_sql_injection',
+      'mts_2_6_4_command_injection',
+      'mts_2_6_5_session_security',
+      'mts_2_6_6_xss',
+    ],
   },
   {
     label: 'Mobile Application',
     section: '§2.7',
-    keys: ['mts_2_7_1_mobile_app_binary', 'mts_2_7_2_mobile_app_data_storage', 'mts_2_7_3_mobile_app_network_security', 'mts_2_7_4_mobile_app_authentication', 'mts_2_7_5_mobile_app_platform_interaction', 'mts_2_7_6_mobile_app_code_quality'],
+    keys: [
+      'mts_2_7_1_mobile_app_binary',
+      'mts_2_7_2_mobile_app_data_storage',
+      'mts_2_7_3_mobile_app_network_security',
+      'mts_2_7_4_mobile_app_authentication',
+      'mts_2_7_5_mobile_app_platform_interaction',
+      'mts_2_7_6_mobile_app_code_quality',
+    ],
   },
   {
     label: 'Authentication',
@@ -46,12 +76,23 @@ const GROUPS: { label: string; keys: (keyof AuditResults)[]; section: string }[]
   {
     label: 'Other Attacks (Physical / Hardware)',
     section: '§2.9',
-    keys: ['mts_2_9_1_physical_tamper_resistance', 'mts_2_9_2_sca_and_fault_injection', 'mts_2_9_3_jtag_uart_debug_port_testing', 'mts_2_9_4_unnecessary_exposed_physical_interfaces', 'mts_2_9_5_usb_attack_surface_testing'],
+    keys: [
+      'mts_2_9_1_physical_tamper_resistance',
+      'mts_2_9_2_sca_and_fault_injection',
+      'mts_2_9_3_jtag_uart_debug_port_testing',
+      'mts_2_9_4_unnecessary_exposed_physical_interfaces',
+      'mts_2_9_5_usb_attack_surface_testing',
+    ],
   },
   {
     label: 'Wireless Routers',
     section: '§2.10',
-    keys: ['mts_2_10_1_wps_pin', 'mts_2_10_2_disabled_services', 'mts_2_10_3_password_complexity', 'mts_2_10_4_wlan_isolation'],
+    keys: [
+      'mts_2_10_1_wps_pin',
+      'mts_2_10_2_disabled_services',
+      'mts_2_10_3_password_complexity',
+      'mts_2_10_4_wlan_isolation',
+    ],
   },
 ]
 
@@ -193,57 +234,22 @@ export function Sp151Result({ results }: Sp151ResultProps) {
   const counts = resultCounts(allChecks)
   const total = allChecks.length
   const passed = counts.PASS || 0
-  const pct = total > 0 ? Math.round((passed / total) * 100) : 0
+  const pct = total > 0 ? (passed / total) * 100 : 0
 
   return (
     <div>
       {/* Summary row */}
       <div className="mb-4.5 grid grid-cols-[repeat(auto-fit,minmax(85px,1fr))] gap-2.25">
-        <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div
-            className={clsx(
-              'text-[1.9em] font-bold',
-              pct >= 80 ? 'text-green' : pct >= 50 ? 'text-orange' : 'text-red'
-            )}
-          >
-            {pct}%
-          </div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-            PASS RATE
-          </div>
-        </div>
-        <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div className="text-green text-[1.9em] font-bold">{counts.PASS || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-            PASSED
-          </div>
-        </div>
-        <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div className="text-red text-[1.9em] font-bold">{counts.FAIL || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-            FAILED
-          </div>
-        </div>
-        <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div className="text-orange text-[1.9em] font-bold">
-            {counts.WARNING || 0}
-          </div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-            WARNING
-          </div>
-        </div>
-        <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div className="text-muted text-[1.9em] font-bold">{counts.MANUAL || 0}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-            MANUAL
-          </div>
-        </div>
-        <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-          <div className="text-accent text-[1.9em] font-bold">{total}</div>
-          <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-            TOTAL
-          </div>
-        </div>
+        <ScoreCard
+          score={`${pct.toFixed(1)}%`}
+          label="COMPLIANCE"
+          color={complianceColor(pct)}
+        />
+        <ScoreCard score={counts.PASS || 0} label="PASSED" color="green" />
+        <ScoreCard score={counts.FAIL || 0} label="FAILED" color="red" />
+        <ScoreCard score={counts.WARNING || 0} label="PARTIAL" color="orange" />
+        <ScoreCard score={counts.MANUAL || 0} label="MANUAL" color="muted" />
+        <ScoreCard score={total} label="TOTAL" color="accent" />
       </div>
 
       <div className="bg-border mb-3.5 h-1.75 overflow-hidden rounded">

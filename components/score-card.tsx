@@ -11,6 +11,7 @@ const styles = {
     orange: ['text-orange'],
     green: ['text-green'],
     yellow: ['text-yellow'],
+    muted: ['text-muted'],
   },
   stripe: {
     accent: ['before:bg-accent'],
@@ -18,13 +19,15 @@ const styles = {
     orange: ['before:bg-orange'],
     green: ['before:bg-green'],
     yellow: ['before:bg-yellow'],
+    muted: ['before:bg-muted'],
   },
 }
 
 type ScoreCardProps = {
-  score: number
+  score: number | string
   label: string
   color?: keyof typeof styles.text
+  stripe?: boolean
   className?: string
 } & React.ComponentPropsWithoutRef<'div'>
 
@@ -32,6 +35,7 @@ export const ScoreCard = ({
   score,
   label,
   color,
+  stripe = true,
   className,
   ...props
 }: ScoreCardProps) => {
@@ -43,7 +47,7 @@ export const ScoreCard = ({
       <div
         className={clsx(
           'text-[2.1em] leading-none font-bold',
-          styles.text[color ?? 'accent']
+          stripe && styles.text[color ?? 'accent']
         )}
       >
         {score}

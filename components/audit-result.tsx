@@ -1,29 +1,25 @@
 import clsx from 'clsx'
 import Link from 'next/link'
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  confidenceClassName,
+  complianceColor,
   esc,
   order,
   resultClassName,
-  severityClassName,
   toggleProv,
 } from '@/utils/helpers'
-import { AuditJob, Finding, StoredFinding } from '@/types/types'
+import { AuditJob, AuditResults, RESULT, SP151Check } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
 import { StaticAnalysisResult } from '@/components/static-analysis-result'
 import { Sp151Result } from '@/components/sp151-result'
-import { Navbar, NavbarItem, NavbarSection } from '@/components/navbar'
-import { Badge } from '@/components/badge'
+import { Navbar, NavbarDivider, NavbarItem, NavbarSection } from '@/components/navbar'
 
 interface AuditResultProps {
   job: AuditJob
-  openExploitModal: (finding: StoredFinding) => void
   onDelete?: () => void
 }
 
 enum TAB {
-  FINDINGS = 'findings',
   CLS = 'cls',
   STATIC = 'static',
   SP151 = 'SP151',
@@ -32,8 +28,8 @@ enum TAB {
   CHAT = 'chat',
 }
 
-export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProps) => {
-  const [activeTab, setActiveTab] = useState<TAB>(TAB.FINDINGS)
+export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
+  const [activeTab, setActiveTab] = useState<TAB>(TAB.CLS)
   const [deleting, setDeleting] = useState(false)
 
   async function handleDelete() {
@@ -50,18 +46,10 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
   }
 
   const jobId = job.job_id
-  const vulns = job.results?.vulnerabilities || {}
-  const ai = job.results?.ai_analysis || {}
-  const scan = job.results?.scan || {}
-  const exploits = job.results?.exploits || null
   const cls = job.results?.cls_compliance || {}
-  const cls_summary = cls.summary || {}
-  const pct = cls_summary.compliance_pct || 0
   const staticData = job.results?.static_analysis || null
-  const hosts = scan.hosts || []
-  const findings = vulns.findings || []
-  const riskScore = ai.risk_score || 0
-  const riskColor = riskScore >= 70 ? 'red' : riskScore >= 40 ? 'orange' : 'green'
+  const cls_summary = cls.summary || {}
+  const ai = job.results?.ai_analysis || {}
 
   // MTS checks — present if the corresponding options were provided
   const mtsKeys = [
@@ -101,102 +89,59 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
     'mts_2_10_1_wps_pin',
     'mts_2_10_2_disabled_services',
     'mts_2_10_3_password_complexity',
-    'mts_2_10_4_wlan_isolation'
+    'mts_2_10_4_wlan_isolation',
   ] as const
   const hasMTS = job.results && mtsKeys.some((k) => k in job.results!)
 
+  const results = job.results
+  let sp151_stats: Record<RESULT, number> = {
+    PASS: 0,
+    FAIL: 0,
+    WARNING: 0,
+    MANUAL: 0,
+  }
+
+  if (results) {
+    sp151_stats = mtsKeys.reduce((acc, k) => {
+      if (k in results) {
+        const check = results[k as keyof AuditResults] as SP151Check
+        acc[check.result] = (acc[check.result] || 0) + 1
+      }
+      return acc
+    }, sp151_stats)
+  }
+
+  const cls_pct = cls_summary.compliance_pct || 0
+
+  const static_summary = staticData?.summary
+  const overall_stats: Record<string, number> = {
+    passed:
+      sp151_stats.PASS + (cls_summary.passed ?? 0) + (static_summary?.passed ?? 0),
+    failed:
+      sp151_stats.FAIL + (cls_summary.failed ?? 0) + (static_summary?.failed ?? 0),
+    warning:
+      sp151_stats.WARNING +
+      (cls_summary.warning ?? 0) +
+      (static_summary?.warning ?? 0) +
+      0,
+    manual:
+      sp151_stats.MANUAL + (cls_summary.manual ?? 0) + (static_summary?.manual ?? 0),
+  }
+  overall_stats['total'] = Object.values(overall_stats).reduce(
+    (sum, val) => sum + val,
+    0
+  )
+  overall_stats['percentage'] =
+    overall_stats.total > 0 ? (overall_stats.passed / overall_stats.total) * 100 : 0
+
   useEffect(() => {
-    setActiveTab(TAB.FINDINGS)
+    setActiveTab(TAB.CLS)
   }, [job])
 
   // ── Tabs ───────────────────────────────────────────────────────────────────
   const switchTab = (tab: TAB) => {
     if (activeTab !== tab) {
       setActiveTab(tab)
-    }
-  }
-
-  // ── Toggle evidence drawer ─────────────────────────────────────────────────
-  function toggleDetail(id: string): void {
-    const el = document.getElementById(id)
-    if (!el) {
-      return
-    }
-    el.classList.toggle('hidden')
-    const idx = id.split('-').pop()
-    const jid = id.split('-').slice(1, -1).join('-')
-    const btn = document.getElementById(`evbtn-${jid}-${idx}`)
-    if (btn) {
-      btn.textContent = el.classList.contains('hidden') ? '▼ Evidence' : '▲ Hide'
-    }
-  }
-
-  async function genExploit(finding: Finding, idx: number): Promise<void> {
-    if (!finding) {
-      alert('Finding data not found — please re-run the audit.')
-      return
-    }
-
-    const btn = document.getElementById(
-      `xbtn-${jobId}-${idx}`
-    ) as HTMLButtonElement | null
-    if (btn) {
-      btn.disabled = true
-      btn.textContent = '⏳ Generating…'
-    }
-
-    openExploitModal(finding as StoredFinding)
-
-    const pre = document.getElementById('xmodal-pre')!
-    const spin = document.getElementById('xmodal-spin') as HTMLElement | null
-    const title = document.getElementById('xmodal-title')!
-
-    pre.textContent =
-      'Sending to local AI model on your GPU…\n\nThis takes 15–60 seconds depending on model size.\nPlease wait — do not close this window.\n\n'
-
-    const detail = document.getElementById(`fd-${jobId}-${idx}`)
-    if (detail?.classList.contains('hidden')) {
-      detail.classList.remove('hidden')
-      const evBtn = document.getElementById(`evbtn-${jobId}-${idx}`)
-      if (evBtn) {
-        evBtn.textContent = '▲ Hide'
-      }
-    }
-
-    try {
-      const resp = await fetch('/api/ai/exploit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ finding, job_id: jobId }),
-      })
-      if (!resp.ok) {
-        const errText = await resp.text()
-        pre.textContent = `Server error ${resp.status}:\n${errText}\n\nCheck that python backend/app.py is running.`
-        title.textContent = '🔥 AI Exploit Generator — Error'
-        return
-      }
-      const d: { exploit?: string; error?: string } = await resp.json()
-      pre.textContent = d.exploit || d.error || 'No output received from AI engine.'
-      title.textContent = '🔥 AI Exploit Generator — Complete'
-    } catch (e) {
-      pre.textContent = [
-        `Network error: ${(e as Error).message}`,
-        '',
-        'Troubleshooting:',
-        '1. Confirm backend is running:  python backend/app.py',
-        '2. Confirm Ollama is running:   ollama serve',
-        '3. Confirm model is installed:  ollama list',
-        '   If empty, run:               ollama pull llama3',
-      ].join('\n')
-      title.textContent = '🔥 AI Exploit Generator — Connection Error'
-    } finally {
-      if (btn) {
-        btn.disabled = false
-        btn.textContent = '🔥 Generate Exploit'
-      }
-      if (spin) {
-        spin.style.display = 'none'
-      }
     }
   }
 
@@ -263,37 +208,20 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
       </div>
       <div className="p-5">
         <div className="mb-3.5 grid grid-cols-[repeat(auto-fit,minmax(95px,1fr))] gap-2.75">
-          <ScoreCard score={riskScore} label="RISK SCORE" color={riskColor} />
-          <ScoreCard score={vulns.critical || 0} label="CRITICAL" color="red" />
-          <ScoreCard score={vulns.high || 0} label="HIGH" color="orange" />
-          <ScoreCard score={vulns.medium || 0} label="MEDIUM" color="yellow" />
-          <ScoreCard score={vulns.low || 0} label="LOW" color="green" />
-          <ScoreCard score={hosts.length} label="HOSTS" color="accent" />
-        </div>
-        <div className="mb-3.5 flex flex-wrap items-center gap-1.75">
-          <span className="text-muted font-mono text-[0.73em]">Confidence:</span>
-          <Badge className="font-semibold" color="red" outline>
-            ✓ CONFIRMED {vulns.confirmed || 0}
-          </Badge>
-          <Badge className="font-semibold" color="orange" outline>
-            ~ PROBABLE {vulns.probable || 0}
-          </Badge>
-          <Badge className="font-semibold" color="yellow" outline>
-            ? POSSIBLE {vulns.possible || 0}
-          </Badge>
-          <span className="text-muted font-mono text-[0.7em]">
-            — Click row to expand evidence · 🔥 Generate Exploit uses your GPU
-          </span>
+          <ScoreCard
+            score={`${overall_stats.percentage.toFixed(1)}%`}
+            label="COMPLIANCE"
+            color={complianceColor(overall_stats.percentage)}
+          />
+          <ScoreCard score={overall_stats.passed} label="PASSED" color="green" />
+          <ScoreCard score={overall_stats.failed} label="FAILED" color="red" />
+          <ScoreCard score={overall_stats.warning} label="WARNING" color="orange" />
+          <ScoreCard score={overall_stats.manual} label="MANUAL" color="muted" />
+          <ScoreCard score={overall_stats.total} label="TOTAL" color="accent" />
         </div>
 
         <Navbar className="border-border mb-4 border-b">
           <NavbarSection className="max-lg:hidden">
-            <NavbarItem
-              current={activeTab === TAB.FINDINGS}
-              onClick={() => switchTab(TAB.FINDINGS)}
-            >
-              Vulnerabilities
-            </NavbarItem>
             <NavbarItem
               current={activeTab === TAB.CLS}
               onClick={() => switchTab(TAB.CLS)}
@@ -316,20 +244,13 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
                 CLS SP151-5 MTS Level 4 ★
               </NavbarItem>
             )}
+            <NavbarDivider />
             <NavbarItem
               current={activeTab === TAB.AI}
               onClick={() => switchTab(TAB.AI)}
             >
               AI Analysis
             </NavbarItem>
-            {exploits && (
-              <NavbarItem
-                current={activeTab === TAB.EXPLOIT}
-                onClick={() => switchTab(TAB.EXPLOIT)}
-              >
-                Exploit Tests
-              </NavbarItem>
-            )}
             <NavbarItem
               current={activeTab === TAB.CHAT}
               onClick={() => switchTab(TAB.CHAT)}
@@ -339,157 +260,6 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
           </NavbarSection>
         </Navbar>
 
-        {/** ── Findings Panel ────────────────────────────────────────────────────────────── */}
-        <div className={clsx(activeTab === TAB.FINDINGS ? 'block' : 'hidden')}>
-          <table className="ftable">
-            <thead>
-              <tr>
-                <th>Severity / Confidence</th>
-                <th>CVE / ID</th>
-                <th>Host</th>
-                <th>Description</th>
-                <th>Patch</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {findings.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-green py-5 text-center">
-                    ✅ No vulnerabilities detected
-                  </td>
-                </tr>
-              )}
-              {findings &&
-                findings.map((f, i) => {
-                  const conf = f.confidence || 'POSSIBLE'
-
-                  return (
-                    <Fragment key={i}>
-                      <tr
-                        className="frow"
-                        onClick={() => toggleDetail(`fd-${jobId}-${i}`)}
-                      >
-                        <td>
-                          <span
-                            className={
-                              severityClassName[f.severity] || severityClassName.LOW
-                            }
-                          >
-                            {f.severity}
-                          </span>
-                          <br />
-                          <span
-                            className={clsx(
-                              'mt-0.75 inline-block',
-                              confidenceClassName[conf] || confidenceClassName.LOW
-                            )}
-                          >
-                            {conf}
-                          </span>
-                        </td>
-                        <td>
-                          <span className="bg-bg rounded px-1.5 py-0.5 font-mono text-[0.84em] whitespace-nowrap text-[#79c0ff]">
-                            {esc(f.cve_id || 'MISC')}
-                          </span>
-                          {f.nvd_url && (
-                            <a
-                              className="text-accent ml-1.5 font-mono text-[0.74em] no-underline hover:underline"
-                              href={esc(f.nvd_url)}
-                              target="_blank"
-                            >
-                              ↗ NVD
-                            </a>
-                          )}
-                          <br />
-                          <span className="text-muted font-mono text-[0.7em]">
-                            CVSS {f.cvss || 'N/A'}
-                          </span>
-                        </td>
-                        <td className="font-mono text-[0.81em]">{esc(f.ip || '')}</td>
-                        <td className="text-[0.84em]">{esc(f.description || '')}</td>
-                        <td className="${CLS.patchTxt}">{esc(f.patch || '')}</td>
-                        <td>
-                          <button
-                            id={`evbtn-${jobId}-${i}`}
-                            className="border-border2 text-muted hover:border-accent hover:text-accent m-px cursor-pointer rounded border bg-transparent px-2.25 py-0.75 font-mono text-[0.73em] whitespace-nowrap transition-all"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              toggleDetail(`fd-${jobId}-${i}`)
-                            }}
-                          >
-                            ▼ Evidence
-                          </button>
-                          <button
-                            id={`xbtn-${jobId}-${i}`}
-                            className="border-red/40 text-red hover:bg-red/10 hover:border-red m-px cursor-pointer rounded border bg-transparent px-2.25 py-0.75 font-mono text-[0.73em] whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-40"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              genExploit(f, i)
-                            }}
-                          >
-                            🔥 Generate Exploit
-                          </button>
-                        </td>
-                      </tr>
-                      <tr className="fdetail hidden" id={`fd-${jobId}-${i}`}>
-                        <td colSpan={6}>
-                          <div className="bg-bg border-border2 border-l-[3px] p-[14px_18px]">
-                            {f.match_rationale && (
-                              <div className="text-text bg-accent/5 border-accent/15 mb-2.25 rounded border px-2.75 py-1.75 font-mono text-[0.79em]">
-                                🔍 Match rationale: {esc(f.match_rationale)}
-                              </div>
-                            )}
-                            {f.affected_products && (
-                              <div className="text-muted bg-surface mb-2.25 rounded px-2.25 py-1.25 font-mono text-[0.77em]">
-                                Affected: {esc(f.affected_products)}
-                              </div>
-                            )}
-                            {f.raw_evidence && (
-                              <div className="mb-3">
-                                <div className="text-muted mb-1.5 font-mono text-[0.66em] tracking-[2px] uppercase">
-                                  Raw Evidence Captured
-                                </div>
-                                {f.raw_evidence.map((ev, ev_i) => (
-                                  <div
-                                    key={ev_i}
-                                    className="bg-surface border-accent my-0.5 rounded-[3px] border-l-2 px-2 py-0.75 font-mono text-[0.77em] break-all text-[#79c0ff]"
-                                  >
-                                    {esc(ev)}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {f.verification_steps && (
-                              <div className="mb-3">
-                                <div className="text-muted mb-1.5 font-mono text-[0.66em] tracking-[2px] uppercase">
-                                  Human Verification Steps
-                                </div>
-                                {f.verification_steps.map((vs, vs_i) => (
-                                  <div
-                                    key={vs_i}
-                                    className="text-text bg-surface border-green my-0.5 rounded-[3px] border-l-2 px-2 py-0.75 font-mono text-[0.77em] break-all"
-                                  >
-                                    {esc(vs)}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {f.false_positive_note && (
-                              <div className="text-orange bg-orange/5 border-orange/20 mt-1.75 rounded border px-2.25 py-1.25 font-mono text-[0.75em]">
-                                ⚠ False positive guidance: {esc(f.false_positive_note)}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    </Fragment>
-                  )
-                })}
-            </tbody>
-          </table>
-        </div>
-
         {/** ── CLS Panel ────────────────────────────────────────────────────────────── */}
         <div className={clsx(activeTab === TAB.CLS ? 'block' : 'hidden')}>
           {!cls?.provisions && (
@@ -498,59 +268,36 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
           {cls?.provisions && (
             <>
               <div className="mb-4.5 grid grid-cols-[repeat(auto-fit,minmax(85px,1fr))] gap-2.25">
-                <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-                  <div
-                    className={clsx(
-                      'text-[1.9em] font-bold',
-                      pct >= 80 ? 'text-green' : pct >= 50 ? 'text-orange' : 'text-red'
-                    )}
-                  >
-                    {pct}%
-                  </div>
-                  <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                    COMPLIANCE
-                  </div>
-                </div>
-                <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-                  <div className="text-green text-[1.9em] font-bold">
-                    {cls_summary.passed || 0}
-                  </div>
-                  <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                    PASSED
-                  </div>
-                </div>
-                <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-                  <div className="text-red text-[1.9em] font-bold">
-                    {cls_summary.failed || 0}
-                  </div>
-                  <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                    FAILED
-                  </div>
-                </div>
-                <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-                  <div className="text-orange text-[1.9em] font-bold">
-                    {cls_summary.warning || 0}
-                  </div>
-                  <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                    WARNING
-                  </div>
-                </div>
-                <div className="bg-surface2 border-border rounded-lg border px-1.75 py-3.25 text-center">
-                  <div className="text-muted text-[1.9em] font-bold">
-                    {cls_summary.manual || 0}
-                  </div>
-                  <div className="text-muted mt-0.75 font-mono text-[0.66em] tracking-wide">
-                    MANUAL
-                  </div>
-                </div>
+                <ScoreCard
+                  score={`${cls_pct.toFixed(1)}%`}
+                  label="COMPLIANCE"
+                  color={complianceColor(cls_pct)}
+                />
+                <ScoreCard
+                  score={cls_summary.passed || 0}
+                  label="PASSED"
+                  color="green"
+                />
+                <ScoreCard score={cls_summary.failed || 0} label="FAILED" color="red" />
+                <ScoreCard
+                  score={cls_summary.warning || 0}
+                  label="PARTIAL"
+                  color="orange"
+                />
+                <ScoreCard
+                  score={cls_summary.manual || 0}
+                  label="MANUAL"
+                  color="muted"
+                />
+                <ScoreCard score={cls.provisions.length} label="TOTAL" color="accent" />
               </div>
               <div className="bg-border my-2.75 h-1.75 overflow-hidden rounded">
                 <div
                   className={clsx(
                     'h-full rounded transition-[width] duration-1000',
-                    `w-[${pct}]`,
-                    pct >= 80 ? 'bg-green' : pct >= 50 ? 'bg-orange' : 'bg-red'
+                    cls_pct >= 80 ? 'bg-green' : cls_pct >= 50 ? 'bg-orange' : 'bg-red'
                   )}
+                  style={{ width: `${cls_pct}%` }}
                 ></div>
               </div>
               <div className="text-muted mb-3.5 font-mono text-[0.77em]">
@@ -680,38 +427,6 @@ export const AuditResult = ({ job, openExploitModal, onDelete }: AuditResultProp
             )}
           </div>
         </div>
-
-        {/** ── Exploit validation tests ── */}
-        {exploits?.tests?.length && (
-          <div className={clsx(activeTab === TAB.EXPLOIT ? 'block' : 'hidden')}>
-            <table className="ftable">
-              <tr>
-                <th>Test</th>
-                <th>Target</th>
-                <th>Severity</th>
-                <th>Result</th>
-              </tr>
-              {exploits.tests.map((t) => (
-                <tr key={t.test}>
-                  <td className="font-mono">
-                    {t.confirmed ? '✅' : '❌'} ${esc(t.test)}
-                  </td>
-                  <td className="font-mono">
-                    {esc(t.ip)}:${t.port}
-                  </td>
-                  <td>
-                    <span
-                      className={severityClassName[t.severity] || severityClassName.LOW}
-                    >
-                      {t.severity}
-                    </span>
-                  </td>
-                  <td className="text-[0.82em]">{esc(t.detail)}</td>
-                </tr>
-              ))}
-            </table>
-          </div>
-        )}
 
         <div className={clsx(activeTab === TAB.CHAT ? 'block' : 'hidden')}>
           <div className="flex flex-col gap-2.5" id={`chat-msgs-${jobId}`}>
