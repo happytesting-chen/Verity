@@ -3,6 +3,11 @@ authentication/portal_crawler.py — Playwright-based admin portal crawler
 
 Provides PortalCrawler with:
 
+  crawl_authenticated(login_url, password, username=None)
+      Authenticate and crawl the portal in the same browser context.
+      Calls PortalAuthenticator.login_keep_open() internally, then hands the
+      live authenticated page to _crawl_impl() without opening a second browser.
+
   crawl(start_url, cookies)
       Explore the authenticated portal by following same-host hyperlinks,
       hover-triggered dropdown menus, and JavaScript-driven navigation elements.
@@ -99,9 +104,107 @@ _JS_CLICK_SELECTORS = (
     '[onclick]:not(input):not(form)',
 )
 
+# Words that strongly suggest a button performs a destructive or state-changing
+# action rather than navigating to a new page.
+_DANGER_KEYWORDS = frozenset({
+    "apply", "save", "submit", "confirm", "ok",
+    "reset", "reboot", "restart", "relaunch",
+    "restore", "factory", "default",
+    "delete", "remove", "erase", "format", "clear", "flush",
+    "update", "upgrade", "flash", "install",
+    "logout", "log out", "sign out", "disconnect",
+    "enable", "disable",
+    "boot", "shutdown", "poweroff", "power off",
+})
+
+# CSS classes used by common UI frameworks to mark destructive / warning actions.
+_DANGER_CLASSES = frozenset({
+    "btn-danger", "btn-warning",
+    "text-danger", "text-warning",
+    "is-danger", "is-warning",
+    "danger", "warning",
+})
+
+
+def _is_safe_to_click(el) -> bool:
+    """
+    Return False if *el* looks like a destructive action button rather than a
+    navigation element.  Three independent checks — any failure blocks the click:
+
+      1. Visible label contains a danger keyword.
+      2. Element is a descendant of a <form> (action buttons live in forms;
+         nav items almost never do).
+      3. Element carries a CSS class associated with destructive actions.
+    """
+    try:
+        label = (
+            (el.text_content() or "") + " " + (el.get_attribute("aria-label") or "")
+        ).lower()
+        if any(kw in label for kw in _DANGER_KEYWORDS):
+            return False
+
+        if el.evaluate("el => !!el.closest('form')"):
+            return False
+
+        classes = set((el.get_attribute("class") or "").split())
+        if classes & _DANGER_CLASSES:
+            return False
+    except Exception:
+        pass
+    return True
+
 
 class PortalCrawler:
     """Playwright-based helper for crawling and interacting with device admin portals."""
+
+    def crawl_authenticated(
+        self,
+        login_url: str,
+        password: str,
+        username: str | None = None,
+    ) -> dict:
+        """
+        Authenticate and crawl the portal using the same browser context.
+
+        PortalAuthenticator.login_keep_open() handles authentication and leaves
+        the browser open at the post-login page.  That live context is passed
+        directly to _crawl_impl() so no second browser is needed and no cookie
+        extraction/re-injection occurs.
+
+        Returns:
+            {
+                "login":     dict | None,  # login result; None = Playwright unavailable
+                "pages":     dict,         # {url: {"forms": [...], "links": [...]}}
+                "form_map":  dict,         # {url: [form_dict]}
+                "tree_text": str,
+            }
+        """
+        from api.core.checks.authentication.portal_authenticator import PortalAuthenticator
+
+        _empty: dict = {"pages": {}, "form_map": {}, "tree_text": ""}
+
+        auth = PortalAuthenticator()
+        login_result, pw, browser, ctx, page = auth.login_keep_open(
+            login_url, password, username
+        )
+
+        if pw is None:
+            return {"login": login_result, **_empty}
+
+        try:
+            if not login_result or not login_result.get("success"):
+                return {"login": login_result, **_empty}
+
+            home_url = login_result["current_url"]
+            parsed = urlparse(home_url)
+            netloc = parsed.netloc
+            base_origin = f"{parsed.scheme}://{netloc}"
+
+            crawl = self._crawl_impl(home_url, ctx, page, netloc, base_origin)
+            return {"login": login_result, **crawl}
+        finally:
+            browser.close()
+            pw.stop()
 
     def crawl(self, start_url: str, cookies: dict) -> dict:
         """
@@ -135,115 +238,140 @@ class PortalCrawler:
         netloc = parsed_start.netloc
         base_origin = f"{parsed_start.scheme}://{netloc}"
 
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(ignore_https_errors=True)
+
+        for name, value in cookies.items():
+            try:
+                ctx.add_cookies(
+                    [{"name": name, "value": value, "url": base_origin}]
+                )
+            except Exception:
+                pass
+
+        page = ctx.new_page()
+        try:
+            result = self._crawl_impl(start_url, ctx, page, netloc, base_origin)
+        finally:
+            browser.close()
+            pw.stop()
+        return result
+
+    # ── JS interaction helpers ─────────────────────────────────────────────────
+
+    def _crawl_impl(
+        self,
+        start_url: str,
+        ctx,
+        page,
+        netloc: str,
+        base_origin: str,
+    ) -> dict:
+        """
+        Core crawl loop operating on an existing Playwright context and page.
+
+        Does not create or close the browser — that is the caller's responsibility.
+        Returns {"pages": visited, "form_map": form_map, "tree_text": tree_text}.
+        """
         visited: dict[str, dict] = {}
         form_map: dict[str, list] = {}
         queue: list[tuple[str, int]] = [(start_url, 0)]
 
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
-            ctx = browser.new_context(ignore_https_errors=True)
+        logger.debug("[CRAWL] Starting crawl from %s", start_url)
 
-            for name, value in cookies.items():
+        while queue and len(visited) < MAX_CRAWL_PAGES:
+            url, depth = queue.pop(0)
+            norm = url.split("#")[0]
+            if norm in visited:
+                continue
+
+            logger.debug(
+                "[CRAWL] Page %d/%d (depth=%d): %s",
+                len(visited) + 1, MAX_CRAWL_PAGES, depth, norm,
+            )
+
+            try:
+                page.goto(norm, timeout=10_000, wait_until="domcontentloaded")
                 try:
-                    ctx.add_cookies(
-                        [{"name": name, "value": value, "url": base_origin}]
-                    )
+                    page.wait_for_load_state("networkidle", timeout=5_000)
                 except Exception:
                     pass
+                logger.debug("[CRAWL] start_url HTML:\n%s", page.content())
+            except Exception:
+                logger.debug("[CRAWL] Failed to load %s — skipping", norm)
+                visited[norm] = {"forms": [], "links": []}
+                continue
 
-            page = ctx.new_page()
+            # ── Pass 1: collect forms and standard href links ──────────────────
+            forms = self._collect_forms(page, norm)
+            if forms:
+                form_map[norm] = forms
+                logger.debug("[CRAWL]   Forms: %d form(s) collected", len(forms))
 
-            logger.debug("[CRAWL] Starting crawl from %s", start_url)
-
-            while queue and len(visited) < MAX_CRAWL_PAGES:
-                url, depth = queue.pop(0)
-                norm = url.split("#")[0]
-                if norm in visited:
-                    continue
+            links: list[str] = []
+            if depth < MAX_CRAWL_DEPTH:
+                for a in page.query_selector_all("a[href]"):
+                    try:
+                        href = a.get_attribute("href") or ""
+                        if not _is_crawlable_href(href):
+                            continue
+                        abs_href = urljoin(norm, href).split("#")[0]
+                        p = urlparse(abs_href)
+                        if (
+                            p.scheme in ("http", "https")
+                            and p.netloc == netloc
+                            and abs_href not in visited
+                        ):
+                            links.append(abs_href)
+                    except Exception:
+                        continue
 
                 logger.debug(
-                    "[CRAWL] Page %d/%d (depth=%d): %s",
-                    len(visited) + 1, MAX_CRAWL_PAGES, depth, norm,
+                    "[CRAWL]   Pass 1 (href links): %d link(s) found", len(links)
                 )
 
-                try:
-                    page.goto(norm, timeout=10_000, wait_until="domcontentloaded")
-                except Exception:
-                    logger.debug("[CRAWL] Failed to load %s — skipping", norm)
-                    visited[norm] = {"forms": [], "links": []}
-                    continue
-
-                # ── Pass 1: collect forms and standard href links ──────────────
-                forms = self._collect_forms(page, norm)
-                if forms:
-                    form_map[norm] = forms
-                    logger.debug("[CRAWL]   Forms: %d form(s) collected", len(forms))
-
-                links: list[str] = []
-                if depth < MAX_CRAWL_DEPTH:
-                    for a in page.query_selector_all("a[href]"):
-                        try:
-                            href = a.get_attribute("href") or ""
-                            if not _is_crawlable_href(href):
-                                continue
-                            abs_href = urljoin(norm, href).split("#")[0]
-                            p = urlparse(abs_href)
-                            if (
-                                p.scheme in ("http", "https")
-                                and p.netloc == netloc
-                                and abs_href not in visited
-                            ):
-                                links.append(abs_href)
-                        except Exception:
-                            continue
-
+                # ── Pass 2: hover menus ───────────────────────────────────────
+                logger.debug("[CRAWL]   Pass 2 (hover menus): scanning %s", norm)
+                hover_links = self._collect_hover_links(page, norm, netloc, visited)
+                if hover_links:
                     logger.debug(
-                        "[CRAWL]   Pass 1 (href links): %d link(s) found", len(links)
+                        "[CRAWL]   Pass 2: %d new link(s) revealed by hover",
+                        len(hover_links),
                     )
+                links.extend(hover_links)
 
-                    # ── Pass 2: hover menus ───────────────────────────────────
-                    logger.debug("[CRAWL]   Pass 2 (hover menus): scanning %s", norm)
-                    hover_links = self._collect_hover_links(page, norm, netloc, visited)
-                    if hover_links:
-                        logger.debug(
-                            "[CRAWL]   Pass 2: %d new link(s) revealed by hover",
-                            len(hover_links),
-                        )
-                    links.extend(hover_links)
-
-                    # ── Pass 3: JS-click navigation ───────────────────────────
-                    logger.debug("[CRAWL]   Pass 3 (JS clicks): scanning %s", norm)
-                    js_links, js_forms = self._explore_js_clicks(
-                        page, norm, netloc, visited
+                # ── Pass 3: JS-click navigation ───────────────────────────────
+                logger.debug("[CRAWL]   Pass 3 (JS clicks): scanning %s", norm)
+                js_links, js_forms = self._explore_js_clicks(
+                    page, norm, netloc, visited
+                )
+                if js_links:
+                    logger.debug(
+                        "[CRAWL]   Pass 3: %d new URL(s) from JS navigation",
+                        len(js_links),
                     )
-                    if js_links:
+                for js_page_url, js_form_list in js_forms.items():
+                    if js_form_list:
                         logger.debug(
-                            "[CRAWL]   Pass 3: %d new URL(s) from JS navigation",
-                            len(js_links),
+                            "[CRAWL]   Pass 3: %d new form(s) revealed at %s",
+                            len(js_form_list), js_page_url,
                         )
-                    for js_page_url, js_form_list in js_forms.items():
-                        if js_form_list:
-                            logger.debug(
-                                "[CRAWL]   Pass 3: %d new form(s) revealed at %s",
-                                len(js_form_list), js_page_url,
-                            )
-                            existing = form_map.setdefault(js_page_url, [])
-                            seen_actions = {f["action"] for f in existing}
-                            for f in js_form_list:
-                                if f["action"] not in seen_actions:
-                                    existing.append(f)
-                                    seen_actions.add(f["action"])
-                    links.extend(js_links)
+                        existing = form_map.setdefault(js_page_url, [])
+                        seen_actions = {f["action"] for f in existing}
+                        for f in js_form_list:
+                            if f["action"] not in seen_actions:
+                                existing.append(f)
+                                seen_actions.add(f["action"])
+                links.extend(js_links)
 
-                # Deduplicate links before storing
-                links = list(dict.fromkeys(links))
-                visited[norm] = {"forms": forms, "links": links}
+            # Deduplicate links before storing
+            links = list(dict.fromkeys(links))
+            visited[norm] = {"forms": forms, "links": links}
 
-                for link in links:
-                    if link not in visited:
-                        queue.append((link, depth + 1))
-
-            browser.close()
+            for link in links:
+                if link not in visited:
+                    queue.append((link, depth + 1))
 
         logger.debug(
             "[CRAWL] Complete: %d page(s) visited, %d page(s) with forms",
@@ -251,8 +379,6 @@ class PortalCrawler:
         )
         tree_text = self._build_tree_text(list(visited.keys()), base_origin)
         return {"pages": visited, "form_map": form_map, "tree_text": tree_text}
-
-    # ── JS interaction helpers ─────────────────────────────────────────────────
 
     def _collect_hover_links(
         self,
@@ -263,7 +389,7 @@ class PortalCrawler:
     ) -> list[str]:
         """
         Hover over likely dropdown / nav triggers and click any same-host links
-        that become visible afterwards.
+        that become visible afterwards — both real href links and JS-driven elements.
 
         Each revealed item is clicked immediately while the menu is open, then
         the crawler returns to page_url.  Because page.goto() invalidates all
@@ -273,19 +399,38 @@ class PortalCrawler:
         new_links: list[str] = []
         seen_hrefs: set[str] = set()
 
-        # Snapshot the set of hrefs that are already visible before any hovering.
+        # Snapshot real href links already visible before any hovering.
         initially_visible: set[str] = set()
         for a in page.query_selector_all("a[href]"):
             try:
                 if a.is_visible():
                     href = a.get_attribute("href") or ""
-                    if not _is_crawlable_href(href):
-                        continue
-                    initially_visible.add(urljoin(page_url, href).split("#")[0])
+                    if _is_crawlable_href(href):
+                        initially_visible.add(urljoin(page_url, href).split("#")[0])
+            except Exception:
+                pass
+
+        # Snapshot JS elements already visible before any hovering (identified by
+        # label so we can detect which ones are newly revealed by a hover).
+        initially_visible_js: set[str] = set()
+        for js_sel in _JS_CLICK_SELECTORS:
+            try:
+                for el in page.query_selector_all(js_sel):
+                    try:
+                        if el.is_visible():
+                            label = (
+                                el.text_content() or el.get_attribute("aria-label") or ""
+                            ).strip()[:80]
+                            if label:
+                                initially_visible_js.add(label)
+                    except Exception:
+                        pass
             except Exception:
                 pass
 
         hover_count = 0
+        seen_js_labels: set[str] = set()  # dedup JS clicks across all hovers
+
         for selector in _HOVER_SELECTORS:
             if hover_count >= _MAX_HOVER_TARGETS:
                 break
@@ -308,9 +453,9 @@ class PortalCrawler:
                     page.wait_for_timeout(400)
                     hover_count += 1
 
-                    # Collect links that became visible after the hover.
-                    # Store (abs_href, raw_href) — raw_href is needed to re-locate
-                    # the <a> element by its exact attribute value when clicking.
+                    # ── Collect real href links revealed by this hover ─────────
+                    # Store (abs_href, raw_href) — raw_href re-locates the <a> by
+                    # exact attribute value when we click it below.
                     newly_visible: list[tuple[str, str]] = []
                     for a in page.query_selector_all("a[href]"):
                         try:
@@ -332,13 +477,48 @@ class PortalCrawler:
                         except Exception:
                             continue
 
+                    # ── Collect JS-driven elements revealed by this hover ──────
+                    # These have no navigable href so we must click them to discover
+                    # where they go.  Identified by visible text label for dedup.
+                    newly_visible_js: list[tuple[str, str]] = []  # (label, js_selector)
+                    for js_sel in _JS_CLICK_SELECTORS:
+                        try:
+                            for js_el in page.query_selector_all(js_sel):
+                                try:
+                                    if not js_el.is_visible():
+                                        continue
+                                    label = (
+                                        js_el.text_content()
+                                        or js_el.get_attribute("aria-label")
+                                        or ""
+                                    ).strip()[:80]
+                                    if not label:
+                                        continue
+                                    if label in initially_visible_js or label in seen_js_labels:
+                                        continue
+                                    if not _is_safe_to_click(js_el):
+                                        continue
+                                    newly_visible_js.append((label, js_sel))
+                                    seen_js_labels.add(label)
+                                except Exception:
+                                    continue
+                        except Exception:
+                            continue
+
                     if newly_visible:
                         logger.debug(
-                            "[CRAWL]   Hover revealed %d item(s): %s",
+                            "[CRAWL]   Hover revealed %d href item(s): %s",
                             len(newly_visible),
                             [h for h, _ in newly_visible],
                         )
+                    if newly_visible_js:
+                        logger.debug(
+                            "[CRAWL]   Hover revealed %d JS item(s): %s",
+                            len(newly_visible_js),
+                            [lbl for lbl, _ in newly_visible_js],
+                        )
 
+                    # ── Click real href links ─────────────────────────────────
                     for click_idx, (abs_href, raw_href) in enumerate(newly_visible):
                         new_links.append(abs_href)
                         logger.debug(
@@ -384,6 +564,78 @@ class PortalCrawler:
                             except Exception:
                                 pass
 
+                    # ── Click JS-driven dropdown items ────────────────────────
+                    for js_label, js_sel in newly_visible_js:
+                        logger.debug("[CRAWL]   Hover JS-click: '%s'", js_label)
+                        try:
+                            # Re-open the dropdown by re-hovering the trigger.
+                            fresh_trigger = None
+                            for candidate in page.query_selector_all(selector):
+                                try:
+                                    if (
+                                        (candidate.text_content() or "").strip() == trigger_text
+                                        and candidate.is_visible()
+                                    ):
+                                        fresh_trigger = candidate
+                                        break
+                                except Exception:
+                                    continue
+                            if fresh_trigger:
+                                fresh_trigger.hover(timeout=1_500)
+                                page.wait_for_timeout(300)
+
+                            # Re-locate the JS element by label now the menu is open.
+                            js_el = None
+                            for candidate in page.query_selector_all(js_sel):
+                                try:
+                                    candidate_label = (
+                                        candidate.text_content()
+                                        or candidate.get_attribute("aria-label")
+                                        or ""
+                                    ).strip()[:80]
+                                    if candidate_label == js_label and candidate.is_visible():
+                                        js_el = candidate
+                                        break
+                                except Exception:
+                                    continue
+
+                            if js_el:
+                                pre_url = page.url
+                                js_el.click(timeout=2_000)
+                                try:
+                                    page.wait_for_load_state(
+                                        "domcontentloaded", timeout=5_000
+                                    )
+                                except Exception:
+                                    page.wait_for_timeout(500)
+
+                                post_url = page.url.split("#")[0]
+                                if post_url.rstrip("/") != pre_url.split("#")[0].rstrip("/"):
+                                    p = urlparse(post_url)
+                                    if (
+                                        p.scheme in ("http", "https")
+                                        and p.netloc == netloc
+                                        and post_url not in visited
+                                        and post_url not in seen_hrefs
+                                    ):
+                                        logger.debug(
+                                            "[CRAWL]   Hover JS-click navigated to %s",
+                                            post_url,
+                                        )
+                                        new_links.append(post_url)
+                                        seen_hrefs.add(post_url)
+
+                            page.goto(
+                                page_url, timeout=8_000, wait_until="domcontentloaded"
+                            )
+                        except Exception:
+                            try:
+                                page.goto(
+                                    page_url, timeout=8_000, wait_until="domcontentloaded"
+                                )
+                            except Exception:
+                                pass
+
                 except Exception:
                     continue
 
@@ -412,36 +664,47 @@ class PortalCrawler:
         extra_forms: dict[str, list] = {}
         clicked_labels: set[str] = set()
 
-        # Collect all candidate elements up front (stale refs are caught below).
-        candidates: list = []
-        for selector in _JS_CLICK_SELECTORS:
-            try:
-                candidates.extend(page.query_selector_all(selector))
-            except Exception:
-                continue
-
         click_count = 0
-        for el in candidates:
-            if click_count >= _MAX_JS_CLICK_TARGETS:
+
+        while click_count < _MAX_JS_CLICK_TARGETS:
+            # Re-query each iteration so handles are fresh after any navigation.
+            el_to_click = None
+            label_to_click = None
+            for selector in _JS_CLICK_SELECTORS:
+                try:
+                    for el in page.query_selector_all(selector):
+                        try:
+                            if not el.is_visible():
+                                continue
+                            label = (
+                                el.text_content() or el.get_attribute("aria-label") or ""
+                            ).strip()[:50]
+                            if label in clicked_labels:
+                                continue
+                            if not _is_safe_to_click(el):
+                                continue
+                            el_to_click = el
+                            label_to_click = label
+                            break
+                        except Exception:
+                            continue
+                except Exception:
+                    continue
+                if el_to_click:
+                    break
+
+            if not el_to_click:
                 break
+
+            clicked_labels.add(label_to_click)
+            logger.debug("[CRAWL]   JS click: '%s'", label_to_click)
+            pre_url = page.url
+            pre_form_actions = {
+                f["action"] for f in self._collect_forms(page, pre_url)
+            }
+
             try:
-                if not el.is_visible():
-                    continue
-
-                # Use inner text as a dedup key so we don't click ten "Home"
-                # buttons that all do the same thing.
-                label = (el.text_content() or el.get_attribute("aria-label") or "").strip()[:50]
-                if label in clicked_labels:
-                    continue
-                clicked_labels.add(label)
-
-                logger.debug("[CRAWL]   JS click: '%s'", label)
-                pre_url = page.url
-                pre_form_actions = {
-                    f["action"] for f in self._collect_forms(page, pre_url)
-                }
-
-                el.click(timeout=2_000)
+                el_to_click.click(timeout=2_000)
                 try:
                     page.wait_for_load_state("networkidle", timeout=3_000)
                 except Exception:
@@ -457,7 +720,6 @@ class PortalCrawler:
                     if p.scheme in ("http", "https") and p.netloc == netloc:
                         if post_url not in visited and post_url not in new_urls:
                             new_urls.append(post_url)
-                    # Return to the page we were crawling.
                     try:
                         page.goto(page_url, timeout=8_000, wait_until="domcontentloaded")
                     except Exception:
@@ -475,7 +737,6 @@ class PortalCrawler:
                         extra_forms.setdefault(post_url, []).extend(new_forms)
 
             except Exception:
-                # Recover: if something broke navigation, get back on track.
                 try:
                     if page.url.split("#")[0].rstrip("/") != page_url.rstrip("/"):
                         page.goto(page_url, timeout=8_000, wait_until="domcontentloaded")
@@ -598,10 +859,8 @@ class PortalCrawler:
             )
             if submit_btn:
                 try:
-                    with page.expect_navigation(
-                        timeout=8_000, wait_until="domcontentloaded"
-                    ):
-                        submit_btn.click()
+                    submit_btn.click()
+                    page.wait_for_load_state("domcontentloaded", timeout=8_000)
                 except Exception:
                     try:
                         page.wait_for_load_state("domcontentloaded", timeout=3_000)
@@ -610,10 +869,8 @@ class PortalCrawler:
             elif field_data:
                 last_field = list(field_data.keys())[-1]
                 try:
-                    with page.expect_navigation(
-                        timeout=8_000, wait_until="domcontentloaded"
-                    ):
-                        page.press(f'[name="{last_field}"]', "Enter")
+                    page.press(f'[name="{last_field}"]', "Enter")
+                    page.wait_for_load_state("domcontentloaded", timeout=8_000)
                 except Exception:
                     pass
         except Exception:
@@ -685,8 +942,7 @@ class PortalCrawler:
         for i, (name, children) in enumerate(items):
             is_last = i == len(items) - 1
             connector = "└── " if is_last else "├── "
-            current_path = f"{path}/{name}"
-            lines.append(f"{prefix}{connector}{current_path}")
+            lines.append(f"{prefix}{connector}{name}")
             child_prefix = prefix + ("    " if is_last else "│   ")
             if children:
-                self._render_tree(children, lines, child_prefix, current_path)
+                self._render_tree(children, lines, child_prefix, f"{path}/{name}")

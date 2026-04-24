@@ -5,9 +5,11 @@ Test ID: 2.6.1
 MTS Reference: CLS SP-151-5 §2.6.1
 Description:
     Discover hidden web management interface endpoints in three steps:
-      Step 1 — Authenticate using PortalAuthenticator.
-      Step 2 — Crawl the portal with PortalCrawler, starting from the
-                post-login landing page (home_url), not the login page.
+      Step 1 — Authenticate and crawl the portal in the same browser context
+                via PortalCrawler.crawl_authenticated().  Authentication hands
+                the live browser directly to the crawler so no second browser
+                context is opened and no cookie extraction occurs.
+      Step 2 — Results of the crawl (pages, forms) from the same session.
       Step 3 — Brute-force directory wordlist with the authenticated session.
                 Only endpoints found here but NOT by the crawler are reported
                 as findings (hidden endpoints not linked from the portal).
@@ -147,9 +149,6 @@ class EndpointDiscovery:
 
         if password is not None:
             try:
-                from api.core.checks.authentication.portal_authenticator import (
-                    PortalAuthenticator,
-                )
                 from api.core.checks.authentication.portal_crawler import PortalCrawler
             except ImportError:
                 evidence.append(
@@ -158,12 +157,12 @@ class EndpointDiscovery:
                 )
                 return self._build_result(issues, evidence, [], playwright_crawl)
 
-            # ── Step 1: Authenticate ──────────────────────────────────────────
+            # ── Steps 1 + 2: Authenticate then crawl in the same browser context ──
             logger.debug("[2.6.1] Step 1: Authenticating at %s", base)
-            auth = PortalAuthenticator()
-            login_result = auth.login(base, password, username)
+            auth_crawl = PortalCrawler().crawl_authenticated(base, password, username)
+            login_result = auth_crawl.get("login")
 
-            if not login_result:
+            if login_result is None:
                 evidence.append("Step 1: Playwright unavailable — skipping authenticated scan")
                 logger.debug("[2.6.1] Step 1: Playwright unavailable")
             elif not login_result["success"]:
@@ -181,20 +180,17 @@ class EndpointDiscovery:
                     f"via {login_result['login_method']} — landed at {home_url}"
                 )
 
-                # ── Step 2: Crawl from home_url ───────────────────────────────
-                logger.debug("[2.6.1] Step 2: Crawling from %s", home_url)
-                crawler = PortalCrawler()
-                crawl = crawler.crawl(home_url, login_cookies)
-                crawled_pages = list(crawl.get("pages", {}).keys())
-                form_map = crawl.get("form_map", {})
+                # ── Step 2: Crawl results (collected in the same browser session) ──
+                crawled_pages = list(auth_crawl.get("pages", {}).keys())
+                form_map = auth_crawl.get("form_map", {})
                 logger.debug(
                     "[2.6.1] Step 2: Crawler finished — %d page(s), %d with forms",
                     len(crawled_pages), len(form_map),
                 )
 
-                if crawl.get("tree_text"):
+                if auth_crawl.get("tree_text"):
                     evidence.append(
-                        "Step 2: Portal URL directory tree:\n" + crawl["tree_text"]
+                        "Step 2: Portal URL directory tree:\n" + auth_crawl["tree_text"]
                     )
                 evidence.append(
                     f"Step 2: Crawler discovered {len(crawled_pages)} pages "
