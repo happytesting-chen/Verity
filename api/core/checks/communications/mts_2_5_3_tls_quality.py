@@ -1,33 +1,26 @@
 """
-MTS 2.5.3 — TLS Quality Assessment
+MTS 2.5.3 — TLS Vulnerability Assessment
 
 Test ID: 2.5.3
 MTS Reference: CLS SP-151-5 §2.5.3
 Description:
-    Assess TLS quality on all HTTPS services found on the device. Checks for:
-    Heartbleed (CVE-2014-0160) via a raw malformed heartbeat probe; deprecated
-    protocol versions (SSLv2, SSLv3, TLS 1.0, TLS 1.1); weak or export-grade
-    cipher suites (RC4, NULL, EXPORT, DES, 3DES, ANON); and expired or
-    self-signed certificates.
+    Probe for known TLS implementation vulnerabilities on all HTTPS services
+    found on the device. Currently checks:
+      HeartbleedChecker — CVE-2014-0160 raw malformed heartbeat probe.
+      POODLEChecker     — CVE-2014-3566 raw SSLv3 ClientHello probe.
+
+    TLS version and cipher suite quality checks are performed by mts_2_5_2.
 
 Dependencies: None. Consumes nmap scan_data produced by the port scanner stage.
 """
 
-import ssl
 import socket
-import struct
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 
 from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
-
-WEAK_PROTOCOLS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.0", "TLSv1.1"}
-WEAK_CIPHER_KEYWORDS = [
-    "RC4", "NULL", "EXPORT", "DES-CBC3", "DES-CBC",
-    "IDEA", "ANON", "ADH", "AECDH", "MD5",
-]
 
 # Heartbleed (CVE-2014-0160) TLS heartbeat probe payload
 _HB_HELLO = (
@@ -67,10 +60,52 @@ _HB_REQUEST = (
     b"\x40\x00"
 )
 
+# POODLE (CVE-2014-3566) — minimal SSLv3 ClientHello advertising CBC cipher suites.
+# Record layer: content_type=0x16 (handshake), version=SSLv3 (0x03,0x00).
+# Handshake body: 51 bytes (0x33); record body: 55 bytes (0x37).
+_SSLv3_CLIENT_HELLO = bytes([
+    # TLS record header
+    0x16,              # content_type: handshake
+    0x03, 0x00,        # version: SSLv3
+    0x00, 0x37,        # body length: 55
+    # Handshake header
+    0x01,              # msg_type: ClientHello
+    0x00, 0x00, 0x33,  # body length: 51
+    # client_version: SSLv3
+    0x03, 0x00,
+    # random (32 bytes)
+    0x53, 0x43, 0x5b, 0x90,
+    0x9d, 0x9b, 0x72, 0x0b, 0xbc, 0x0c, 0xbc, 0x2b,
+    0x92, 0xa8, 0x48, 0x97, 0xcf, 0xbd, 0x39, 0x04,
+    0xcc, 0x16, 0x0a, 0x85, 0x03, 0x90, 0x9f, 0x77,
+    0x04, 0x33, 0xd4, 0xde,
+    # session_id_length: 0
+    0x00,
+    # cipher_suites_length: 12 (6 suites)
+    0x00, 0x0c,
+    0x00, 0x0a,  # TLS_RSA_WITH_3DES_EDE_CBC_SHA
+    0x00, 0x35,  # TLS_RSA_WITH_AES_256_CBC_SHA
+    0x00, 0x2f,  # TLS_RSA_WITH_AES_128_CBC_SHA
+    0x00, 0x09,  # TLS_RSA_WITH_DES_CBC_SHA
+    0x00, 0x05,  # TLS_RSA_WITH_RC4_128_SHA
+    0x00, 0x04,  # TLS_RSA_WITH_RC4_128_MD5
+    # compression_methods_length: 1
+    0x01,
+    # null compression
+    0x00,
+])
 
-class TLSQualityChecker:
+_TLS_VERSIONS = {
+    (0x03, 0x01): "TLS 1.0",
+    (0x03, 0x02): "TLS 1.1",
+    (0x03, 0x03): "TLS 1.2",
+    (0x03, 0x04): "TLS 1.3",
+}
+
+
+class HeartbleedChecker:
     """
-    MTS 2.5.3 — TLS quality: Heartbleed, protocol version, cipher suites, certificate validity.
+    MTS 2.5.3 — Heartbleed (CVE-2014-0160) probe via raw malformed heartbeat request.
     """
 
     def run_2_5_3(self, scan_data: dict) -> dict:
@@ -92,10 +127,6 @@ class TLSQualityChecker:
                 continue
 
             for port in https_ports:
-                tls_issues, tls_ev = self._check_tls_quality(ip, port)
-                issues += tls_issues
-                evidence += tls_ev
-
                 hb_issues, hb_ev = self._check_heartbleed(ip, port)
                 issues += hb_issues
                 evidence += hb_ev
@@ -103,142 +134,20 @@ class TLSQualityChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.5.3",
-            "title": "TLS Quality Assessment",
-            "cls_provision": "5.5-1, 5.5-7, 5.8-2",
+            "title": "Heartbleed Vulnerability Assessment",
+            "cls_provision": "N/A",
             "result": result,
             "issues": issues,
             "evidence": evidence,
             "test_steps": step_end(),
             "remediation": [
-                "Disable SSLv2, SSLv3, TLS 1.0, TLS 1.1 — use TLS 1.2+ only",
-                "Disable RC4, NULL, EXPORT, DES, 3DES cipher suites",
                 "Update OpenSSL/mbedTLS to patch Heartbleed (CVE-2014-0160)",
-                "Enable HSTS (Strict-Transport-Security) with max-age >= 31536000",
-                "Use certificates from a trusted CA; avoid self-signed certificates",
             ],
             "reference": "CCC SP-151-5 §2.5.3",
             "checked_at": datetime.now().isoformat(),
         }
 
-    def check_2_5_3_remote_access(self, ip: str, ports: list, banners: dict) -> dict:
-        """CLS provision 5.5-7 — per-host remote access TLS quality check."""
-        step_begin()
-        issues = []
-        evidence = []
-
-        remote_ports = [p for p in ports if p in (443, 8443, 4443, 8080)]
-        for port in remote_ports:
-            tls_issues, tls_ev = self._check_tls_quality(ip, port)
-            issues += tls_issues
-            evidence += tls_ev
-
-        if any(p in ports for p in (23, 2323)):
-            issues.append(
-                f"Telnet remote access on {ip} — must use TLS-protected channel; "
-                "Telnet provides no transport security"
-            )
-
-        if not remote_ports and not any(p in ports for p in (23, 2323)):
-            evidence.append(f"No remote access HTTPS/TLS ports detected on {ip}")
-
-        result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
-        return {
-            "provision": "5.5-7",
-            "title": "Remote Access Protected (TLS Only / Disabled by Default)",
-            "cls_level": 2,
-            "result": result,
-            "issues": issues,
-            "evidence": evidence,
-            "test_steps": step_end(),
-            "remediation": [
-                "Use TLS 1.2+ for all remote access interfaces",
-                "Disable Telnet and other non-TLS remote access protocols",
-                "Disable remote access by default; require explicit user opt-in",
-            ],
-            "reference": "CCC SP-151-4 §5.5-7 | CCC SP-151-5 §2.5.3",
-        }
-
-    def _check_tls_quality(self, ip: str, port: int) -> tuple[list, list]:
-        issues = []
-        evidence = []
-
-        try:
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-
-            with socket.create_connection((ip, port), timeout=8) as sock:
-                with ctx.wrap_socket(sock, server_hostname=ip) as ssock:
-                    proto = ssock.version()
-                    cipher_name, _, bits = ssock.cipher()
-                    cert = ssock.getpeercert()
-                    not_after = cert.get("notAfter", "unknown") if cert else "no cert"
-
-                    response_summary = (
-                        f"Protocol: {proto} | Cipher: {cipher_name} ({bits}-bit) | "
-                        f"Cert expires: {not_after}"
-                    )
-                    evidence.append(
-                        f"TLS on {ip}:{port}: {proto}, cipher {cipher_name} ({bits}-bit)"
-                    )
-
-                    proto_verdict = ""
-                    cipher_verdict = ""
-
-                    if proto in WEAK_PROTOCOLS:
-                        issues.append(
-                            f"Weak TLS protocol on {ip}:{port}: {proto} — TLS 1.2+ required"
-                        )
-                        proto_verdict = f"FAIL — {proto} is deprecated"
-                    else:
-                        evidence.append(f"TLS protocol {proto} on {ip}:{port} ✓")
-                        proto_verdict = f"PASS — {proto}"
-
-                    for kw in WEAK_CIPHER_KEYWORDS:
-                        if kw in cipher_name.upper():
-                            issues.append(
-                                f"Weak cipher on {ip}:{port}: {cipher_name} — "
-                                f"deprecated algorithm '{kw}'"
-                            )
-                            cipher_verdict = f"FAIL — weak cipher ({kw})"
-                            break
-
-                    if cert:
-                        not_after_str = cert.get("notAfter", "")
-                        if not_after_str:
-                            try:
-                                expiry = datetime.strptime(
-                                    not_after_str, "%b %d %H:%M:%S %Y %Z"
-                                )
-                                expiry = expiry.replace(tzinfo=timezone.utc)
-                                if expiry < datetime.now(timezone.utc):
-                                    issues.append(
-                                        f"Expired TLS certificate on {ip}:{port} "
-                                        f"(expired {not_after_str})"
-                                    )
-                                else:
-                                    evidence.append(
-                                        f"Certificate valid until {not_after_str} ✓"
-                                    )
-                            except ValueError:
-                                pass
-
-                    verdict = (
-                        " | ".join(filter(None, [proto_verdict, cipher_verdict]))
-                        or "PASS"
-                    )
-                    step(f"TLS handshake {ip}:{port}", response_summary, verdict)
-
-        except ssl.SSLError as exc:
-            evidence.append(f"TLS error on {ip}:{port}: {exc}")
-            step(f"TLS handshake {ip}:{port}", f"SSL error: {exc}")
-        except (socket.timeout, ConnectionRefusedError, OSError):
-            pass
-
-        return issues, evidence
-
     def _check_heartbleed(self, ip: str, port: int) -> tuple[list, list]:
-        """CVE-2014-0160 Heartbleed probe via raw malformed heartbeat request."""
         issues = []
         evidence = []
 
@@ -319,5 +228,133 @@ class TLSQualityChecker:
         except Exception as exc:
             evidence.append(f"Heartbleed probe failed on {ip}:{port}: {exc}")
             step(f"Heartbleed probe {ip}:{port}", f"Exception: {exc}")
+
+        return issues, evidence
+
+
+class POODLEChecker:
+    """
+    MTS 2.5.3 — POODLE (CVE-2014-3566) probe via raw SSLv3 ClientHello.
+
+    A server is vulnerable if it completes a ServerHello at SSLv3 (record version
+    0x03,0x00), enabling the CBC padding-oracle downgrade attack.
+    """
+
+    def run_2_5_3(self, scan_data: dict) -> dict:
+        step_begin()
+        issues = []
+        evidence = []
+
+        for host in scan_data.get("hosts", []):
+            ip = host["ip"]
+            https_ports = [
+                p["port"]
+                for p in host.get("ports", [])
+                if p["port"] in (443, 8443, 8080, 4443)
+                or "https" in p.get("banner", "").lower()
+            ]
+
+            if not https_ports:
+                evidence.append(f"No HTTPS ports detected on {ip}")
+                continue
+
+            for port in https_ports:
+                p_issues, p_ev = self._check_poodle(ip, port)
+                issues += p_issues
+                evidence += p_ev
+
+        result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
+        return {
+            "test_id": "2.5.3",
+            "title": "POODLE Vulnerability Assessment",
+            "cls_provision": "N/A",
+            "result": result,
+            "issues": issues,
+            "evidence": evidence,
+            "test_steps": step_end(),
+            "remediation": [
+                "Disable SSLv3 to mitigate POODLE (CVE-2014-3566)",
+                "Enable TLS_FALLBACK_SCSV (RFC 7507) to prevent protocol downgrade",
+            ],
+            "reference": "CCC SP-151-5 §2.5.3",
+            "checked_at": datetime.now().isoformat(),
+        }
+
+    def _check_poodle(self, ip: str, port: int) -> tuple[list, list]:
+        issues = []
+        evidence = []
+
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(6)
+            s.connect((ip, port))
+            s.send(_SSLv3_CLIENT_HELLO)
+
+            data = b""
+            for _ in range(3):
+                try:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+                    if len(data) >= 3:
+                        break
+                except socket.timeout:
+                    break
+            s.close()
+
+            if not data:
+                step(
+                    f"POODLE probe {ip}:{port} — SSLv3 ClientHello",
+                    "No response from server",
+                    "INCONCLUSIVE",
+                )
+                return issues, evidence
+
+            rec_type = data[0]
+            rec_version = (data[1], data[2]) if len(data) >= 3 else (0, 0)
+
+            if rec_type == 0x16 and rec_version == (0x03, 0x00):
+                issues.append(
+                    f"POODLE (CVE-2014-3566) CONFIRMED on {ip}:{port} — "
+                    "server accepted SSLv3 handshake; CBC padding oracle attack possible"
+                )
+                step(
+                    f"POODLE probe {ip}:{port} — SSLv3 ClientHello",
+                    "Record type 0x16 (Handshake) at SSLv3 — server sent ServerHello",
+                    "FAIL — SSLv3 accepted (CVE-2014-3566 confirmed)",
+                )
+            elif rec_type == 0x16:
+                ver_label = _TLS_VERSIONS.get(rec_version, f"{rec_version[0]:#x},{rec_version[1]:#x}")
+                evidence.append(
+                    f"POODLE probe on {ip}:{port} — server responded at {ver_label}, SSLv3 not accepted ✓"
+                )
+                step(
+                    f"POODLE probe {ip}:{port} — SSLv3 ClientHello",
+                    f"Record type 0x16 at {ver_label} — server upgraded, SSLv3 rejected",
+                    "PASS — not vulnerable to POODLE",
+                )
+            elif rec_type == 0x15:
+                evidence.append(f"POODLE probe rejected on {ip}:{port} ✓")
+                step(
+                    f"POODLE probe {ip}:{port} — SSLv3 ClientHello",
+                    "Record type 0x15 (Alert) — server rejected SSLv3",
+                    "PASS — not vulnerable to POODLE",
+                )
+            else:
+                evidence.append(
+                    f"POODLE probe inconclusive on {ip}:{port} (rec type {rec_type:#x})"
+                )
+                step(
+                    f"POODLE probe {ip}:{port} — SSLv3 ClientHello",
+                    f"Record type {rec_type:#x} — unexpected response",
+                    "INCONCLUSIVE",
+                )
+
+        except (socket.timeout, ConnectionRefusedError, OSError):
+            pass
+        except Exception as exc:
+            evidence.append(f"POODLE probe failed on {ip}:{port}: {exc}")
+            step(f"POODLE probe {ip}:{port}", f"Exception: {exc}")
 
         return issues, evidence

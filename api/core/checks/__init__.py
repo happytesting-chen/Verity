@@ -18,7 +18,10 @@ from .firmware_update import (
 from .communications import (
     SecureProtocolsChecker,
     MgmtEncryptionChecker,
-    TLSQualityChecker,
+    TLSVersionChecker,
+    TLSDowngradeChecker,
+    HeartbleedChecker,
+    POODLEChecker,
     TelemetryChecker,
     DataEncryptionChecker,
 )

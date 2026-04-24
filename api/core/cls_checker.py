@@ -30,7 +30,6 @@ from api.core.evidence import step_begin, step, step_end
 
 from .checks.ports.mts_2_10_2_disabled_services import DisabledServicesChecker
 from .checks.communications.mts_2_5_2_mgmt_encryption import MgmtEncryptionChecker
-from .checks.communications.mts_2_5_3_tls_quality import TLSQualityChecker
 from .checks.authentication.mts_2_10_3_password_complexity import PasswordComplexityChecker
 from .checks.authentication.mts_2_8_1_brute_force import BruteForceTester
 from .checks.firmware_update.mts_2_4_1_channel_security import ChannelSecurityChecker
@@ -50,7 +49,6 @@ class CLSChecker:
     def __init__(self):
         self._disabled_svc = DisabledServicesChecker()
         self._mgmt_encryption = MgmtEncryptionChecker()
-        self._tls_quality = TLSQualityChecker()
         self._passwords = PasswordComplexityChecker()
         self._brute_force = BruteForceTester()
         self._channel = ChannelSecurityChecker()
@@ -75,8 +73,11 @@ class CLSChecker:
                           from those results instead of re-probing each host,
                           eliminating duplicate TLS handshakes.
                           Expected keys:
-                            co2 → SP-151-5 §2.5.2 result (run_2_5_2)
-                            co3 → SP-151-5 §2.5.3 result (run_2_5_3)
+                            co2 → SP-151-5 §2.5.2 result (run_2_5_2); covers
+                                  cleartext protocols, TLS version/cipher quality,
+                                  and downgrade resistance — maps to 5.1-3, 5.5-7
+                            co3 → SP-151-5 §2.5.3 result (run_2_5_3); covers
+                                  TLS vulnerability probes (Heartbleed etc.)
         """
         ps = prior_sp151 or {}
         hosts = scan_data.get("hosts", [])
@@ -99,29 +100,14 @@ class CLSChecker:
             # §2.8.2 — Default passwords (SP-151-4 §5.1-1)
             results.append(self._passwords.check_2_8_2_network(ip, ports, banners))
 
-            # §2.5.2 — TLS on auth channels (SP-151-4 §5.1-3)
-            # Skipped per-host when co2 SP-151-5 result is available (added below).
-            if "co2" not in ps:
-                results.append(self._mgmt_encryption.check_2_5_2_auth_channel(ip, ports, banners))
-
             # §2.8.1 — Brute-force protection (SP-151-4 §5.1-5)
             results.append(self._brute_force.check_2_8_1_network(ip, ports))
 
             # §2.4.1 — Encrypted update channel (SP-151-4 §5.3-7)
             results.append(self._channel.check_2_4_1_network(ip, ports, banners))
 
-            # §2.5.2 — Secure comms / cleartext protocols (SP-151-4 §5.5-1)
-            # Skipped per-host when co2 SP-151-5 result is available (added below).
-            if "co2" not in ps:
-                results.append(self._mgmt_encryption.check_2_5_2_network(ip, ports, banners))
-
             # §2.6.2 — Auth before security-relevant changes (SP-151-4 §5.5-5)
             results.append(self._auth_bypass.check_2_6_2_network(ip, ports))
-
-            # §2.5.3 — Remote access TLS (SP-151-4 §5.5-7)
-            # Skipped per-host when co3 SP-151-5 result is available (added below).
-            if "co3" not in ps:
-                results.append(self._tls_quality.check_2_5_3_remote_access(ip, ports, banners))
 
             # §2.2.1 — Unused interfaces disabled (SP-151-4 §5.6-1)
             results.append(self._disabled_svc.check_2_2_1_network(ip, ports, banners))
@@ -158,15 +144,15 @@ class CLSChecker:
                     reference="CCC SP-151-4 §5.5-1 | CCC SP-151-5 §2.5.2",
                 )
             )
-        if "co3" in ps:
-            # co3 covers TLS quality → maps to 5.5-7 (remote access via TLS only).
+        if "co2" in ps:
+            # co2 covers TLS version/cipher quality → maps to 5.5-7 (remote access via TLS only).
             results.append(
                 self._sp151_to_cls(
-                    ps["co3"],
+                    ps["co2"],
                     provision="5.5-7",
                     title="Remote Access Protected (TLS Only / Disabled by Default)",
                     cls_level=2,
-                    reference="CCC SP-151-4 §5.5-7 | CCC SP-151-5 §2.5.3",
+                    reference="CCC SP-151-4 §5.5-7 | CCC SP-151-5 §2.5.2",
                 )
             )
 

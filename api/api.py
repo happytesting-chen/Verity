@@ -78,7 +78,10 @@ fw_encryption_checker = FirmwareEncryptionChecker()
 key_extraction_checker = KeyExtractionChecker()
 secure_protocols_checker = SecureProtocolsChecker()
 mgmt_encryption_checker = MgmtEncryptionChecker()
-tls_quality_checker = TLSQualityChecker()
+tls_version_checker = TLSVersionChecker()
+tls_downgrade_checker = TLSDowngradeChecker()
+heartbleed_checker = HeartbleedChecker()
+poodle_checker = POODLEChecker()
 telemetry_checker = TelemetryChecker()
 data_encryption_checker = DataEncryptionChecker()
 endpoint_discovery = EndpointDiscovery()
@@ -380,7 +383,10 @@ def run_audit(job_id: str, target: str, options: dict):
         logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
         results["mts_2_5_1_secure_protocols"] = secure_protocols_checker.run_2_5_1(scan_data)
         results["mts_2_5_2_mgmt_encryption"] = mgmt_encryption_checker.run_2_5_2(scan_data)
-        results["mts_2_5_3_tls_quality"] = tls_quality_checker.run_2_5_3(scan_data)
+        results["mts_2_5_2_tls_version"] = tls_version_checker.run_2_5_2(scan_data)
+        results["mts_2_5_2_tls_downgrade"] = tls_downgrade_checker.run_2_5_2(scan_data)
+        results["mts_2_5_3_heartbleed"] = heartbleed_checker.run_2_5_3(scan_data)
+        results["mts_2_5_3_poodle"] = poodle_checker.run_2_5_3(scan_data)
         emit_progress(job_id, "comms", "Communications checks complete", 68)
 
         # ── 7. CLS(IoT) Level 4 Compliance Assessment ─────────────────────
@@ -399,7 +405,7 @@ def run_audit(job_id: str, target: str, options: dict):
             vendor_info,
             prior_sp151={
                 "co2": results["mts_2_5_2_mgmt_encryption"],
-                "co3": results["mts_2_5_3_tls_quality"],
+                "co3": results["mts_2_5_3_heartbleed"],
             },
         )
         results["cls_compliance"] = cls_data
