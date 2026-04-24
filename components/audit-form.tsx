@@ -5,7 +5,6 @@ import { Input } from '@/components/input'
 import { Questionnaire, StaticAnalyser } from '@/components/static-analyser'
 
 export type AuditFormData = {
-  test_exploits?: boolean
   vendor_url?: string
   portal_url?: string
   portal_username?: string
@@ -56,7 +55,6 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
   const [showPortalOptions, setShowPortalOptions] = useState(false)
   const [showFirmwareOptions, setShowFirmwareOptions] = useState(false)
   const [showTrafficCaptureOptions, setShowTrafficCaptureOptions] = useState(false)
-  const [showMiscellaneousOptions, setShowMiscellaneousOptions] = useState(false)
 
   const [binUpload, setBinUpload] = useState<FileUploadState>(initUpload)
   const [zipUpload, setZipUpload] = useState<FileUploadState>(initUpload)
@@ -459,35 +457,6 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
               {pcapUpload.error}
             </div>
           )}
-        </div>
-      </div>
-
-      {/* ----------- Miscellaneous Options -------------------------------------------- */}
-      <div className="border-border2 mt-0.5 mb-1.5 flex flex-col gap-1.5 rounded-md border p-2.5">
-        <button
-          className="text-accent hover:text-text mb-0.5 flex w-full cursor-pointer items-center gap-1.5 border-none bg-transparent p-0 font-mono text-[0.72em] tracking-[1.5px] uppercase transition-colors"
-          onClick={() => setShowMiscellaneousOptions((_prevState) => !_prevState)}
-          type="button"
-        >
-          <span>{showMiscellaneousOptions ? '▾' : '▸'}</span>
-          <span>Miscellaneous Options</span>
-        </button>
-        <div
-          className={clsx(
-            'flex flex-col gap-1.5',
-            showMiscellaneousOptions ? 'block' : 'hidden'
-          )}
-        >
-          <label className="text-muted hover:text-text flex cursor-pointer items-center gap-2 py-0.75 text-[0.84em] transition-colors">
-            <input
-              type="checkbox"
-              name="test_exploits"
-              className="accent-accent"
-              checked={formData.test_exploits ?? false}
-              onChange={handleCheckboxChange}
-            />{' '}
-            Run exploit validation tests
-          </label>
         </div>
       </div>
 
