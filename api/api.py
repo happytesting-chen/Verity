@@ -107,11 +107,10 @@ jobs = {
         status,
         results: {
             scan: { ... },
-            enumeration: { ... },
-            vulnerabilities: { ... },
             cls_compliance: { ... },
             static_analysis: { ... },
             ai_analysis: { ... },
+            mts_*,
         },
         error,
     },
@@ -165,8 +164,7 @@ def _resolve_file_id(file_id: str | None) -> str:
 def _merge_2_2_1(ports_result: dict, creds_result: dict) -> dict:
     """Combine open-ports and service-credential sub-checks into one 2.2.1 result."""
     service_not_required = any(
-        "No Telnet/FTP/SSH service found" in e
-        for e in creds_result.get("evidence", [])
+        "No Telnet/FTP/SSH service found" in e for e in creds_result.get("evidence", [])
     )
 
     issues = ports_result.get("issues", []) + (
@@ -231,7 +229,9 @@ def _merge_2_4_5(enc_result: dict, keys_result: dict | None) -> dict:
 
     issues = enc_result.get("issues", []) + keys_result.get("issues", [])
     evidence = enc_result.get("evidence", []) + keys_result.get("evidence", [])
-    test_steps = (enc_result.get("test_steps") or []) + (keys_result.get("test_steps") or [])
+    test_steps = (enc_result.get("test_steps") or []) + (
+        keys_result.get("test_steps") or []
+    )
 
     remediation = list(enc_result.get("remediation", []))
     for r in keys_result.get("remediation", []):
@@ -271,7 +271,9 @@ def _merge_2_5_4(telemetry_result: dict, enc_result: dict | None) -> dict:
 
     issues = telemetry_result.get("issues", []) + enc_result.get("issues", [])
     evidence = telemetry_result.get("evidence", []) + enc_result.get("evidence", [])
-    test_steps = (telemetry_result.get("test_steps") or []) + (enc_result.get("test_steps") or [])
+    test_steps = (telemetry_result.get("test_steps") or []) + (
+        enc_result.get("test_steps") or []
+    )
 
     remediation = list(telemetry_result.get("remediation", []))
     for r in enc_result.get("remediation", []):
@@ -343,18 +345,27 @@ def run_audit(job_id: str, target: str, options: dict):
         # Known exploits (2.2.2) runs first so its fingerprints can be reused
         # by service credentials (2.2.1), avoiding duplicate active probes.
         emit_progress(
-            job_id, "ports", "Running §2.2.1 / §2.2.2 / §2.9.3 / §2.10.2 service checks...", 62
+            job_id,
+            "ports",
+            "Running §2.2.1 / §2.2.2 / §2.9.3 / §2.10.2 service checks...",
+            62,
         )
         logger.debug("[STAGE] SP-151-5 §2.2 port/service checks")
         _open_ports = open_ports_checker.run_2_2_1(scan_data)
-        results["mts_2_2_2_known_exploits"] = known_exploits_checker.run_2_2_2(scan_data)
+        results["mts_2_2_2_known_exploits"] = known_exploits_checker.run_2_2_2(
+            scan_data
+        )
         _service_creds = service_creds_checker.run_2_2_1(
             scan_data,
             fingerprints=results["mts_2_2_2_known_exploits"].get("fingerprints"),
         )
         results["mts_2_2_1_open_ports"] = _merge_2_2_1(_open_ports, _service_creds)
-        results["mts_2_9_3_debug_interfaces"] = debug_interfaces_checker.run_2_9_3(scan_data)
-        results["mts_2_10_2_disabled_services"] = disabled_svc_checker.run_2_10_2(scan_data)
+        results["mts_2_9_3_debug_interfaces"] = debug_interfaces_checker.run_2_9_3(
+            scan_data
+        )
+        results["mts_2_10_2_disabled_services"] = disabled_svc_checker.run_2_10_2(
+            scan_data
+        )
         emit_progress(job_id, "ports", "Port/service checks complete", 65)
 
         # ── 6. SP-151-5 §2.5 Communications / TLS Checks ─────────────────
@@ -444,9 +455,15 @@ def run_audit(job_id: str, target: str, options: dict):
         )
         if firmware_dir:
             results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(firmware_dir)
-            results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(firmware_dir=firmware_dir)
-            results["mts_2_4_2_downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
-            results["mts_2_4_3_signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
+            results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(
+                firmware_dir=firmware_dir
+            )
+            results["mts_2_4_2_downgrade_protection"] = downgrade_checker.run_2_4_2(
+                firmware_dir
+            )
+            results["mts_2_4_3_signature_verify"] = sig_verify_checker.run_2_4_3(
+                firmware_dir
+            )
         else:
             results["mts_2_3_2_account_audit"] = _manual_check(
                 "2.3.2",
@@ -488,7 +505,9 @@ def run_audit(job_id: str, target: str, options: dict):
                 "Provide firmware_path to run this check",
             )
         if update_url:
-            results["mts_2_4_1_channel_security"] = channel_checker.run_2_4_1(update_url)
+            results["mts_2_4_1_channel_security"] = channel_checker.run_2_4_1(
+                update_url
+            )
         else:
             results["mts_2_4_1_channel_security"] = _manual_check(
                 "2.4.1",
@@ -528,25 +547,40 @@ def run_audit(job_id: str, target: str, options: dict):
                 portal_url, protected_paths or None
             )
             results["mts_2_6_3_sql_injection"] = sql_checker.run_2_6_3(
-                portal_url, p_user, p_pass, prior_crawl=prior_crawl,
+                portal_url,
+                p_user,
+                p_pass,
+                prior_crawl=prior_crawl,
             )
             results["mts_2_6_4_command_injection"] = cmd_checker.run_2_6_4(
-                portal_url, p_user, p_pass, prior_crawl=prior_crawl,
+                portal_url,
+                p_user,
+                p_pass,
+                prior_crawl=prior_crawl,
             )
-            results["mts_2_6_5_session_security"] = session_checker.run_2_6_5(portal_url, p_user, p_pass)
-            results["mts_2_6_6_xss"] = xss_checker.run_2_6_6(portal_url, p_user, p_pass, prior_crawl=prior_crawl)
+            results["mts_2_6_5_session_security"] = session_checker.run_2_6_5(
+                portal_url, p_user, p_pass
+            )
+            results["mts_2_6_6_xss"] = xss_checker.run_2_6_6(
+                portal_url, p_user, p_pass, prior_crawl=prior_crawl
+            )
             results["mts_2_10_4_wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
             emit_progress(job_id, "portal", "Portal checks complete", 88)
 
             # §2.10.3 / §2.10.1 — run while session is clean (brute-force last)
             emit_progress(
-                job_id, "auth", "Running §2.8.1 / §2.10.1 / §2.10.3 authentication checks...", 89
+                job_id,
+                "auth",
+                "Running §2.8.1 / §2.10.1 / §2.10.3 authentication checks...",
+                89,
             )
-            results["mts_2_10_3_password_complexity"] = password_complexity_checker.run_2_10_3(
-                portal_url, p_user, p_pass
+            results["mts_2_10_3_password_complexity"] = (
+                password_complexity_checker.run_2_10_3(portal_url, p_user, p_pass)
             )
             # §2.10.1: WPS — use §2.10.2 result to inform WPS status
-            wps_detected = results.get("mts_2_10_2_wps_status", {}).get("wps_detected", False)
+            wps_detected = results.get("mts_2_10_2_wps_status", {}).get(
+                "wps_detected", False
+            )
             results["mts_2_10_1_wps_pin"] = wps_pin_tester.run_2_10_1(
                 portal_url=portal_url,
                 wps_detected=wps_detected,
@@ -555,7 +589,9 @@ def run_audit(job_id: str, target: str, options: dict):
             )
 
             # §2.4.4: Tampered firmware rejection test (needs portal)
-            results["mts_2_4_4_tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, p_user, p_pass)
+            results["mts_2_4_4_tampered_firmware"] = tampered_fw_tester.run_2_4_4(
+                portal_url, p_user, p_pass
+            )
 
             # §2.8.1: Brute-force lockout — intentionally last so that repeated
             # failed login attempts do not lock out the account before the checks
@@ -648,7 +684,9 @@ def run_audit(job_id: str, target: str, options: dict):
             emit_progress(
                 job_id, "telemetry", "Analysing §2.5.4 network telemetry...", 91
             )
-            _telemetry = telemetry_checker.run_2_5_4(traffic_log=None, pcap_path=pcap_path)
+            _telemetry = telemetry_checker.run_2_5_4(
+                traffic_log=None, pcap_path=pcap_path
+            )
             external_connections = _telemetry.get("external_connections", [])
             _enc = (
                 data_encryption_checker.run_2_5_4(external_connections)
@@ -1094,14 +1132,22 @@ def firmware_analyse():
         results["mts_2_3_1_firmware_retrieval"] = firmware_retrieval_checker.run_2_3_1(
             firmware_dir=firmware_dir, update_url=update_url
         )
-        results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(firmware_dir, declared_accounts)
+        results["mts_2_3_2_account_audit"] = account_auditor.run_2_3_2(
+            firmware_dir, declared_accounts
+        )
         results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(
             firmware_dir=firmware_dir, ps_aux_output=ps_aux_output
         )
-        results["mts_2_4_2_downgrade_protection"] = downgrade_checker.run_2_4_2(firmware_dir)
-        results["mts_2_4_3_signature_verify"] = sig_verify_checker.run_2_4_3(firmware_dir)
+        results["mts_2_4_2_downgrade_protection"] = downgrade_checker.run_2_4_2(
+            firmware_dir
+        )
+        results["mts_2_4_3_signature_verify"] = sig_verify_checker.run_2_4_3(
+            firmware_dir
+        )
     elif ps_aux_output:
-        results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(ps_aux_output=ps_aux_output)
+        results["mts_2_3_3_process_audit"] = process_auditor.run_2_3_3(
+            ps_aux_output=ps_aux_output
+        )
 
     if firmware_path:
         _enc = fw_encryption_checker.run_2_4_5(firmware_path)
@@ -1172,7 +1218,9 @@ def portal_check():
         prior_crawl = None
 
     if want("auth_bypass"):
-        results["mts_2_6_2_auth_bypass"] = auth_bypass_checker.run_2_6_2(portal_url, protected)
+        results["mts_2_6_2_auth_bypass"] = auth_bypass_checker.run_2_6_2(
+            portal_url, protected
+        )
     if want("sql_injection"):
         results["mts_2_6_3_sql_injection"] = sql_checker.run_2_6_3(
             portal_url, username, password, prior_crawl=prior_crawl
@@ -1182,14 +1230,18 @@ def portal_check():
             portal_url, username, password, prior_crawl=prior_crawl
         )
     if want("session_security"):
-        results["mts_2_6_5_session_security"] = session_checker.run_2_6_5(portal_url, username, password)
+        results["mts_2_6_5_session_security"] = session_checker.run_2_6_5(
+            portal_url, username, password
+        )
     if want("xss"):
-        results["mts_2_6_6_xss"] = xss_checker.run_2_6_6(portal_url, username, password, prior_crawl=prior_crawl)
+        results["mts_2_6_6_xss"] = xss_checker.run_2_6_6(
+            portal_url, username, password, prior_crawl=prior_crawl
+        )
     if want("wlan_isolation"):
         results["mts_2_10_4_wlan_isolation"] = wlan_checker.run_2_10_4(portal_url)
     if want("password_complexity"):
-        results["mts_2_10_3_password_complexity"] = password_complexity_checker.run_2_10_3(
-            portal_url, username, password
+        results["mts_2_10_3_password_complexity"] = (
+            password_complexity_checker.run_2_10_3(portal_url, username, password)
         )
     if want("breach_corpus"):
         results["mts_2_8_3_breach_corpus"] = breach_corpus_checker.run_2_8_3(password)
@@ -1198,7 +1250,9 @@ def portal_check():
             portal_url=portal_url, username=username, password=password
         )
     if want("tampered_firmware"):
-        results["mts_2_4_4_tampered_firmware"] = tampered_fw_tester.run_2_4_4(portal_url, username, password)
+        results["mts_2_4_4_tampered_firmware"] = tampered_fw_tester.run_2_4_4(
+            portal_url, username, password
+        )
     # Brute-force last — repeated failed attempts may trigger lockout, which
     # would break all authenticated checks above if run earlier.
     if want("brute_force"):

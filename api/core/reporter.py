@@ -46,31 +46,14 @@ class ReportGenerator:
         results = job.get("results", {})
         timestamp = job.get("completed_at")
 
-        vulns = results.get("vulnerabilities", {})
         ai = results.get("ai_analysis", {})
         scan = results.get("scan", {})
-        exploits = results.get("exploits", {})
         cls = results.get("cls_compliance", {})
         static = results.get("static_analysis", {})
 
-        findings = vulns.get("findings", [])
         hosts = scan.get("hosts", [])
         risk = ai.get("risk_score", 0)
         risk_color = "#ff2d55" if risk >= 70 else "#ff9500" if risk >= 40 else "#34c759"
-
-        # Findings rows
-        finding_rows = ""
-        for f in findings:
-            color = SEVERITY_COLORS.get(f.get("severity", "LOW"), "#636e72")
-            finding_rows += f"""
-            <tr>
-                <td><span class="badge" style="background:{color}">{_esc(f.get('severity','?'))}</span></td>
-                <td><code>{_esc(f.get('cve_id','N/A'))}</code></td>
-                <td>{_esc(f.get('ip',''))}</td>
-                <td>{_esc(f.get('description',''))}</td>
-                <td>{_esc(f.get('cvss','N/A'))}</td>
-                <td class="patch-cell">{_esc(f.get('patch',''))}</td>
-            </tr>"""
 
         # Hosts table
         host_rows = ""
@@ -83,19 +66,6 @@ class ReportGenerator:
                 <td>{_esc(h.get('vendor',''))}</td>
                 <td>{_esc(h.get('os',{}).get('name','Unknown'))}</td>
                 <td><code>{ports_str}</code></td>
-            </tr>"""
-
-        # Exploit rows
-        exploit_rows = ""
-        for ex in (exploits or {}).get("tests", []):
-            icon = "&#x2705;" if ex["confirmed"] else "&#x274C;"
-            color = SEVERITY_COLORS.get(ex.get("severity", "INFO"), "#636e72")
-            exploit_rows += f"""
-            <tr>
-                <td>{icon} {_esc(ex['test'])}</td>
-                <td>{_esc(ex['ip'])}:{_esc(ex['port'])}</td>
-                <td><span class="badge" style="background:{color}">{_esc(ex.get('severity',''))}</span></td>
-                <td>{_esc(ex.get('detail',''))}</td>
             </tr>"""
 
         # AI section
@@ -127,9 +97,8 @@ class ReportGenerator:
         sp151_html, sp151_evidence = self._build_sp151_html(results)
 
         # Evidence appendix
-        exploit_tests = (exploits or {}).get("tests", [])
         appendix_html = self._build_evidence_appendix_html(
-            scan, sp151_evidence, cls_evidence, static_evidence, exploit_tests
+            scan, sp151_evidence, cls_evidence, static_evidence
         )
 
         return f"""<!DOCTYPE html>
@@ -280,28 +249,6 @@ class ReportGenerator:
       {ai_html}
     </div>
   </div>
-
-  <!-- Vulnerabilities -->
-  <div class="section">
-    <div class="section-header"><h2>&#x1F534; VULNERABILITY FINDINGS ({vulns.get('total',0)})</h2></div>
-    <div class="section-body">
-      <table>
-        <tr><th>Severity</th><th>CVE / ID</th><th>Host</th><th>Description</th><th>CVSS</th><th>Remediation</th></tr>
-        {finding_rows or '<tr><td colspan="6" style="text-align:center;color:#3fb950">&#x2705; No vulnerabilities detected</td></tr>'}
-      </table>
-    </div>
-  </div>
-
-  <!-- Exploit Tests -->
-  {f'''<div class="section">
-    <div class="section-header"><h2>&#x1F9EA; EXPLOIT VALIDATION TESTS ({(exploits or {{}}).get("confirmed",0)}/{(exploits or {{}}).get("total",0)} confirmed)</h2></div>
-    <div class="section-body">
-      <table>
-        <tr><th>Test</th><th>Target</th><th>Severity</th><th>Result</th></tr>
-        {exploit_rows}
-      </table>
-    </div>
-  </div>''' if exploits else ''}
 
   <!-- Detailed Evidence Appendix -->
   {appendix_html}
@@ -591,22 +538,19 @@ class ReportGenerator:
         sp151_evidence: list,
         cls_evidence: list,
         static_evidence: list,
-        exploit_tests: list | None = None,
     ) -> str:
         """
         Build the Detailed Evidence Appendix section at the bottom of the report.
         SP-151-5 evidence is now inline under each check, so the appendix covers:
         Port scan → SP-151-4 Network → SP-151-4 Static → Exploit Validation
         """
-        exploit_tests = exploit_tests or []
-        exploit_with_steps = [t for t in exploit_tests if t.get("test_steps")]
 
         has_scan = scan.get("command") or scan.get("raw_output")
         has_cls = bool(cls_evidence)
         has_static = bool(static_evidence)
-        has_exploit = bool(exploit_with_steps)
 
-        if not (has_scan or has_cls or has_static or has_exploit):
+
+        if not (has_scan or has_cls or has_static):
             return ""
 
         body = ""
@@ -653,31 +597,6 @@ class ReportGenerator:
                   <div class="appendix-test-header">
                     <span class="appendix-test-id">{_esc(item['id'])}</span>
                     <span class="appendix-test-title">{_esc(item['title'])}</span>
-                  </div>
-                  <div class="appendix-test-body">{ev_html}{steps_html}</div>
-                </div>"""
-
-        # Exploit validation evidence
-        if exploit_with_steps:
-            body += '<div class="group-header" style="margin-top:24px">Exploit Validation</div>'
-            for t in exploit_with_steps:
-                test_name = t.get("test", "")
-                ip = t.get("ip", "")
-                port = t.get("port", 0)
-                detail = t.get("detail", "")
-                ev_str = t.get("evidence", "")
-                steps_html = self._steps_html(t.get("test_steps", []))
-                ev_html = (
-                    f'<pre class="evidence-code">{_esc(ev_str)}</pre>'
-                    if ev_str
-                    else ""
-                )
-                target_str = f"{ip}:{port}" if port else ip
-                body += f"""
-                <div class="appendix-test">
-                  <div class="appendix-test-header">
-                    <span class="appendix-test-id" style="min-width:120px">{_esc(test_name)}</span>
-                    <span class="appendix-test-title">{_esc(target_str)} — {_esc(detail)}</span>
                   </div>
                   <div class="appendix-test-body">{ev_html}{steps_html}</div>
                 </div>"""

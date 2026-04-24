@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { esc, resultClassName, order, complianceColor } from '@/utils/helpers'
 import { AuditResults, SP151Check, RESULT, TestStep } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
+import { EvidenceStep } from './evidence'
 
 interface Sp151ResultProps {
   results: AuditResults
@@ -175,31 +176,7 @@ function CheckRow({ check }: { check: SP151Check }) {
               EVIDENCE STEPS
             </div>
             {check.test_steps.map((s: TestStep, i: number) => (
-              <div
-                key={i}
-                className="border-border2 bg-bg mb-1.5 rounded border font-mono text-[0.76em]"
-              >
-                <div className="border-border2 border-b px-2.5 py-1.25 text-[#79c0ff]">
-                  <span className="text-muted mr-1.5">→</span>
-                  {esc(s.action)}
-                </div>
-                <div className="text-text px-2.5 py-1.25 break-all whitespace-pre-wrap">
-                  <span className="text-muted mr-1.5">←</span>
-                  {esc(s.response)}
-                </div>
-                {s.verdict && (
-                  <div
-                    className={clsx(
-                      'border-border2 border-t px-2.5 py-1 text-[0.9em]',
-                      s.verdict.startsWith('FAIL') || s.verdict.startsWith('WARN')
-                        ? 'text-red'
-                        : 'text-green'
-                    )}
-                  >
-                    {esc(s.verdict)}
-                  </div>
-                )}
-              </div>
+              <EvidenceStep key={i} step={s} />
             ))}
           </>
         )}

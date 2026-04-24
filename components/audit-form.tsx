@@ -2,7 +2,7 @@ import { ChangeEvent, useRef, useState } from 'react'
 import { Button } from '@/components/button'
 import clsx from 'clsx'
 import { Input } from '@/components/input'
-import { Questionnaire, StaticAnalyser } from '@/components/static-analyser'
+import { Questionnaire, DeclarationForm } from '@/components/declaration-form'
 
 export type AuditFormData = {
   vendor_url?: string
@@ -200,7 +200,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
             showQuestionaire ? 'block' : 'hidden'
           )}
         >
-          <StaticAnalyser
+          <DeclarationForm
             data={formData.questionaire ?? {}}
             onChange={handleQuestionaireChange}
           />

@@ -57,19 +57,6 @@ export interface StoredFinding {
   cls_provision: string
 }
 
-export interface ExploitTest {
-  confirmed: boolean
-  test: string
-  ip: string
-  port: number
-  severity: SEVERITY
-  detail: string
-}
-
-export interface ExploitResults {
-  tests?: ExploitTest[]
-}
-
 export interface AiAnalysis {
   risk_score?: number
   attack_paths?: string[]
@@ -177,11 +164,9 @@ export interface SP151Check {
 
 export interface AuditResults {
   scan?: { hosts?: unknown[] }
-  vulnerabilities?: VulnResults
   cls_compliance?: CLSCompliance
   static_analysis?: StaticAnalysis | null
   ai_analysis?: AiAnalysis
-  exploits?: ExploitResults | null
   // MTS §2.2 Port / Service
   mts_2_2_1_open_ports?: SP151Check
   mts_2_2_2_known_exploits?: SP151Check

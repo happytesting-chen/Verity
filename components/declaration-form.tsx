@@ -1,5 +1,6 @@
 import { ChangeEvent } from 'react'
 import { boolToString } from '@/utils/helpers'
+import { Input } from '@/components/input'
 
 export type Questionnaire = {
   force_password_change_on_init?: boolean
@@ -40,12 +41,12 @@ export type Questionnaire = {
   personal_data_encryption_algorithm?: string
 }
 
-interface StaticAnalyserProps {
+interface DeclarationFormProps {
   data: Questionnaire
   onChange: (data: Questionnaire) => void
 }
 
-export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
+export const DeclarationForm = ({ data, onChange }: DeclarationFormProps) => {
   const handleCheckboxChange = (event: ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = event.target
     onChange({
@@ -108,8 +109,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Password generation method
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="password_generation_method"
             value={data.password_generation_method ?? ''}
             onChange={handleInputChange}
@@ -118,8 +119,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Password generation location
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="password_generation_location"
             value={data.password_generation_location ?? ''}
             onChange={handleInputChange}
@@ -128,8 +129,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             10 sample pre-loaded passwords (comma-separated)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="sample_passwords"
             value={data.sample_passwords ?? ''}
             onChange={handleInputChange}
@@ -138,8 +139,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Public info available per device (for relatability check)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="public_info_references"
             value={data.public_info_references ?? ''}
             onChange={handleInputChange}
@@ -168,8 +169,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Rollback mechanism
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="rollback_mechanism"
             value={data.rollback_mechanism ?? ''}
             onChange={handleInputChange}
@@ -191,8 +192,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Firmware integrity check method
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="firmware_integrity_check"
             value={data.firmware_integrity_check ?? ''}
             onChange={handleInputChange}
@@ -221,8 +222,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Trust relationship type for update verification
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="update_trust_relationship_type"
             value={data.update_trust_relationship_type ?? ''}
             onChange={handleInputChange}
@@ -231,8 +232,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Cryptographic algorithm used
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="update_crypto_algorithm"
             value={data.update_crypto_algorithm ?? ''}
             onChange={handleInputChange}
@@ -306,8 +307,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Storage mechanism description
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="sensitive_storage_mechanism"
             value={data.sensitive_storage_mechanism ?? ''}
             onChange={handleInputChange}
@@ -316,8 +317,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Password hash algorithm (if passwords stored)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="password_hash_algorithm"
             value={data.password_hash_algorithm ?? ''}
             onChange={handleInputChange}
@@ -326,8 +327,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Other sensitive parameters stored (comma-separated)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="other_sensitive_parameters"
             value={data.other_sensitive_parameters ?? ''}
             onChange={handleInputChange}
@@ -356,8 +357,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Types of hard-coded identifiers (comma-separated)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="hardcoded_id_types"
             value={data.hardcoded_id_types ?? ''}
             onChange={handleInputChange}
@@ -366,8 +367,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Tamper-resistance mechanism
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="hardcoded_id_tamper_mechanism"
             value={data.hardcoded_id_tamper_mechanism ?? ''}
             onChange={handleInputChange}
@@ -444,8 +445,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Generation method for critical security parameters
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="critical_params_generation_method"
             value={data.critical_params_generation_method ?? ''}
             onChange={handleInputChange}
@@ -455,8 +456,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
             SHA-256 hashes of public keys from 5+ different device units
             (comma-separated)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="sample_key_hashes"
             value={data.sample_key_hashes ?? ''}
             onChange={handleInputChange}
@@ -484,8 +485,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Types of personal data transmitted (comma-separated)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="personal_data_transmitted"
             value={data.personal_data_transmitted ?? ''}
             onChange={handleInputChange}
@@ -494,8 +495,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Personal data transmission channels (comma-separated)
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="personal_data_transmission_channels"
             value={data.personal_data_transmission_channels ?? ''}
             onChange={handleInputChange}
@@ -517,8 +518,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             TLS version
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="personal_data_tls_version"
             value={data.personal_data_tls_version ?? ''}
             onChange={handleInputChange}
@@ -527,8 +528,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Cipher suite
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="personal_data_cipher_suite"
             value={data.personal_data_cipher_suite ?? ''}
             onChange={handleInputChange}
@@ -537,8 +538,8 @@ export const StaticAnalyser = ({ data, onChange }: StaticAnalyserProps) => {
           <label className="text-muted mt-2 mb-1 block font-mono text-[0.73em]">
             Encryption algorithm for personal data at rest
           </label>
-          <input
-            className="bg-bg border-border2 text-text placeholder:text-muted focus:border-accent mb-1.5 w-full rounded-md border px-2.75 py-2.25 font-mono text-[0.88em] transition-colors outline-none"
+          <Input
+            className="mb-1.5"
             name="personal_data_encryption_algorithm"
             value={data.personal_data_encryption_algorithm ?? ''}
             onChange={handleInputChange}
