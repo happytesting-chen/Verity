@@ -54,10 +54,8 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
 # ── Module Instances ──────────────────────────────────────────────────────────
 scanner = NetworkScanner()
-vuln_checker = VulnerabilityChecker()
 ai_engine = AIEngine()
 reporter = ReportGenerator(REPORT_DIR)
-exploit = ExploitTester()
 cls_checker = CLSChecker()
 static_analyzer = StaticAnalyzer()
 
@@ -337,24 +335,9 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 2. Service & Banner Grab (removed) ────────────────────────────
 
-        # ── 3. Vulnerability Check ────────────────────────────────────────
-        emit_progress(job_id, "vuln", "Checking vulnerability databases...", 35)
-        logger.debug("[STAGE] Vulnerability check against local CVE database")
-        vuln_data = vuln_checker.check(scan_data)
-        results["vulnerabilities"] = vuln_data
-        emit_progress(
-            job_id,
-            "vuln",
-            f"Found {vuln_data.get('total', 0)} potential vulnerability/ies",
-            60,
-        )
+        # ── 3. Vulnerability Check (Removed) ──────────────────────────────
 
-        # ── 3. Exploit Testing (safe / non-destructive) ───────────────────
-        if options.get("test_exploits", False):
-            emit_progress(job_id, "exploit", "Running safe exploit tests...", 62)
-            exploit_data = exploit.test(scan_data, vuln_data)
-            results["exploits"] = exploit_data
-            emit_progress(job_id, "exploit", "Exploit testing complete", 68)
+        # ── 4. Exploit Testing (safe / non-destructive) (Removed) ──────────
 
         # ── 5. SP-151-5 §2.2 / §2.9 / §2.10 Port / Service Checks ──────────
         # Known exploits (2.2.2) runs first so its fingerprints can be reused
@@ -802,7 +785,6 @@ def start_audit():
 
     job_id = str(uuid.uuid4())
     options = {
-        "test_exploits": data.get("test_exploits", False),
         "vendor_url": data.get("vendor_url", ""),
         "firmware_path": _resolve_file_id(data.get("firmware_bin_file_id")),
         "firmware_dir": _resolve_file_id(data.get("firmware_zip_file_id")),
@@ -899,24 +881,6 @@ def ai_query():
     context = jobs.get(job_id, {}).get("results") if job_id else None
     answer = ai_engine.query(question, context)
     return jsonify({"answer": answer})
-
-
-@app.route("/api/ai/exploit", methods=["POST"])
-def ai_exploit():
-    """
-    Generate a proof-of-concept exploit / verification script for a finding.
-    Uses the local Ollama GPU model. Safe — generates verification scripts only,
-    not weaponised payloads. Output is for authorised pen-testing use only.
-    """
-    data = request.json or {}
-    finding = data.get("finding", {})
-    job_id = data.get("job_id")
-
-    if not finding:
-        return jsonify({"error": "No finding data provided"}), 400
-
-    exploit_code = ai_engine.generate_exploit(finding)
-    return jsonify({"exploit": exploit_code})
 
 
 @app.route("/api/status", methods=["GET"])

@@ -10,7 +10,6 @@ import {
   DiscoverResponse,
   AuditJob,
   SystemStatus,
-  StoredFinding,
   ErrorEvent,
   Host,
   ErrorResponse,
@@ -192,54 +191,6 @@ export default function Home() {
       }
     }
     refreshJobs()
-  }
-
-  // ── AI Exploit Generator ───────────────────────────────────────────────────
-  function openExploitModal(finding: StoredFinding): void {
-    const backdrop = document.getElementById('xmodal-backdrop')!
-    const pre = document.getElementById('xmodal-pre')!
-    const meta = document.getElementById('xmodal-meta')!
-    const spin = document.getElementById('xmodal-spin') as HTMLElement
-    const title = document.getElementById('xmodal-title')!
-    pre.textContent = ''
-    meta.textContent = `Finding: ${finding.cve_id || 'MISC'}  |  Target: ${finding.ip || 'unknown'}  |  Severity: ${finding.severity || '?'}  |  CLS §${finding.cls_provision || '?'}`
-    title.textContent = '🔥 AI Exploit Generator — Generating…'
-    spin.style.display = 'inline-block'
-    backdrop.classList.remove('hidden')
-    backdrop.classList.add('flex')
-    document.body.style.overflow = 'hidden'
-  }
-  function closeExploitModal(event: React.MouseEvent): void {
-    if (event && event.target !== document.getElementById('xmodal-backdrop')) {
-      return
-    }
-    const backdrop = document.getElementById('xmodal-backdrop')!
-    backdrop.classList.add('hidden')
-    backdrop.classList.remove('flex')
-    document.body.style.overflow = ''
-  }
-
-  function copyExploitOutput(): void {
-    const text = document.getElementById('xmodal-pre')!.textContent
-    if (!text) {
-      return
-    }
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        const btn = document.querySelector('#xmodal .bg-accent\\/10') as HTMLElement
-        const orig = btn.textContent
-        btn.textContent = '✅ Copied!'
-        setTimeout(() => (btn.textContent = orig), 2000)
-      })
-      .catch(() => {
-        const ta = document.createElement('textarea')
-        ta.value = text
-        document.body.appendChild(ta)
-        ta.select()
-        document.execCommand('copy')
-        document.body.removeChild(ta)
-      })
   }
 
   // ── Job list ───────────────────────────────────────────────────────────────
@@ -427,7 +378,6 @@ export default function Home() {
             {displayJob && (
               <AuditResult
                 job={displayJob}
-                openExploitModal={openExploitModal}
                 onDelete={() => {
                   setDisplayJob(null)
                   refreshJobs()
@@ -435,53 +385,6 @@ export default function Home() {
               />
             )}
             {activeJob == null && displayJob == null && <EmptyState />}
-          </div>
-        </div>
-      </div>
-
-      {/* AI Exploit Generator Modal */}
-      <div
-        className="fixed inset-0 z-1000 hidden items-start justify-center overflow-y-auto bg-black/85 px-5 py-10"
-        id="xmodal-backdrop"
-        onClick={(event) => closeExploitModal(event)}
-      >
-        <div
-          className="bg-surface border-red/50 w-full max-w-225 shrink-0 rounded-xl border shadow-[0_0_60px_rgba(255,45,85,.2)]"
-          id="xmodal"
-        >
-          <div className="border-red/20 flex items-center gap-3 rounded-t-xl border-b bg-[#0a0e1a] px-5 py-4">
-            <span
-              className="border-red/30 border-t-red hidden h-4.5 w-4.5 shrink-0 animate-spin rounded-full border-2"
-              id="xmodal-spin"
-            ></span>
-            <span
-              className="text-red flex-1 font-mono text-[0.9em] tracking-[2px] uppercase"
-              id="xmodal-title"
-            >
-              🔥 AI Exploit Generator
-            </span>
-            <button
-              className="bg-accent/10 border-accent/30 text-accent hover:bg-accent/20 cursor-pointer rounded border px-3 py-1 font-mono text-[0.8em] transition-all"
-              onClick={() => copyExploitOutput()}
-            >
-              📋 Copy All
-            </button>
-            <button
-              className="border-border2 text-muted hover:border-red hover:text-red cursor-pointer rounded border bg-transparent px-3 py-1 font-mono text-[0.8em] transition-all"
-              onClick={(event) => closeExploitModal(event)}
-            >
-              ✕ Close
-            </button>
-          </div>
-          <div
-            className="bg-bg text-muted border-border border-b px-5 py-2.5 font-mono text-[0.75em]"
-            id="xmodal-meta"
-          ></div>
-          <div className="bg-bg min-h-50 rounded-b-xl p-5">
-            <pre
-              className="text-text m-0 font-mono text-[0.82em] leading-[1.7] wrap-break-word whitespace-pre-wrap"
-              id="xmodal-pre"
-            ></pre>
           </div>
         </div>
       </div>

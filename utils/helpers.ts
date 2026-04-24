@@ -14,6 +14,10 @@ export function boolToString(val: boolean | undefined): string {
   return ''
 }
 
+export const complianceColor = (percentage: number) => {
+  return percentage >= 80 ? 'green' : percentage >= 50 ? 'orange' : 'red'
+}
+
 export function toggleProv(id: string): void {
   const normalized = id.replace(/\./g, '_')
   const el = document.getElementById(`prov-${normalized}`)
