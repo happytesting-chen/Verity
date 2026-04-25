@@ -11,7 +11,7 @@ const CheckText = ({ text, type }: { text: string; type: CheckTextType }) => {
   return (
     <div
       className={clsx(
-        'text-text py-0.5 font-mono text-[0.8em]',
+        'py-0.5 font-mono text-[0.8em]',
         type == 'issue' ? 'text-red' : type == 'evidence' ? 'text-green' : 'text-text'
       )}
     >
