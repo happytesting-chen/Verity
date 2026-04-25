@@ -111,6 +111,13 @@ jobs = {
             static_analysis: { ... },
             ai_analysis: { ... },
             mts_*,
+            summary: {
+              passed: num,
+              failed: num,
+              warning: num,
+              manual: num,
+              total: num,
+            },
         },
         error,
     },
@@ -134,6 +141,47 @@ if reports_path.is_dir():
         logger.debug(f"Found saved report for job ID: {job_id}")
         with open(item.absolute(), "r") as file:
             jobs[job_id] = json.loads(file.read())
+
+# MTS keys that are registered in frontend
+mts_keys = [
+    "mts_2_2_1_open_ports",
+    "mts_2_2_2_known_exploits",
+    "mts_2_3_1_firmware_retrieval",
+    "mts_2_3_2_account_audit",
+    "mts_2_3_3_process_audit",
+    "mts_2_4_1_channel_security",
+    "mts_2_4_2_downgrade_protection",
+    "mts_2_4_3_signature_verify",
+    "mts_2_4_4_tampered_firmware",
+    "mts_2_4_5_firmware_encryption",
+    "mts_2_5_1_secure_protocols",
+    "mts_2_5_2_mgmt_encryption",
+    "mts_2_5_3_tls_quality",
+    "mts_2_5_4_telemetry",
+    "mts_2_6_1_endpoint_discovery",
+    "mts_2_6_2_auth_bypass",
+    "mts_2_6_3_sql_injection",
+    "mts_2_6_4_command_injection",
+    "mts_2_6_5_session_security",
+    "mts_2_6_6_xss",
+    "mts_2_7_1_mobile_app_binary",
+    "mts_2_7_2_mobile_app_data_storage",
+    "mts_2_7_3_mobile_app_network_security",
+    "mts_2_7_4_mobile_app_authentication",
+    "mts_2_7_5_mobile_app_platform_interaction",
+    "mts_2_7_6_mobile_app_code_quality",
+    "mts_2_8_1_brute_force",
+    "mts_2_8_3_breach_corpus",
+    "mts_2_9_1_physical_tamper_resistance",
+    "mts_2_9_2_sca_and_fault_injection",
+    "mts_2_9_3_jtag_uart_debug_port_testing",
+    "mts_2_9_4_unnecessary_exposed_physical_interfaces",
+    "mts_2_9_5_usb_attack_surface_testing",
+    "mts_2_10_1_wps_pin",
+    "mts_2_10_2_disabled_services",
+    "mts_2_10_3_password_complexity",
+    "mts_2_10_4_wlan_isolation",
+]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -318,6 +366,7 @@ def run_audit(job_id: str, target: str, options: dict):
         jobs[job_id]["started_at"] = datetime.now().isoformat()
 
         results = {}
+        summary = Summary()
 
         logger.debug(
             "[AUDIT] Starting job %s | target=%s | options=%s",
@@ -375,8 +424,12 @@ def run_audit(job_id: str, target: str, options: dict):
             job_id, "comms", "Running §2.5.1 / §2.5.2 / §2.5.3 comms checks...", 66
         )
         logger.debug("[STAGE] SP-151-5 §2.5 TLS/communications checks")
-        results["mts_2_5_1_secure_protocols"] = secure_protocols_checker.run_2_5_1(scan_data)
-        results["mts_2_5_2_mgmt_encryption"] = mgmt_encryption_checker.run_2_5_2(scan_data)
+        results["mts_2_5_1_secure_protocols"] = secure_protocols_checker.run_2_5_1(
+            scan_data
+        )
+        results["mts_2_5_2_mgmt_encryption"] = mgmt_encryption_checker.run_2_5_2(
+            scan_data
+        )
         results["mts_2_5_2_tls_version"] = tls_version_checker.run_2_5_2(scan_data)
         results["mts_2_5_2_tls_downgrade"] = tls_downgrade_checker.run_2_5_2(scan_data)
         results["mts_2_5_3_heartbleed"] = heartbleed_checker.run_2_5_3(scan_data)
@@ -403,13 +456,16 @@ def run_audit(job_id: str, target: str, options: dict):
             },
         )
         results["cls_compliance"] = cls_data
-        summary = cls_data.get("summary", {})
+        for check in cls_data.get("provisions", []):
+            if "result" in check:
+                summary.add(check.get("result"))
+        cls_summary = cls_data.get("summary", {})
         emit_progress(
             job_id,
             "cls",
-            f"CLS check: {summary.get('passed',0)} passed, "
-            f"{summary.get('failed',0)} failed, "
-            f"{summary.get('manual',0)} require manual review",
+            f"CLS check: {cls_summary.get('passed',0)} passed, "
+            f"{cls_summary.get('failed',0)} failed, "
+            f"{cls_summary.get('manual',0)} require manual review",
             75,
         )
 
@@ -429,6 +485,9 @@ def run_audit(job_id: str, target: str, options: dict):
             questionnaire=questionnaire,
         )
         results["static_analysis"] = static_data
+        for check in static_data.get("provisions", []):
+            if "result" in check:
+                summary.add(check.get("result"))
         s_summary = static_data.get("summary", {})
         emit_progress(
             job_id,
@@ -782,6 +841,12 @@ def run_audit(job_id: str, target: str, options: dict):
 
         # ── 13. Report Generation ─────────────────────────────────────────
         emit_progress(job_id, "report", "Generating report…", 97)
+
+        for key, value in results.items():
+            if key in mts_keys and "result" in value:
+                summary.add(value.get("result"))
+        results["summary"] = summary.to_dict()
+
         jobs[job_id]["completed_at"] = datetime.now().isoformat()
         jobs[job_id].update({"status": "completed", "results": results})
         reporter.generate(job_id, jobs[job_id])

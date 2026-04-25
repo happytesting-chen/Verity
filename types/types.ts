@@ -37,6 +37,14 @@ export interface AiAnalysis {
   provider?: string
 }
 
+export interface Summary {
+  passed: number
+  failed: number
+  warning: number
+  manual: number
+  total: number
+}
+
 export interface CLSSummary {
   compliance_pct?: number
   passed?: number
@@ -151,6 +159,7 @@ export interface AuditResults {
   mts_2_10_2_disabled_services?: AuditCheckType
   mts_2_10_3_password_complexity?: AuditCheckType
   mts_2_10_4_wlan_isolation?: AuditCheckType
+  summary: Summary
 }
 
 export interface AuditJobProgress {

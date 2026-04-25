@@ -8,21 +8,14 @@ import json
 import logging
 import html as _html
 
+from .summary import Summary
+
 logger = logging.getLogger(__name__)
 
 
 def _esc(value) -> str:
     """HTML-escape a value so it renders as text and cannot execute as markup."""
     return _html.escape(str(value) if value is not None else "")
-
-
-SEVERITY_COLORS = {
-    "CRITICAL": "#ff2d55",
-    "HIGH": "#ff9500",
-    "MEDIUM": "#ffcc00",
-    "LOW": "#34c759",
-    "INFO": "#636e72",
-}
 
 
 class ReportGenerator:
@@ -50,10 +43,17 @@ class ReportGenerator:
         scan = results.get("scan", {})
         cls = results.get("cls_compliance", {})
         static = results.get("static_analysis", {})
+        stats_summary: Summary = results.get("summary")
 
         hosts = scan.get("hosts", [])
-        risk = ai.get("risk_score", 0)
-        risk_color = "#ff2d55" if risk >= 70 else "#ff9500" if risk >= 40 else "#34c759"
+        compliance_pct = round(
+            stats_summary["passed"] / max(stats_summary["total"], 1) * 100, 1
+        )
+        compliance_color = (
+            "#34c759"
+            if compliance_pct >= 80
+            else "#ff9500" if compliance_pct >= 50 else "#ff2d55"
+        )
 
         # Hosts table
         host_rows = ""
@@ -76,8 +76,12 @@ class ReportGenerator:
             else "<p>AI analysis used built-in engine.</p>"
         )
         summary = _esc(ai.get("summary", "N/A"))
-        attack_paths_html = "".join(f"<li>{_esc(p)}</li>" for p in ai.get("attack_paths", []))
-        recs_html = "".join(f"<li>{_esc(r)}</li>" for r in ai.get("recommendations", []))
+        attack_paths_html = "".join(
+            f"<li>{_esc(p)}</li>" for p in ai.get("attack_paths", [])
+        )
+        recs_html = "".join(
+            f"<li>{_esc(r)}</li>" for r in ai.get("recommendations", [])
+        )
         compliance_html = "".join(
             f"<li>{_esc(c)}</li>" for c in ai.get("compliance_notes", [])
         )
@@ -128,12 +132,9 @@ class ReportGenerator:
   .badge{{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.75em;font-weight:bold;color:#fff}}
   .badge-pass{{background:#238636}} .badge-fail{{background:#da3633}} .badge-warn{{background:#d29922}} .badge-manual{{background:#636e72}}
   code{{background:#0d1117;padding:2px 6px;border-radius:3px;color:#79c0ff;font-size:.85em}}
-  .patch-cell{{color:#3fb950;font-size:.82em}}
   .ai-raw{{background:#0d1117;padding:20px;border-radius:6px;white-space:pre-wrap;word-break:break-word;color:#c9d1d9;font-size:.82em;max-height:600px;overflow-y:auto}}
   ul{{padding-left:20px}}
   li{{margin:6px 0;color:#c9d1d9}}
-  .risk-meter{{text-align:center;padding:20px}}
-  .risk-num{{font-size:4em;font-weight:bold;color:{risk_color}}}
   .footer{{text-align:center;padding:30px;color:#484f58;font-size:.8em}}
   .prov-row{{background:#161b22;border:1px solid #30363d;border-radius:6px;margin:8px 0;padding:12px 16px}}
   .prov-header{{display:flex;align-items:center;gap:10px;margin-bottom:6px}}
@@ -148,7 +149,7 @@ class ReportGenerator:
   .step-verdict-pass{{padding:4px 10px;color:#3fb950;border-top:1px solid #21262d;font-size:.9em}}
   .step-verdict-fail{{padding:4px 10px;color:#da3633;border-top:1px solid #21262d;font-size:.9em}}
   .summary-bar{{display:flex;gap:15px;margin:15px 0;flex-wrap:wrap}}
-  .summary-item{{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px 16px;text-align:center;min-width:80px}}
+  .summary-item{{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px 16px;text-align:center;min-width:105px}}
   .summary-item .val{{font-size:1.8em;font-weight:bold}} .summary-item .lbl{{font-size:.7em;color:#8b949e}}
   .group-header{{color:#58a6ff;font-size:.95em;font-weight:bold;margin:20px 0 8px;padding:8px 0;border-bottom:1px solid #30363d}}
   .appendix-test{{margin:16px 0;border:1px solid #30363d;border-radius:6px;overflow:hidden}}
@@ -175,28 +176,28 @@ class ReportGenerator:
   <!-- Score cards -->
   <div class="score-card">
     <div class="score-box">
-      <div class="num" style="color:{risk_color}">{risk}</div>
-      <div class="lbl">RISK SCORE /100</div>
+      <div class="num" style="color:{compliance_color}">{compliance_pct}</div>
+      <div class="lbl">COMPLIANCE</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#ff2d55">{vulns.get('critical',0)}</div>
-      <div class="lbl">CRITICAL</div>
+      <div class="num" style="color:#34c759">{stats_summary["passed"]}</div>
+      <div class="lbl">PASSED</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#ff9500">{vulns.get('high',0)}</div>
-      <div class="lbl">HIGH</div>
+      <div class="num" style="color:#ff2d55">{stats_summary["failed"]}</div>
+      <div class="lbl">FAILED</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#ffcc00">{vulns.get('medium',0)}</div>
-      <div class="lbl">MEDIUM</div>
+      <div class="num" style="color:#ff9500">{stats_summary["warning"]}</div>
+      <div class="lbl">PARTIAL</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#34c759">{vulns.get('low',0)}</div>
-      <div class="lbl">LOW</div>
+      <div class="num" style="color:#8b949e">{stats_summary["manual"]}</div>
+      <div class="lbl">MANUAL</div>
     </div>
     <div class="score-box">
-      <div class="num" style="color:#58a6ff">{len(hosts)}</div>
-      <div class="lbl">HOSTS</div>
+      <div class="num" style="color:#58a6ff">{stats_summary["total"]}</div>
+      <div class="lbl">TOTAL</div>
     </div>
   </div>
 
@@ -345,7 +346,7 @@ class ReportGenerator:
           <div class="summary-item"><div class="val" style="color:{pct_color}">{pct}%</div><div class="lbl">COMPLIANCE</div></div>
           <div class="summary-item"><div class="val" style="color:#3fb950">{passed}</div><div class="lbl">PASSED</div></div>
           <div class="summary-item"><div class="val" style="color:#da3633">{failed}</div><div class="lbl">FAILED</div></div>
-          <div class="summary-item"><div class="val" style="color:#d29922">{warning}</div><div class="lbl">WARNING</div></div>
+          <div class="summary-item"><div class="val" style="color:#d29922">{warning}</div><div class="lbl">PARTIAL</div></div>
           <div class="summary-item"><div class="val" style="color:#636e72">{manual}</div><div class="lbl">MANUAL</div></div>
           <div class="summary-item"><div class="val" style="color:#58a6ff">{total}</div><div class="lbl">TOTAL</div></div>
         </div>"""
@@ -406,41 +407,90 @@ class ReportGenerator:
           {"group": group_label, "checks": [{"id":..., "title":..., "evidence":[...], "steps":[...]}, ...]}
         """
         groups = [
-            ("2.2 — Ports and Services", [
-                "mts_2_2_1_open_ports", "mts_2_2_2_known_exploits",
-            ]),
-            ("2.3 — Firmware", [
-                "mts_2_3_1_firmware_retrieval", "mts_2_3_2_account_audit", "mts_2_3_3_process_audit",
-            ]),
-            ("2.4 — Firmware Updates", [
-                "mts_2_4_1_channel_security", "mts_2_4_2_downgrade_protection", "mts_2_4_3_signature_verify",
-                "mts_2_4_4_tampered_firmware", "mts_2_4_5_firmware_encryption",
-            ]),
-            ("2.5 — Communications", [
-                "mts_2_5_1_secure_protocols", "mts_2_5_2_mgmt_encryption",
-                "mts_2_5_3_heartbleed", "mts_2_5_3_poodle", "mts_2_5_4_telemetry",
-            ]),
-            ("2.6 — Configuration Portal", [
-                "mts_2_6_1_endpoint_discovery", "mts_2_6_2_auth_bypass", "mts_2_6_3_sql_injection",
-                "mts_2_6_4_command_injection", "mts_2_6_5_session_security", "mts_2_6_6_xss",
-            ]),
-            ("2.7 — Mobile Application", [
-                "mts_2_7_1_mobile_app_binary", "mts_2_7_2_mobile_app_data_storage",
-                "mts_2_7_3_mobile_app_network_security", "mts_2_7_4_mobile_app_authentication",
-                "mts_2_7_5_mobile_app_platform_interaction", "mts_2_7_6_mobile_app_code_quality",
-            ]),
-            ("2.8 — Authentication", [
-                "mts_2_8_1_brute_force", "mts_2_8_3_breach_corpus",
-            ]),
-            ("2.9 — Other Attacks", [
-                "mts_2_9_1_physical_tamper_resistance", "mts_2_9_2_sca_and_fault_injection",
-                "mts_2_9_3_jtag_debug_port_testing", "mts_2_9_3_uart_serial_console_testing",
-                "mts_2_9_4_unnecessary_exposed_physical_interfaces", "mts_2_9_5_usb_attack_surface_testing",
-            ]),
-            ("2.10 — Wireless / Access Control", [
-                "mts_2_10_1_wps_pin", "mts_2_10_2_disabled_services",
-                "mts_2_10_3_password_complexity", "mts_2_10_4_wlan_isolation",
-            ]),
+            (
+                "2.2 — Ports and Services",
+                [
+                    "mts_2_2_1_open_ports",
+                    "mts_2_2_2_known_exploits",
+                ],
+            ),
+            (
+                "2.3 — Firmware",
+                [
+                    "mts_2_3_1_firmware_retrieval",
+                    "mts_2_3_2_account_audit",
+                    "mts_2_3_3_process_audit",
+                ],
+            ),
+            (
+                "2.4 — Firmware Updates",
+                [
+                    "mts_2_4_1_channel_security",
+                    "mts_2_4_2_downgrade_protection",
+                    "mts_2_4_3_signature_verify",
+                    "mts_2_4_4_tampered_firmware",
+                    "mts_2_4_5_firmware_encryption",
+                ],
+            ),
+            (
+                "2.5 — Communications",
+                [
+                    "mts_2_5_1_secure_protocols",
+                    "mts_2_5_2_mgmt_encryption",
+                    "mts_2_5_3_heartbleed",
+                    "mts_2_5_3_poodle",
+                    "mts_2_5_4_telemetry",
+                ],
+            ),
+            (
+                "2.6 — Configuration Portal",
+                [
+                    "mts_2_6_1_endpoint_discovery",
+                    "mts_2_6_2_auth_bypass",
+                    "mts_2_6_3_sql_injection",
+                    "mts_2_6_4_command_injection",
+                    "mts_2_6_5_session_security",
+                    "mts_2_6_6_xss",
+                ],
+            ),
+            (
+                "2.7 — Mobile Application",
+                [
+                    "mts_2_7_1_mobile_app_binary",
+                    "mts_2_7_2_mobile_app_data_storage",
+                    "mts_2_7_3_mobile_app_network_security",
+                    "mts_2_7_4_mobile_app_authentication",
+                    "mts_2_7_5_mobile_app_platform_interaction",
+                    "mts_2_7_6_mobile_app_code_quality",
+                ],
+            ),
+            (
+                "2.8 — Authentication",
+                [
+                    "mts_2_8_1_brute_force",
+                    "mts_2_8_3_breach_corpus",
+                ],
+            ),
+            (
+                "2.9 — Other Attacks",
+                [
+                    "mts_2_9_1_physical_tamper_resistance",
+                    "mts_2_9_2_sca_and_fault_injection",
+                    "mts_2_9_3_jtag_debug_port_testing",
+                    "mts_2_9_3_uart_serial_console_testing",
+                    "mts_2_9_4_unnecessary_exposed_physical_interfaces",
+                    "mts_2_9_5_usb_attack_surface_testing",
+                ],
+            ),
+            (
+                "2.10 — Wireless / Access Control",
+                [
+                    "mts_2_10_1_wps_pin",
+                    "mts_2_10_2_disabled_services",
+                    "mts_2_10_3_password_complexity",
+                    "mts_2_10_4_wlan_isolation",
+                ],
+            ),
         ]
 
         all_checks = []
@@ -465,10 +515,10 @@ class ReportGenerator:
 
         html = f"""
         <div class="summary-bar">
-          <div class="summary-item"><div class="val" style="color:{pct_color}">{pct}%</div><div class="lbl">PASS RATE</div></div>
+          <div class="summary-item"><div class="val" style="color:{pct_color}">{pct}%</div><div class="lbl">COMPLIANCE</div></div>
           <div class="summary-item"><div class="val" style="color:#3fb950">{counts['PASS']}</div><div class="lbl">PASSED</div></div>
           <div class="summary-item"><div class="val" style="color:#da3633">{counts['FAIL']}</div><div class="lbl">FAILED</div></div>
-          <div class="summary-item"><div class="val" style="color:#d29922">{counts['WARNING']}</div><div class="lbl">WARNING</div></div>
+          <div class="summary-item"><div class="val" style="color:#d29922">{counts['WARNING']}</div><div class="lbl">PARTIAL</div></div>
           <div class="summary-item"><div class="val" style="color:#636e72">{counts['MANUAL']}</div><div class="lbl">MANUAL</div></div>
           <div class="summary-item"><div class="val" style="color:#58a6ff">{total}</div><div class="lbl">TOTAL</div></div>
         </div>"""
@@ -548,7 +598,6 @@ class ReportGenerator:
         has_scan = scan.get("command") or scan.get("raw_output")
         has_cls = bool(cls_evidence)
         has_static = bool(static_evidence)
-
 
         if not (has_scan or has_cls or has_static):
             return ""

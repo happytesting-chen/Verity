@@ -3,6 +3,7 @@ from .ai_services import AIEngine
 from .reporter import ReportGenerator
 from .cls_checker import CLSChecker
 from .static_analyzer import StaticAnalyzer
+from .summary import Summary
 
 # Sub-packages — CLS SP-151-5 modular test implementations
 from .checks import (

@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { complianceColor, esc, order } from '@/utils/helpers'
-import { AuditJob, AuditResults, RESULT, AuditCheckType } from '@/types/types'
+import { AuditJob } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
 import { StaticAnalysisResult } from '@/components/static-analysis-result'
 import { Sp151Result } from '@/components/sp151-result'
@@ -88,45 +88,10 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
   ] as const
   const hasMTS = job.results && mtsKeys.some((k) => k in job.results!)
 
-  const results = job.results
-  let sp151_stats: Record<RESULT, number> = {
-    PASS: 0,
-    FAIL: 0,
-    WARNING: 0,
-    MANUAL: 0,
-  }
-
-  if (results) {
-    sp151_stats = mtsKeys.reduce((acc, k) => {
-      if (k in results) {
-        const check = results[k as keyof AuditResults] as AuditCheckType
-        acc[check.result] = (acc[check.result] || 0) + 1
-      }
-      return acc
-    }, sp151_stats)
-  }
-
   const cls_pct = cls_summary.compliance_pct || 0
 
-  const static_summary = staticData?.summary
-  const overall_stats: Record<string, number> = {
-    passed:
-      sp151_stats.PASS + (cls_summary.passed ?? 0) + (static_summary?.passed ?? 0),
-    failed:
-      sp151_stats.FAIL + (cls_summary.failed ?? 0) + (static_summary?.failed ?? 0),
-    warning:
-      sp151_stats.WARNING +
-      (cls_summary.warning ?? 0) +
-      (static_summary?.warning ?? 0) +
-      0,
-    manual:
-      sp151_stats.MANUAL + (cls_summary.manual ?? 0) + (static_summary?.manual ?? 0),
-  }
-  overall_stats['total'] = Object.values(overall_stats).reduce(
-    (sum, val) => sum + val,
-    0
-  )
-  overall_stats['percentage'] =
+  const overall_stats = job.results!.summary
+  const overall_pct =
     overall_stats.total > 0 ? (overall_stats.passed / overall_stats.total) * 100 : 0
 
   useEffect(() => {
@@ -204,9 +169,9 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
       <div className="p-5">
         <div className="mb-3.5 grid grid-cols-[repeat(auto-fit,minmax(95px,1fr))] gap-2.75">
           <ScoreCard
-            score={`${overall_stats.percentage.toFixed(1)}%`}
+            score={`${overall_pct.toFixed(1)}%`}
             label="COMPLIANCE"
-            color={complianceColor(overall_stats.percentage)}
+            color={complianceColor(overall_pct)}
           />
           <ScoreCard score={overall_stats.passed} label="PASSED" color="green" />
           <ScoreCard score={overall_stats.failed} label="FAILED" color="red" />
