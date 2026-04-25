@@ -1,14 +1,8 @@
 import clsx from 'clsx'
-import {
-  complianceColor,
-  esc,
-  order,
-  resultClassName,
-  severityClassName,
-  toggleProv,
-} from '@/utils/helpers'
+import { complianceColor, esc, order, severityClassName } from '@/utils/helpers'
 import { StaticAnalysis } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
+import { AuditCheck } from '@/components/audit-check'
 
 interface StaticAnalysisResultProps {
   data: StaticAnalysis
@@ -110,89 +104,9 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
       {cls?.provisions &&
         [...cls.provisions]
           .sort((a, b) => (order[a.result] || 9) - (order[b.result] || 9))
-          .map((_provision) => {
-            return (
-              <div
-                key={_provision.provision}
-                className="border-border mb-1.75 overflow-hidden rounded-md border"
-              >
-                <div
-                  className="bg-surface2 hover:bg-accent/5 flex cursor-pointer items-center gap-2.25 px-3.25 py-2.25 transition-colors"
-                  onClick={() => toggleProv(_provision.provision)}
-                >
-                  <span className="text-accent min-w-12.5 font-mono text-[0.84em]">
-                    {_provision.provision}
-                  </span>
-                  <span className="flex-1 text-[0.86em] font-semibold">
-                    {esc(_provision.title)}
-                  </span>
-                  <span
-                    className={clsx(
-                      'font-mono text-[0.7em]',
-                      _provision.cls_level === 1
-                        ? 'text-accent'
-                        : _provision.cls_level === 2
-                          ? 'text-orange'
-                          : 'text-muted'
-                    )}
-                  >
-                    L{_provision.cls_level}
-                  </span>
-                  <span
-                    className={
-                      resultClassName[_provision.result] || resultClassName.MANUAL
-                    }
-                  >
-                    {_provision.result}
-                  </span>
-                </div>
-                <div
-                  className="border-border bg-bg prov-body border-t p-[11px_15px]"
-                  id={`prov-${_provision.provision.replace(/\./g, '_')}`}
-                >
-                  {_provision.issues && (
-                    <>
-                      <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-                        ISSUES
-                      </div>
-                      {_provision.issues.map((_issue) => (
-                        <div key={esc(_issue)} className="prov-issue">
-                          {esc(_issue)}
-                        </div>
-                      ))}
-                    </>
-                  )}
-                  {_provision.evidence && (
-                    <>
-                      <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-                        EVIDENCE
-                      </div>
-                      {_provision.evidence.map((_evidence) => (
-                        <div key={esc(_evidence)} className="prov-ev">
-                          {esc(_evidence)}
-                        </div>
-                      ))}
-                    </>
-                  )}
-                  {_provision.remediation && (
-                    <>
-                      <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-                        REMEDIATION
-                      </div>
-                      {_provision.remediation.map((_remediation) => (
-                        <div key={esc(_remediation)} className="prov-rem">
-                          {esc(_remediation)}
-                        </div>
-                      ))}
-                    </>
-                  )}
-                  <div className="text-muted mt-1.5 font-mono text-[0.73em] italic">
-                    {esc(_provision.reference || '')}
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+          .map((_provision) => (
+            <AuditCheck key={_provision.provision} check={_provision} />
+          ))}
     </>
   )
 }

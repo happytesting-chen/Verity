@@ -1,8 +1,8 @@
 import clsx from 'clsx'
-import { esc, resultClassName, order, complianceColor } from '@/utils/helpers'
-import { AuditResults, SP151Check, RESULT, TestStep } from '@/types/types'
+import { order, complianceColor } from '@/utils/helpers'
+import { AuditResults, AuditCheckType, RESULT } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
-import { EvidenceStep } from './evidence'
+import { AuditCheck } from '@/components/audit-check'
 
 interface Sp151ResultProps {
   results: AuditResults
@@ -97,7 +97,7 @@ const GROUPS: { label: string; keys: (keyof AuditResults)[]; section: string }[]
   },
 ]
 
-function resultCounts(checks: SP151Check[]) {
+function resultCounts(checks: AuditCheckType[]) {
   return checks.reduce(
     (acc, c) => {
       acc[c.result] = (acc[c.result] || 0) + 1
@@ -107,94 +107,11 @@ function resultCounts(checks: SP151Check[]) {
   )
 }
 
-function CheckRow({ check }: { check: SP151Check }) {
-  const id = `sp151-${check.test_id.replace(/[^a-z0-9]/gi, '-')}`
-  return (
-    <div className="border-border mb-1.75 overflow-hidden rounded-md border">
-      <div
-        className="bg-surface2 hover:bg-accent/5 flex cursor-pointer items-center gap-2.25 px-3.25 py-2.25 transition-colors"
-        onClick={() => {
-          const el = document.getElementById(id)
-          if (el) {
-            el.classList.toggle('open')
-          }
-        }}
-      >
-        <span className="text-accent min-w-16 shrink-0 font-mono text-[0.84em]">
-          {esc(check.test_id)}
-        </span>
-        <span className="flex-1 text-[0.86em] font-semibold">{esc(check.title)}</span>
-        {check.issues && check.issues.length > 0 && (
-          <span className="text-red shrink-0 font-mono text-[0.7em]">
-            {check.issues.length} issue{check.issues.length !== 1 ? 's' : ''}
-          </span>
-        )}
-        <span className={resultClassName[check.result] || resultClassName.MANUAL}>
-          {check.result}
-        </span>
-      </div>
-      <div className="border-border bg-bg prov-body border-t p-[11px_15px]" id={id}>
-        {check.issues && check.issues.length > 0 && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-              ISSUES
-            </div>
-            {check.issues.map((issue, i) => (
-              <div key={i} className="prov-issue">
-                {esc(issue)}
-              </div>
-            ))}
-          </>
-        )}
-        {check.evidence && check.evidence.length > 0 && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-              EVIDENCE
-            </div>
-            {check.evidence.map((ev, i) => (
-              <div key={i} className="prov-ev">
-                {esc(ev)}
-              </div>
-            ))}
-          </>
-        )}
-        {check.remediation && check.remediation.length > 0 && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-              REMEDIATION
-            </div>
-            {check.remediation.map((r, i) => (
-              <div key={i} className="prov-rem">
-                {esc(r)}
-              </div>
-            ))}
-          </>
-        )}
-        {check.test_steps && check.test_steps.length > 0 && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
-              EVIDENCE STEPS
-            </div>
-            {check.test_steps.map((s: TestStep, i: number) => (
-              <EvidenceStep key={i} step={s} />
-            ))}
-          </>
-        )}
-        {check.reference && (
-          <div className="text-muted mt-1.5 font-mono text-[0.73em] italic">
-            {esc(check.reference)}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export function Sp151Result({ results }: Sp151ResultProps) {
   // Collect all present checks for the summary row
   const allChecks = GROUPS.flatMap((g) =>
-    g.keys.map((k) => results[k] as SP151Check | undefined).filter(Boolean)
-  ) as SP151Check[]
+    g.keys.map((k) => results[k] as AuditCheckType | undefined).filter(Boolean)
+  ) as AuditCheckType[]
 
   if (allChecks.length === 0) {
     return (
@@ -245,8 +162,8 @@ export function Sp151Result({ results }: Sp151ResultProps) {
 
       {GROUPS.map((group) => {
         const checks = group.keys
-          .map((k) => results[k] as SP151Check | undefined)
-          .filter(Boolean) as SP151Check[]
+          .map((k) => results[k] as AuditCheckType | undefined)
+          .filter(Boolean) as AuditCheckType[]
         if (checks.length === 0) {
           return null
         }
@@ -285,7 +202,7 @@ export function Sp151Result({ results }: Sp151ResultProps) {
               </div>
             </div>
             {sorted.map((check) => (
-              <CheckRow key={check.test_id} check={check} />
+              <AuditCheck key={check.test_id} check={check} />
             ))}
           </div>
         )

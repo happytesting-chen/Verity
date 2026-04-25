@@ -66,15 +66,6 @@ select option {
   background: #0d1117;
 }
 
-/* Provision bodies — toggled by JS */
-.prov-body {
-  display: none;
-}
-
-.prov-body.open {
-  display: block;
-}
-
 /* Findings table complex selectors */
 tr.frow:hover td {
   background: rgba(0, 212, 255, 0.03);
@@ -83,19 +74,6 @@ tr.frow:hover td {
 
 tr.fdetail.hidden {
   display: none;
-}
-
-/* Pseudo-element content markers */
-.prov-issue::before {
-  content: '✗ ';
-}
-
-.prov-ev::before {
-  content: '✓ ';
-}
-
-.prov-rem::before {
-  content: '→ ';
 }
 
 /* Findings table th/td */
@@ -139,26 +117,4 @@ tr.fdetail.hidden {
 
 .log-line.err {
   color: #ff2d55;
-}
-
-/* Provision text rows */
-.prov-issue {
-  color: #ff2d55;
-  font-size: 0.8em;
-  font-family: 'Share Tech Mono', monospace;
-  padding: 2px 0;
-}
-
-.prov-ev {
-  color: #00ff88;
-  font-size: 0.8em;
-  font-family: 'Share Tech Mono', monospace;
-  padding: 2px 0;
-}
-
-.prov-rem {
-  color: #c9d1d9;
-  font-size: 0.8em;
-  font-family: 'Share Tech Mono', monospace;
-  padding: 2px 0;
 }

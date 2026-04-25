@@ -1,0 +1,101 @@
+import clsx from 'clsx'
+import { useState } from 'react'
+import { AuditCheckType, TestStep } from '@/types/types'
+import { esc, resultClassName } from '@/utils/helpers'
+import { IssueLine } from '@/components/check-issue'
+import { EvidenceStep, EvidenceLine } from '@/components/check-evidence'
+import { RemediationLine } from '@/components/check-remediation'
+
+const CLSLevel = ({ level }: { level: number }) => {
+  return (
+    <div
+      className={clsx(
+        'flex font-mono text-[0.76em]',
+        level === 1 ? 'text-accent' : level === 2 ? 'text-orange' : 'text-muted'
+      )}
+    >
+      L{level}
+    </div>
+  )
+}
+
+export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
+  const [expand, setExpand] = useState(false)
+
+  return (
+    <div className="border-border mb-1.75 overflow-hidden rounded-md border">
+      <div
+        className="bg-surface2 hover:bg-accent/5 flex cursor-pointer items-center gap-2.25 px-3.25 py-2.25 transition-colors"
+        onClick={() => setExpand((prev) => !prev)}
+      >
+        <div className="text-accent min-w-16 shrink-0 font-mono text-[0.84em]">
+          {esc(check.provision ?? check.test_id)}
+        </div>
+        <div className="flex grow gap-2">
+          <div className="flex text-[0.86em] font-semibold">{esc(check.title)}</div>
+          {check.cls_level != null && <CLSLevel level={check.cls_level} />}
+        </div>
+        {check.issues && check.issues.length > 0 && (
+          <div className="text-red shrink-0 font-mono text-[0.7em]">
+            {check.issues.length} issue{check.issues.length !== 1 ? 's' : ''}
+          </div>
+        )}
+        <div className={resultClassName[check.result] || resultClassName.MANUAL}>
+          {check.result}
+        </div>
+      </div>
+      <div
+        className={clsx(
+          'border-border bg-bg border-t p-[11px_15px]',
+          expand ? 'block' : 'hidden'
+        )}
+      >
+        {check.issues && (
+          <>
+            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+              ISSUES
+            </div>
+            {check.issues.map((issue, i) => (
+              <IssueLine key={i} issue={issue} />
+            ))}
+          </>
+        )}
+        {check.evidence && (
+          <>
+            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+              EVIDENCE
+            </div>
+            {check.evidence.map((ev, i) => (
+              <EvidenceLine key={i} evidence={ev} />
+            ))}
+          </>
+        )}
+        {check.remediation && (
+          <>
+            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+              REMEDIATION
+            </div>
+            {check.remediation.map((r, i) => (
+              <RemediationLine key={i} remediation={r} />
+            ))}
+          </>
+        )}
+        {check.test_steps && (
+          <>
+            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+              EVIDENCE STEPS
+            </div>
+            {check.test_steps.map((s: TestStep, i: number) => (
+              <EvidenceStep key={i} step={s} />
+            ))}
+          </>
+        )}
+        {check.reference && (
+          <div className="text-muted mt-1.5 font-mono text-[0.73em] italic">
+            {esc(check.reference)}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
