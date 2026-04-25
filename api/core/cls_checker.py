@@ -169,7 +169,7 @@ class CLSChecker:
         warning = sum(1 for r in merged if r["result"] == "WARNING")
 
         return {
-            "standard": "CLS(IoT) CCC SP-151-4 v1.2 — Level 4",
+            "standard": "CLS(IoT) CCC SP-151-4 v1.2 (2025) — Network Compliance Analysis",
             "checked_at": datetime.now().isoformat(),
             "provisions": merged,
             "summary": {

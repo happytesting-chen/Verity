@@ -47,10 +47,7 @@ export const StaticAnalysisResult = ({ data }: StaticAnalysisResultProps) => {
             ></div>
           </div>
           <div className="text-muted mb-3.5 font-mono text-[0.77em]">
-            {esc(data.standard || '')} — {esc(data.analysed_at?.substring(0, 19) || '')}
-            {data.firmware_path &&
-              data.firmware_path !== 'Not provided' &&
-              ' | Firmware: ' + esc(data.firmware_path)}
+            Standard: {esc(data.standard || '')}
           </div>
         </>
       )}

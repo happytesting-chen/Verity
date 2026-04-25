@@ -157,7 +157,7 @@ export function Sp151Result({ results }: Sp151ResultProps) {
       </div>
 
       <div className="text-muted mb-4 font-mono text-[0.77em]">
-        Standard: CCC SP-151-5 — IoT Tier 4 Penetration Test Specification
+        Standard: CLS(IoT) CCC SP-151-5 v1.1 (2021) - Minimum Test Specifications and Methodology for Tier 4
       </div>
 
       {GROUPS.map((group) => {

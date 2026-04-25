@@ -212,17 +212,17 @@ class ReportGenerator:
     </div>
   </div>
 
-  <!-- SP-151-5 Penetration Test Results (MTS §2.2–§2.9 order) -->
+  <!-- SP-151-5 Audit Check Results (MTS §2.2–§2.9 order) -->
   <div class="section">
-    <div class="section-header"><h2>&#x1F9EA; CCC SP-151-5 PENETRATION TEST RESULTS</h2></div>
+    <div class="section-header"><h2>&#x1F9EA; CLS(IoT) CCC SP-151-5 v1.1 (2021) - MTS COMPLIANCE ANALYSIS</h2></div>
     <div class="section-body">
       {sp151_html or '<p style="color:#8b949e">No SP-151-5 test data available.</p>'}
     </div>
   </div>
 
-  <!-- CLS SP-151-4 Network Compliance -->
+  <!-- CLS SP-151-4 Network Compliance Analysis -->
   <div class="section">
-    <div class="section-header"><h2>&#x1F6E1; CLS(IoT) SP-151-4 NETWORK COMPLIANCE</h2></div>
+    <div class="section-header"><h2>&#x1F6E1; CLS(IoT) CCC SP-151-4 v1.2 (2025) - NETWORK COMPLIANCE ANALYSIS</h2></div>
     <div class="section-body">
       {cls_provisions_html or '<p style="color:#8b949e">No CLS compliance data available.</p>'}
     </div>
@@ -230,7 +230,7 @@ class ReportGenerator:
 
   <!-- CLS SP-151-4 Static / Evidence-Based Analysis -->
   <div class="section">
-    <div class="section-header"><h2>&#x1F50D; CLS(IoT) SP-151-4 STATIC / EVIDENCE-BASED ANALYSIS</h2></div>
+    <div class="section-header"><h2>&#x1F50D; CLS(IoT) CCC SP-151-4 v1.2 (2025) - STATIC / EVIDENCE-BASED ANALYSIS</h2></div>
     <div class="section-body">
       {static_provisions_html or '<p style="color:#8b949e">No static analysis data available.</p>'}
     </div>

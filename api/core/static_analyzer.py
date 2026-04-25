@@ -328,7 +328,7 @@ class StaticAnalyzer:
         warning = sum(1 for p in provisions if p["result"] == "WARNING")
 
         return {
-            "standard": "CLS(IoT) CCC SP-151-4 v1.2 — Static Analysis",
+            "standard": "CLS(IoT) CCC SP-151-4 v1.2 (2025) — Static / Evidence-Based Analysis",
             "analysed_at": datetime.now().isoformat(),
             "firmware_path": firmware_path or "Not provided",
             "fw_findings": fw_findings,
