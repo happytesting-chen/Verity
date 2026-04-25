@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "dev:fastapi": "python3 api_v2/api.py",
     "dev:backend": "FLASK_DEBUG=1 python3 api/api.py",
     "dev:frontend": "next dev",
     "dev": "npm run dev:backend & npm run dev:frontend",
@@ -11,7 +12,8 @@
     "lint": "eslint",
     "format:backend": "python3 -m black api/",
     "format:frontend": "prettier --write \"{app,components,types,utils}/**/*.{css,js,ts,tsx,mdx}\"",
-    "format": "npm run format:backend & npm run format:frontend"
+    "format": "npm run format:backend & npm run format:frontend",
+    "clean": "find api*/ -type d -name \"__pycache__\" -exec rm -r {} +"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",
