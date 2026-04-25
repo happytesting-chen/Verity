@@ -33,6 +33,7 @@ export default function Home() {
   const [auditFormIsOpen, setAuditFormIsOpen] = useState(false)
   const [auditJobs, setAuditJobs] = useState<Record<string, AuditJob>>({})
   const [activeJob, setActiveJob] = useState<AuditJob | null>(null)
+  const [activeJobProgress, setActiveJobProgress] = useState<AuditJobProgress>()
   const [jobCompleted, setJobCompleted] = useState(false)
   const [displayJob, setDisplayJob] = useState<AuditJob | null>(null)
 
@@ -125,41 +126,7 @@ export default function Home() {
   }
 
   function onProgress(progress: AuditJobProgress): void {
-    const _timestamp = progress.timestamp || new Date().toLocaleTimeString()
-    const _stage = progress.stage.toUpperCase()
-    const _message = `[${_timestamp}] [${_stage}] ${progress.message}`
-    console.log(_message)
-
-    const panel = document.getElementById(`progress-${progress.job_id}`) as HTMLElement
-    if (!panel) {
-      return
-    }
-
-    const stage = panel.querySelector<HTMLElement>('#progress-stage')
-    if (stage) {
-      stage.textContent = _stage
-    }
-    const percentage = panel.querySelector<HTMLElement>('#progress-percentage')
-    if (percentage) {
-      percentage.textContent = progress.progress + '%'
-    }
-    const bar = panel.querySelector<HTMLElement>('#progress-bar')
-    if (bar) {
-      bar.style.width = progress.progress + '%'
-    }
-
-    const message = panel.querySelector<HTMLElement>('#progress-message')
-    if (message) {
-      message.textContent = progress.message
-    }
-    const logs = panel.querySelector<HTMLElement>('#progress-logs')
-    if (logs) {
-      const log = document.createElement('div')
-      log.className = `log-line ${progress.stage === 'done' ? 'ok' : 'info'}`
-      log.textContent = _message
-      logs.appendChild(log)
-      logs.scrollTop = logs.scrollHeight
-    }
+    setActiveJobProgress(progress)
   }
 
   async function onComplete(job: AuditJob): Promise<void> {
@@ -179,17 +146,13 @@ export default function Home() {
         },
       })
     }
-
-    const panel = document.getElementById(`progress-${d.job_id}`) as HTMLElement
-    if (panel) {
-      const logs = panel.querySelector<HTMLElement>('#progress-logs')
-      if (logs) {
-        const log = document.createElement('div')
-        log.className = `log-line err`
-        log.textContent = '[ERROR] ' + d.error
-        logs.appendChild(log)
-      }
-    }
+    setActiveJobProgress({
+      job_id: d.job_id,
+      stage: 'error',
+      message: d.error,
+      progress: 100,
+      timestamp: new Date().toLocaleTimeString(),
+    })
     refreshJobs()
   }
 
@@ -374,7 +337,9 @@ export default function Home() {
             id="content"
             className="bg-bg block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll p-6"
           >
-            {activeJob && <AuditProgress job={activeJob} />}
+            {activeJob && (
+              <AuditProgress job={activeJob} progress={activeJobProgress} />
+            )}
             {displayJob && (
               <AuditResult
                 job={displayJob}

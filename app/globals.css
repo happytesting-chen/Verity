@@ -98,23 +98,3 @@ tr.fdetail.hidden {
   border-bottom: 1px solid #21262d;
   vertical-align: top;
 }
-
-/* Log lines (JS className assignment) */
-.log-line {
-  padding: 2px 0;
-  color: #8b949e;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.77em;
-}
-
-.log-line.info {
-  color: #00d4ff;
-}
-
-.log-line.ok {
-  color: #00ff88;
-}
-
-.log-line.err {
-  color: #ff2d55;
-}
