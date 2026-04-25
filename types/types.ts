@@ -26,37 +26,6 @@ export type SEVERITY = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
 export type RESULT = 'PASS' | 'FAIL' | 'WARNING' | 'MANUAL'
 export type CONFIDENCE = 'CONFIRMED' | 'PROBABLE' | 'POSSIBLE' | 'LOW'
 
-export interface Finding {
-  cve_id?: string
-  severity: SEVERITY
-  confidence?: CONFIDENCE
-  description?: string
-  ip?: string
-  matched_ports?: string[]
-  affected_products?: string
-  patch?: string
-  raw_evidence?: string[]
-  cls_provision?: string
-  nvd_url?: string
-  match_rationale?: string
-  cvss?: string | number
-  verification_steps?: string[]
-  false_positive_note?: string
-}
-
-export interface StoredFinding {
-  cve_id?: string
-  severity: string
-  confidence: string
-  description?: string
-  ip?: string
-  matched_ports: string[]
-  affected_products: string
-  patch: string
-  raw_evidence: string[]
-  cls_provision: string
-}
-
 export interface AiAnalysis {
   risk_score?: number
   attack_paths?: string[]
@@ -66,17 +35,6 @@ export interface AiAnalysis {
   raw_response?: string
   model?: string
   provider?: string
-}
-
-export interface VulnResults {
-  findings?: Finding[]
-  critical?: number
-  high?: number
-  medium?: number
-  low?: number
-  confirmed?: number
-  probable?: number
-  possible?: number
 }
 
 export interface CLSSummary {
@@ -100,20 +58,8 @@ export interface FwFinding {
   evidence?: string
 }
 
-export interface StaticProvision {
-  provision: string
-  title: string
-  cls_level: number
-  result: RESULT
-  issues?: string[]
-  evidence?: string[]
-  test_steps?: TestStep[]
-  remediation?: string[]
-  reference?: string
-}
-
 export interface StaticAnalysis {
-  provisions?: StaticProvision[]
+  provisions?: AuditCheckType[]
   summary?: CLSSummary
   fw_findings?: FwFinding[]
   firmware_path?: string

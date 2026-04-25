@@ -2,12 +2,6 @@ import clsx from 'clsx'
 import { TestStep } from '@/types/types'
 import { esc } from '@/utils/helpers'
 
-export const EvidenceLine = ({ evidence }: { evidence: string }) => {
-  return (
-    <div className="text-green py-0.5 font-mono text-[0.8em]">✓ {esc(evidence)}</div>
-  )
-}
-
 export const EvidenceStep = ({ step }: { step: TestStep }) => {
   return (
     <div className="border-border2 bg-bg mb-1.5 rounded border font-mono text-[0.76em]">

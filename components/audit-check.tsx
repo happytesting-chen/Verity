@@ -2,9 +2,23 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { AuditCheckType, TestStep } from '@/types/types'
 import { esc, resultClassName } from '@/utils/helpers'
-import { IssueLine } from '@/components/check-issue'
-import { EvidenceStep, EvidenceLine } from '@/components/check-evidence'
-import { RemediationLine } from '@/components/check-remediation'
+import { EvidenceStep } from '@/components/evidence-step'
+
+type CheckTextType = 'issue' | 'evidence' | 'remediation'
+
+const CheckText = ({ text, type }: { text: string; type: CheckTextType }) => {
+  const prefix = type == 'issue' ? '✗' : type == 'evidence' ? '✓' : '→'
+  return (
+    <div
+      className={clsx(
+        'text-text py-0.5 font-mono text-[0.8em]',
+        type == 'issue' ? 'text-red' : type == 'evidence' ? 'text-green' : 'text-text'
+      )}
+    >
+      {prefix} {esc(text)}
+    </div>
+  )
+}
 
 const CLSLevel = ({ level }: { level: number }) => {
   return (
@@ -56,7 +70,7 @@ export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
               ISSUES
             </div>
             {check.issues.map((issue, i) => (
-              <IssueLine key={i} issue={issue} />
+              <CheckText key={i} text={issue} type="issue" />
             ))}
           </>
         )}
@@ -66,7 +80,7 @@ export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
               EVIDENCE
             </div>
             {check.evidence.map((ev, i) => (
-              <EvidenceLine key={i} evidence={ev} />
+              <CheckText key={i} text={ev} type="evidence" />
             ))}
           </>
         )}
@@ -76,7 +90,7 @@ export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
               REMEDIATION
             </div>
             {check.remediation.map((r, i) => (
-              <RemediationLine key={i} remediation={r} />
+              <CheckText key={i} text={r} type="remediation" />
             ))}
           </>
         )}
