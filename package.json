@@ -13,7 +13,9 @@
     "format:backend": "python3 -m black api/",
     "format:frontend": "prettier --write \"{app,components,types,utils}/**/*.{css,js,ts,tsx,mdx}\"",
     "format": "npm run format:backend & npm run format:frontend",
-    "clean": "find api*/ -type d -name \"__pycache__\" -exec rm -r {} +"
+    "clean": "find api*/ -type d -name \"__pycache__\" -exec rm -r {} +",
+    "cloc": "cloc --vcs=git --exclude-dir=reports,api_v2 --include-ext=css,ts,tsx,py .",
+    "cloc:v2": "cloc --vcs=git --exclude-dir=reports,api --include-ext=css,ts,tsx,py ."
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",
@@ -30,6 +32,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
+    "cloc": "^2.6.0-cloc",
     "eslint": "^9",
     "eslint-config-next": "16.2.2",
     "postcss": "^8.5.8",
