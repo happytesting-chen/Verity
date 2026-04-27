@@ -297,7 +297,6 @@ class PortalCrawler:
                     page.wait_for_load_state("networkidle", timeout=5_000)
                 except Exception:
                     pass
-                logger.debug("[CRAWL] start_url HTML:\n%s", page.content())
             except Exception:
                 logger.debug("[CRAWL] Failed to load %s — skipping", norm)
                 visited[norm] = {"forms": [], "links": []}
