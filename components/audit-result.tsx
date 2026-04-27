@@ -186,14 +186,14 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
               current={activeTab === TAB.CLS}
               onClick={() => switchTab(TAB.CLS)}
             >
-              CLS Network (L4) ★
+              CLS Network Compliance Analysis ★
             </NavbarItem>
             {staticData && (
               <NavbarItem
                 current={activeTab === TAB.STATIC}
                 onClick={() => switchTab(TAB.STATIC)}
               >
-                CLS Static (8 Provisions) ★
+                CLS Evidence-Based Analysis ★
               </NavbarItem>
             )}
             {hasMTS && (
@@ -201,7 +201,7 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
                 current={activeTab === TAB.SP151}
                 onClick={() => switchTab(TAB.SP151)}
               >
-                CLS SP151-5 MTS Level 4 ★
+                CLS MTS Assessment ★
               </NavbarItem>
             )}
             <NavbarDivider />
