@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
   },
   allowedDevOrigins: [`${process.env.NEXT_PUBLIC_API_SERVER}`],
   devIndicators: false,
+  experimental: {
+    proxyClientMaxBodySize: '100mb',
+  }
 };
 
 export default nextConfig
