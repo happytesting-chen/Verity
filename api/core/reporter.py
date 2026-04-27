@@ -550,6 +550,14 @@ class ReportGenerator:
                 evidence_html = ""
                 for ev in c.get("evidence", []):
                     evidence_html += f'<div class="appendix-label">EVIDENCE</div><pre class="evidence-code">{_esc(ev)}</pre>'
+                entropy_png = c.get("entropy_graph_png")
+                if entropy_png:
+                    evidence_html += (
+                        '<div class="appendix-label">ENTROPY GRAPH</div>'
+                        f'<img src="data:image/png;base64,{entropy_png}" '
+                        'style="max-width:100%;border-radius:4px;margin:6px 0;display:block" '
+                        'alt="Entropy graph"/>'
+                    )
                 steps_html = self._steps_html(c.get("test_steps", []))
 
                 html += f"""

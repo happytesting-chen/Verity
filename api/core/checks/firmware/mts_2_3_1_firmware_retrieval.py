@@ -21,6 +21,8 @@ Dependencies: None. Produces a firmware binary path consumed by
 import os
 import re
 import logging
+import subprocess
+import tempfile
 from datetime import datetime
 
 from api.core.evidence import step_begin, step, step_end
@@ -88,6 +90,8 @@ class FirmwareRetrievalChecker:
 
         if firmware_path:
             evidence.append(f"Firmware binary provided at: {firmware_path}")
+            if not firmware_dir:
+                firmware_dir = self._extract_with_binwalk(firmware_path, evidence, issues)
         elif update_url:
             evidence.append(
                 f"Firmware update URL provided: {update_url} — "
@@ -135,6 +139,45 @@ class FirmwareRetrievalChecker:
             "reference": "CCC SP-151-5 §2.3.1",
             "checked_at": datetime.now().isoformat(),
         }
+
+    def _extract_with_binwalk(
+        self, firmware_path: str, evidence: list, issues: list
+    ) -> str | None:
+        out_dir = tempfile.mkdtemp(prefix="verity_fw_")
+        cmd = ["binwalk3", "--extract", "--directory", out_dir, firmware_path]
+        step("binwalk3 extract", f"Running: {' '.join(cmd)}")
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            if result.stdout:
+                evidence.append(f"binwalk3 output (truncated): {result.stdout[:2000]}")
+            if result.returncode != 0:
+                evidence.append(f"binwalk3 exited {result.returncode}: {result.stderr[:500]}")
+            extracted = self._find_extracted_root(out_dir)
+            if extracted:
+                evidence.append(f"Extracted filesystem root: {extracted}")
+            else:
+                evidence.append("binwalk3 ran but found no recognisable filesystem")
+            return extracted
+        except FileNotFoundError:
+            evidence.append("binwalk3 not found — install with: pip install binwalk3")
+        except subprocess.TimeoutExpired:
+            evidence.append("binwalk3 extraction timed out (300 s)")
+        except Exception as exc:
+            evidence.append(f"binwalk3 extraction error: {exc}")
+        return None
+
+    @staticmethod
+    def _find_extracted_root(out_dir: str) -> str | None:
+        """Return the shallowest directory under out_dir that looks like a
+        filesystem root (contains etc/, bin/, usr/, or lib/)."""
+        fs_markers = {"etc", "bin", "usr", "lib", "sbin", "var"}
+        candidates = []
+        for root, dirs, _files in os.walk(out_dir):
+            if fs_markers.intersection(dirs):
+                candidates.append(root)
+        if candidates:
+            return min(candidates, key=lambda p: p.count(os.sep))
+        return out_dir if os.listdir(out_dir) else None
 
     def _scan_credentials(self, firmware_dir: str, issues: list, evidence: list) -> None:
         shadow_entries = self._find_and_parse_shadow(firmware_dir)

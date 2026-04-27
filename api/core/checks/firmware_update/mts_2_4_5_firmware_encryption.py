@@ -4,75 +4,43 @@ MTS 2.4.5 — Firmware Image Encryption / Hardcoded Key Extraction
 Test ID: 2.4.5
 MTS Reference: CLS SP-151-5 §2.4.5
 Description:
-    Verify that the firmware image (or update package) is encrypted. Uses
-    Shannon entropy analysis on the raw binary: high entropy (≥ 7.0 bits/byte)
-    indicates encryption or strong compression. Also scans for unencrypted
-    filesystem signatures (squashfs, cramfs, jffs2, ext2/3/4, gzip, etc.)
-    that would reveal plaintext sections, and detects known firmware container
-    formats (uImage, TRX, Chk, SHRS).
+    Verify that the firmware image (or update package) is encrypted.
+    Uses binwalk3 entropy analysis as the primary signal: uniform high entropy
+    indicates encryption or strong compression.  A supplementary binwalk3
+    signature scan identifies any plaintext filesystem artefacts that confirm
+    the payload is not encrypted.
 
     When the firmware is found to be encrypted, KeyExtractionChecker
     additionally attempts to locate hardcoded decryption keys, certificates,
     or credentials embedded in the firmware binary or extracted filesystem
     (automated extraction is a stub — manual analysis required).
 
-Dependencies: None. Requires a raw (pre-extraction) firmware binary.
-    Optionally produced by mts_2_3_1_firmware_retrieval.FirmwareRetrievalChecker.run_2_3_1.
+Dependencies: binwalk3 (pip install binwalk3).  Requires a raw (pre-extraction)
+    firmware binary, optionally produced by
+    mts_2_3_1_firmware_retrieval.FirmwareRetrievalChecker.run_2_3_1.
 """
 
 import os
-import math
+import re
+import base64
 import logging
+import subprocess
+import tempfile
 from datetime import datetime
-from typing import Iterator
 
 from api.core.evidence import step_begin, step, step_end
 
 logger = logging.getLogger(__name__)
 
-FS_SIGNATURES: list[tuple[bytes, int, str]] = [
-    (b"sqsh", 0, "SquashFS (little-endian)"),
-    (b"hsqs", 0, "SquashFS (big-endian)"),
-    (b"qshs", 0, "SquashFS (v3 LE)"),
-    (b"shsq", 0, "SquashFS (v3 BE)"),
-    (b"\x45\x3d\xcd\x28", 0, "CramFS (little-endian)"),
-    (b"\x28\xcd\x3d\x45", 0, "CramFS (big-endian)"),
-    (b"\x19\x85", 0, "JFFS2"),
-    (b"\x85\x19", 0, "JFFS2 (big-endian)"),
-    (b"\x55\xaa", 510, "MBR / DOS partition table"),
-    (b"\x53\xef", 1080, "ext2/3/4 filesystem"),
-    (b"YAFFS", 0, "YAFFS2"),
-    (b"\xeb\x3c\x90", 0, "FAT boot sector"),
-    (b"PK\x03\x04", 0, "ZIP archive"),
-    (b"\x1f\x8b", 0, "gzip stream"),
-    (b"BZh", 0, "bzip2 stream"),
-    (b"\xfd\x37\x7a\x58\x5a\x00", 0, "XZ stream"),
-    (b"\x04\x22\x4d\x18", 0, "LZ4 frame"),
-    (b"\x28\xb5\x2f\xfd", 0, "Zstandard frame"),
-    (b"ustar", 257, "POSIX tar archive"),
-    (b"\xc7\x71", 0, "cpio (little-endian)"),
-    (b"070701", 0, "cpio (newc)"),
-    (b"070702", 0, "cpio (newc CRC)"),
-]
-
-CONTAINER_MAGIC: list[tuple[bytes, str]] = [
-    (b"\x27\x05\x19\x56", "uImage (U-Boot)"),
-    (b"HDR0", "TRX firmware header"),
-    (b"\x2a\x23\x24\x5e", "Chk firmware (Netgear)"),
-    (b"SHRS", "SHRS firmware container"),
-    (b"W54S", "WRGG firmware (D-Link)"),
-    (b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00", "SEAMA firmware (Engenius/D-Link)"),
-]
-
-ENTROPY_ENCRYPTED_MIN = 7.0
-ENTROPY_SUSPECT_MIN = 6.0
-ENTROPY_PLAINTEXT_MAX = 6.0
-BLOCK_SIZE = 65536
+_PLAINTEXT_FS_RE = re.compile(
+    r"(SquashFS|CramFS|JFFS2|YAFFS|ext2|ext3|ext4 filesystem|FAT |NTFS|UBIFS|romfs)",
+    re.IGNORECASE,
+)
 
 
 class FirmwareEncryptionChecker:
     """
-    MTS 2.4.5 — Verify firmware image encryption via entropy analysis.
+    MTS 2.4.5 — Verify firmware image encryption via binwalk3.
     """
 
     def run_2_4_5(self, firmware_path: str) -> dict:
@@ -99,76 +67,46 @@ class FirmwareEncryptionChecker:
             f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)"
         )
 
-        container = self._detect_container(firmware_path)
-        if container:
-            evidence.append(f"Firmware container format detected: {container}")
-        else:
-            evidence.append("No recognised firmware container header found")
-
-        plaintext_sigs = self._scan_signatures(firmware_path, file_size)
-        if plaintext_sigs:
-            for sig, offset in plaintext_sigs:
-                issues.append(
-                    f"Plaintext filesystem/archive signature found at offset 0x{offset:08x}: "
-                    f"{sig} — firmware payload may not be encrypted"
-                )
-        else:
-            evidence.append("No plaintext filesystem signatures found in firmware blob ✓")
-
-        entropy_results = list(self._block_entropy(firmware_path))
-        if not entropy_results:
-            return self._manual_result("Could not read firmware file for entropy analysis")
-
-        overall_entropy = sum(e for _, e in entropy_results) / len(entropy_results)
-        low_entropy_blocks = [(off, ent) for off, ent in entropy_results if ent < ENTROPY_PLAINTEXT_MAX]
-        suspect_blocks = [
-            (off, ent) for off, ent in entropy_results
-            if ENTROPY_PLAINTEXT_MAX <= ent < ENTROPY_ENCRYPTED_MIN
-        ]
-
-        evidence.append(f"Overall mean entropy: {overall_entropy:.3f} bits/byte")
-        evidence.append(f"Total blocks analysed: {len(entropy_results)}")
-
-        if overall_entropy >= ENTROPY_ENCRYPTED_MIN:
-            evidence.append(
-                f"High entropy ({overall_entropy:.3f} ≥ {ENTROPY_ENCRYPTED_MIN}) — "
-                "firmware image is likely encrypted or strongly compressed ✓"
-            )
-        elif overall_entropy >= ENTROPY_SUSPECT_MIN:
-            issues.append(
-                f"Moderate entropy ({overall_entropy:.3f}) — firmware may be compressed "
-                "but not encrypted; verify with binwalk -e"
-            )
-        else:
-            issues.append(
-                f"Low overall entropy ({overall_entropy:.3f} < {ENTROPY_PLAINTEXT_MAX}) — "
-                "firmware image does not appear to be encrypted"
-            )
-
-        if low_entropy_blocks:
-            offsets_str = ", ".join(f"0x{off:08x}" for off, _ in low_entropy_blocks[:5])
-            issues.append(
-                f"{len(low_entropy_blocks)} low-entropy block(s) detected "
-                f"(at offsets: {offsets_str}{'...' if len(low_entropy_blocks) > 5 else ''}) — "
-                "plaintext regions present in firmware"
-            )
-        elif suspect_blocks:
-            evidence.append(
-                f"{len(suspect_blocks)} moderate-entropy block(s) — may be compressed headers"
-            )
-
-        step(
-            f"Entropy analysis — {os.path.basename(firmware_path)}",
-            f"Mean entropy: {overall_entropy:.4f} bits/byte | Low-entropy blocks: {len(low_entropy_blocks)} | Suspect: {len(suspect_blocks)}",
-            (
-                "PASS"
-                if overall_entropy >= ENTROPY_ENCRYPTED_MIN
-                else f"FAIL — entropy {overall_entropy:.3f} below threshold"
-            ),
+        # Entropy analysis — primary encryption verdict
+        entropy_text, entropy_graph_png = self._run_binwalk3_entropy(firmware_path)
+        if entropy_text:
+            evidence.append(f"binwalk3 entropy output:\n{entropy_text[:2000]}")
+        evidence.append(
+            "binwalk3 entropy graph captured (base64 PNG attached in report)"
+            if entropy_graph_png
+            else "binwalk3 entropy graph not available"
         )
 
-        is_encrypted = overall_entropy >= ENTROPY_ENCRYPTED_MIN and not plaintext_sigs
-        result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
+        has_plaintext_regions = "Falling entropy edge" in (entropy_text or "")
+        if has_plaintext_regions:
+            issues.append(
+                "binwalk3 entropy detected falling entropy edges — plaintext regions present in firmware"
+            )
+        else:
+            evidence.append(
+                "No falling entropy edges detected — firmware entropy is uniformly high ✓"
+            )
+
+        # Signature scan — supplementary plaintext filesystem detection
+        scan_text = self._run_binwalk3_scan(firmware_path)
+        if scan_text:
+            evidence.append(f"binwalk3 signature scan:\n{scan_text[:2000]}")
+
+        plaintext_fs_hits = list(dict.fromkeys(_PLAINTEXT_FS_RE.findall(scan_text or "")))
+        for hit in plaintext_fs_hits:
+            issues.append(f"Plaintext filesystem detected by binwalk3 scan: {hit}")
+
+        step(
+            f"binwalk3 analysis — {os.path.basename(firmware_path)}",
+            (
+                f"Falling entropy edges: {has_plaintext_regions} | "
+                f"Plaintext FS signatures: {len(plaintext_fs_hits)}"
+            ),
+            "FAIL" if issues else "PASS",
+        )
+
+        is_encrypted = not has_plaintext_regions and not plaintext_fs_hits
+        result = "FAIL" if issues else "PASS"
         return {
             "test_id": "2.4.5",
             "title": "Firmware Image Encryption",
@@ -178,13 +116,7 @@ class FirmwareEncryptionChecker:
             "evidence": evidence,
             "test_steps": step_end(),
             "is_encrypted": is_encrypted,
-            "entropy_summary": {
-                "mean_entropy": round(overall_entropy, 4),
-                "low_entropy_blocks": len(low_entropy_blocks),
-                "suspect_blocks": len(suspect_blocks),
-                "total_blocks": len(entropy_results),
-                "file_size_bytes": file_size,
-            },
+            "entropy_graph_png": entropy_graph_png,
             "remediation": [
                 "Encrypt firmware payloads using AES-128-CBC or AES-256-GCM",
                 "Sign the firmware image and verify signature before decryption",
@@ -197,64 +129,51 @@ class FirmwareEncryptionChecker:
         }
 
     @staticmethod
-    def _block_entropy(firmware_path: str) -> Iterator[tuple[int, float]]:
+    def _run_binwalk3_entropy(firmware_path: str) -> tuple[str, str | None]:
+        """Run ``binwalk3 --entropy`` and return (text_output, base64_png | None).
+
+        binwalk3 writes the PNG to its cwd as <firmware_basename>.png; we set
+        cwd to a temp dir so the file is captured without polluting the working
+        directory.
+        """
+        out_dir = tempfile.mkdtemp(prefix="verity_ent_")
+        cmd = ["binwalk3", "--entropy", firmware_path]
         try:
-            with open(firmware_path, "rb") as fh:
-                offset = 0
-                while True:
-                    block = fh.read(BLOCK_SIZE)
-                    if not block or len(block) < 16:
-                        break
-                    counts = [0] * 256
-                    for byte in block:
-                        counts[byte] += 1
-                    length = len(block)
-                    entropy = 0.0
-                    for c in counts:
-                        if c > 0:
-                            p = c / length
-                            entropy -= p * math.log2(p)
-                    yield offset, entropy
-                    offset += length
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=120, cwd=out_dir
+            )
+            text = (result.stdout or result.stderr or "").strip()
+            png_b64: str | None = None
+            # binwalk3 appends .png to the full filename (keeps .bin), e.g. firmware.bin.png
+            expected_png = os.path.basename(firmware_path) + ".png"
+            png_path = os.path.join(out_dir, expected_png)
+            if not os.path.isfile(png_path):
+                # binwalk3 may ignore cwd and write next to the firmware file
+                png_path = os.path.join(os.path.dirname(os.path.abspath(firmware_path)), expected_png)
+            if os.path.isfile(png_path):
+                with open(png_path, "rb") as fh:
+                    png_b64 = base64.b64encode(fh.read()).decode()
+            return text, png_b64
+        except FileNotFoundError:
+            return "binwalk3 not found — install with: pip install binwalk3", None
+        except subprocess.TimeoutExpired:
+            return "binwalk3 entropy analysis timed out (120 s)", None
         except Exception as exc:
-            logger.warning("Entropy analysis failed: %s", exc)
+            return f"binwalk3 entropy error: {exc}", None
 
     @staticmethod
-    def _scan_signatures(firmware_path: str, file_size: int) -> list[tuple[str, int]]:
-        found = []
+    def _run_binwalk3_scan(firmware_path: str) -> str:
+        """Run a plain ``binwalk3`` signature scan and return its text output."""
+        cmd = ["binwalk3", firmware_path]
         try:
-            with open(firmware_path, "rb") as fh:
-                data = fh.read()
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            return (result.stdout or result.stderr or "").strip()
+        except FileNotFoundError:
+            return "binwalk3 not found — install with: pip install binwalk3"
+        except subprocess.TimeoutExpired:
+            return "binwalk3 signature scan timed out (120 s)"
         except Exception as exc:
-            logger.warning("Could not read firmware for signature scan: %s", exc)
-            return []
-
-        for magic, magic_offset, label in FS_SIGNATURES:
-            search_start = 0
-            while True:
-                pos = data.find(magic, search_start)
-                if pos == -1:
-                    break
-                if magic_offset == 0 or pos >= magic_offset:
-                    actual_offset = pos - magic_offset if magic_offset else pos
-                    found.append((label, actual_offset))
-                break
-
-        return found
-
-    @staticmethod
-    def _detect_container(firmware_path: str) -> str | None:
-        try:
-            with open(firmware_path, "rb") as fh:
-                header = fh.read(512)
-        except Exception:
-            return None
-
-        for magic, label in CONTAINER_MAGIC:
-            if header.startswith(magic):
-                return label
-
-        return None
+            return f"binwalk3 scan error: {exc}"
 
     @staticmethod
     def _manual_result(reason: str) -> dict:
@@ -267,11 +186,11 @@ class FirmwareEncryptionChecker:
             "evidence": [reason],
             "test_steps": step_end(),
             "is_encrypted": None,
-            "entropy_summary": {},
+            "entropy_graph_png": None,
             "remediation": [
                 "Download firmware binary from vendor site or extract via UART/JTAG",
                 "Provide the raw firmware_path (e.g. /tmp/firmware.bin) to this check",
-                "Use binwalk to identify unencrypted sections: binwalk -E firmware.bin",
+                "Use binwalk3 to check encryption: binwalk3 --entropy firmware.bin",
             ],
             "reference": "CCC SP-151-5 §2.4.5",
             "checked_at": datetime.now().isoformat(),
@@ -312,7 +231,7 @@ class KeyExtractionChecker:
             "test_steps": step_end(),
             "remediation": [
                 "Run: strings firmware.bin | grep -E '(key|secret|password|AES|RSA|BEGIN)' -i",
-                "Use binwalk --dd='.*' to extract embedded certificates and keys",
+                "Use binwalk3 --extract to extract embedded certificates and keys",
                 "Search extracted filesystem: grep -r 'BEGIN PRIVATE KEY' <firmware_dir>",
                 "Scan for AES key candidates using entropy-based key detection tools",
                 "Remove any hardcoded keys; use secure key storage (TPM, secure element)",

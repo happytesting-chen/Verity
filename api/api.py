@@ -294,7 +294,7 @@ def _merge_2_4_5(enc_result: dict, keys_result: dict | None) -> dict:
         "issues": issues,
         "evidence": evidence,
         "test_steps": test_steps,
-        "entropy_summary": enc_result.get("entropy_summary", {}),
+        "entropy_graph_png": enc_result.get("entropy_graph_png"),
         "remediation": remediation,
         "reference": "CCC SP-151-5 §2.4.5",
         "checked_at": enc_result.get("checked_at", datetime.now().isoformat()),
