@@ -8,6 +8,9 @@ import { StaticAnalysisResult } from '@/components/static-analysis-result'
 import { Sp151Result } from '@/components/sp151-result'
 import { Navbar, NavbarDivider, NavbarItem, NavbarSection } from '@/components/navbar'
 import { AuditCheck } from '@/components/audit-check'
+import { Chat } from '@/components/chat'
+import { Streamdown } from 'streamdown'
+import { code } from '@streamdown/code'
 
 interface AuditResultProps {
   job: AuditJob
@@ -102,67 +105,6 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
   const switchTab = (tab: TAB) => {
     if (activeTab !== tab) {
       setActiveTab(tab)
-    }
-  }
-
-  // ── AI Chat ────────────────────────────────────────────────────────────────
-  async function sendChat(jobId: string): Promise<void> {
-    const inp = document.getElementById(`chat-input-${jobId}`) as HTMLInputElement
-    const msgs = document.getElementById(`chat-msgs-${jobId}`)!
-    const q = inp.value.trim()
-    if (!q) {
-      return
-    }
-
-    const um = document.createElement('div')
-    um.className =
-      'px-[13px] py-2.25 rounded-md font-mono text-[0.81em] leading-[1.6] bg-accent/[0.08] border border-accent/[0.15] text-accent'
-    um.textContent = q
-    msgs.appendChild(um)
-    inp.value = ''
-    inp.disabled = true
-    msgs.scrollTop = msgs.scrollHeight
-
-    const tm = document.createElement('div')
-    tm.className =
-      'px-[13px] py-2.25 rounded-md font-mono text-[0.81em] leading-[1.6] bg-surface2 border border-border whitespace-pre-wrap'
-    tm.textContent = '▋'
-    msgs.appendChild(tm)
-
-    try {
-      const response = await fetch('/api/ai/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, job_id: jobId }),
-      })
-
-      if (!response.body) {
-        tm.textContent = 'No response'
-        return
-      }
-
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let text = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) {
-          break
-        }
-        text += decoder.decode(value, { stream: true })
-        tm.textContent = text + '▋'
-        msgs.scrollTop = msgs.scrollHeight
-      }
-
-      tm.textContent = text || 'No response'
-    } catch (e) {
-      tm.textContent = 'Error: ' + (e as Error).message
-      ;(tm as HTMLElement).style.color = '#ff2d55'
-    } finally {
-      inp.disabled = false
-      inp.focus()
-      msgs.scrollTop = msgs.scrollHeight
     }
   }
 
@@ -317,13 +259,16 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
 
         <div className={clsx(activeTab === TAB.AI ? 'block' : 'hidden')}>
           <div>
-            <div className="text-accent mb-1.75 font-mono text-[0.84em]">
+            <div className="text-accent mb-4 font-mono text-[0.84em]">
               AI Generated Response (provider: {ai.provider || 'None'}, model:{' '}
               {esc(ai.model || 'None')})
             </div>
             {ai.raw_response ? (
-              <div className="bg-bg border-border text-text max-h-120 overflow-y-auto rounded-md border p-3.5 font-mono text-[0.81em] leading-[1.7] wrap-break-word whitespace-pre-wrap">
-                {esc(ai.raw_response)}
+              <div className="group relative">
+                <div className="from-accent to-accent2 absolute -inset-1 rounded-lg bg-linear-to-r opacity-25 blur transition duration-1000 group-hover:opacity-100 group-hover:duration-200" />
+                <div className="bg-bg border-border relative rounded-md border p-3.5 leading-[1.7] wrap-break-word whitespace-pre-wrap">
+                  <Streamdown plugins={{ code }}>{esc(ai.raw_response)}</Streamdown>
+                </div>
               </div>
             ) : (
               <div className="text-muted font-mono text-[0.84em]">
@@ -334,29 +279,7 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
         </div>
 
         <div className={clsx(activeTab === TAB.CHAT ? 'block' : 'hidden')}>
-          <div className="flex flex-col gap-2.5" id={`chat-msgs-${jobId}`}>
-            <div className="bg-surface2 border-border rounded-md border px-3.25 py-2.25 font-mono text-[0.81em] leading-[1.6]">
-              Ask me anything about this IoT security compliance audit.
-            </div>
-          </div>
-          <div className="mt-2.75 flex gap-2">
-            <input
-              className="bg-bg border-border2 text-text focus:border-accent flex-1 rounded-md border px-2.75 py-2.25 font-mono text-[0.84em] outline-none"
-              id={`chat-input-${jobId}`}
-              placeholder="Ask about this audit…"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  sendChat(jobId)
-                }
-              }}
-            />
-            <button
-              className="bg-accent text-bg cursor-pointer rounded-md border-none px-3.75 py-2.25 font-sans font-bold hover:opacity-80"
-              onClick={() => sendChat(jobId)}
-            >
-              SEND
-            </button>
-          </div>
+          <Chat jobId={jobId} />
         </div>
       </div>
     </div>

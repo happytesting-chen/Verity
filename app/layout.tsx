@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { Share_Tech_Mono, Rajdhani } from 'next/font/google'
+
 import './globals.css'
+import 'streamdown/styles.css'
 
 const shareTechMono = Share_Tech_Mono({
   weight: '400',

@@ -18,7 +18,10 @@
   --color-muted: #8b949e;
 }
 
-/*************************************************************************************************/
+@source '../node_modules/streamdown/dist/*.js';
+@source '../node_modules/@streamdown/code/dist/*.js';
+
+/*****************************************************************************/
 
 /* Scrollbars */
 ::-webkit-scrollbar {

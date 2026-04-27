@@ -19,12 +19,14 @@
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",
+    "@streamdown/code": "^1.1.1",
     "clsx": "^2.1.1",
     "motion": "^12.38.0",
     "next": "^16.2.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "socket.io-client": "^4.8.3"
+    "socket.io-client": "^4.8.3",
+    "streamdown": "^2.5.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
