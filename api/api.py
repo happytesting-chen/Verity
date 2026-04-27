@@ -16,7 +16,14 @@ from datetime import datetime
 
 # Ensure the project root (parent of backend/) is on the path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from flask import Flask, request, jsonify, send_from_directory
+from flask import (
+    Flask,
+    request,
+    jsonify,
+    send_from_directory,
+    Response,
+    stream_with_context,
+)
 from flask_cors import CORS
 from flask_socketio import SocketIO, emit
 
@@ -977,13 +984,16 @@ def get_report(job_id):
 
 @app.route("/api/ai/query", methods=["POST"])
 def ai_query():
-    """Ad-hoc AI chat about a specific job or a free question."""
+    """Ad-hoc AI chat about a specific job or a free question — streams response."""
     data = request.json or {}
     question = data.get("question", "")
     job_id = data.get("job_id")
-    context = jobs.get(job_id, {}).get("results") if job_id else None
-    answer = ai_engine.query(question, context)
-    return jsonify({"answer": answer})
+    audit_results = jobs.get(job_id, {}).get("results") if job_id else None
+    return Response(
+        stream_with_context(ai_engine.query(question, audit_results)),
+        mimetype="text/plain",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+    )
 
 
 @app.route("/api/status", methods=["GET"])

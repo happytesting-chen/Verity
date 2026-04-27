@@ -113,32 +113,57 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
     if (!q) {
       return
     }
+
     const um = document.createElement('div')
     um.className =
       'px-[13px] py-2.25 rounded-md font-mono text-[0.81em] leading-[1.6] bg-accent/[0.08] border border-accent/[0.15] text-accent'
     um.textContent = q
     msgs.appendChild(um)
     inp.value = ''
+    inp.disabled = true
     msgs.scrollTop = msgs.scrollHeight
+
     const tm = document.createElement('div')
     tm.className =
-      'px-[13px] py-2.25 rounded-md font-mono text-[0.81em] leading-[1.6] bg-surface2 border border-border'
-    tm.textContent = 'Thinking…'
+      'px-[13px] py-2.25 rounded-md font-mono text-[0.81em] leading-[1.6] bg-surface2 border border-border whitespace-pre-wrap'
+    tm.textContent = '▋'
     msgs.appendChild(tm)
+
     try {
-      const d: { answer?: string } = await (
-        await fetch('/api/ai/query', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: q, job_id: jobId }),
-        })
-      ).json()
-      tm.textContent = d.answer || 'No response'
+      const response = await fetch('/api/ai/query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, job_id: jobId }),
+      })
+
+      if (!response.body) {
+        tm.textContent = 'No response'
+        return
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let text = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) {
+          break
+        }
+        text += decoder.decode(value, { stream: true })
+        tm.textContent = text + '▋'
+        msgs.scrollTop = msgs.scrollHeight
+      }
+
+      tm.textContent = text || 'No response'
     } catch (e) {
       tm.textContent = 'Error: ' + (e as Error).message
       ;(tm as HTMLElement).style.color = '#ff2d55'
+    } finally {
+      inp.disabled = false
+      inp.focus()
+      msgs.scrollTop = msgs.scrollHeight
     }
-    msgs.scrollTop = msgs.scrollHeight
   }
 
   return (
@@ -311,8 +336,7 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
         <div className={clsx(activeTab === TAB.CHAT ? 'block' : 'hidden')}>
           <div className="flex flex-col gap-2.5" id={`chat-msgs-${jobId}`}>
             <div className="bg-surface2 border-border rounded-md border px-3.25 py-2.25 font-mono text-[0.81em] leading-[1.6]">
-              Ask me anything about this audit — vulnerabilities, attack chains,
-              remediation, or CLS compliance.
+              Ask me anything about this IoT security compliance audit.
             </div>
           </div>
           <div className="mt-2.75 flex gap-2">
