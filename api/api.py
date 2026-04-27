@@ -149,48 +149,6 @@ if reports_path.is_dir():
         with open(item.absolute(), "r") as file:
             jobs[job_id] = json.loads(file.read())
 
-# MTS keys that are registered in frontend
-mts_keys = [
-    "mts_2_2_1_open_ports",
-    "mts_2_2_2_known_exploits",
-    "mts_2_3_1_firmware_retrieval",
-    "mts_2_3_2_account_audit",
-    "mts_2_3_3_process_audit",
-    "mts_2_4_1_channel_security",
-    "mts_2_4_2_downgrade_protection",
-    "mts_2_4_3_signature_verify",
-    "mts_2_4_4_tampered_firmware",
-    "mts_2_4_5_firmware_encryption",
-    "mts_2_5_1_secure_protocols",
-    "mts_2_5_2_mgmt_encryption",
-    "mts_2_5_3_tls_quality",
-    "mts_2_5_4_telemetry",
-    "mts_2_6_1_endpoint_discovery",
-    "mts_2_6_2_auth_bypass",
-    "mts_2_6_3_sql_injection",
-    "mts_2_6_4_command_injection",
-    "mts_2_6_5_session_security",
-    "mts_2_6_6_xss",
-    "mts_2_7_1_mobile_app_binary",
-    "mts_2_7_2_mobile_app_data_storage",
-    "mts_2_7_3_mobile_app_network_security",
-    "mts_2_7_4_mobile_app_authentication",
-    "mts_2_7_5_mobile_app_platform_interaction",
-    "mts_2_7_6_mobile_app_code_quality",
-    "mts_2_8_1_brute_force",
-    "mts_2_8_3_breach_corpus",
-    "mts_2_9_1_physical_tamper_resistance",
-    "mts_2_9_2_sca_and_fault_injection",
-    "mts_2_9_3_jtag_uart_debug_port_testing",
-    "mts_2_9_4_unnecessary_exposed_physical_interfaces",
-    "mts_2_9_5_usb_attack_surface_testing",
-    "mts_2_10_1_wps_pin",
-    "mts_2_10_2_disabled_services",
-    "mts_2_10_3_password_complexity",
-    "mts_2_10_4_wlan_isolation",
-]
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Helper
 # ─────────────────────────────────────────────────────────────────────────────
@@ -923,7 +881,7 @@ def run_audit(job_id: str, target: str, options: dict):
         emit_progress(job_id, "report", "Generating report…", 97)
 
         for key, value in results.items():
-            if key in mts_keys and "result" in value:
+            if key.startswith('mts_') and "result" in value:
                 summary.add(value.get("result"))
         results["summary"] = summary.to_dict()
 

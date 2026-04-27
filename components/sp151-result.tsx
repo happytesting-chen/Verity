@@ -8,13 +8,19 @@ interface Sp151ResultProps {
   results: AuditResults
 }
 
-function deriveGroups(results: AuditResults): { section: string; label: string; checks: AuditCheckType[] }[] {
+function deriveGroups(
+  results: AuditResults
+): { section: string; label: string; checks: AuditCheckType[] }[] {
   const grouped = new Map<string, { label: string; checks: AuditCheckType[] }>()
   for (const value of Object.values(results)) {
     const check = value as AuditCheckType
-    if (!check || typeof check !== 'object' || !('result' in check) || !check.section) continue
+    if (!check || typeof check !== 'object' || !('result' in check) || !check.section) {
+      continue
+    }
     const key = check.section
-    if (!grouped.has(key)) grouped.set(key, { label: check.section_label ?? key, checks: [] })
+    if (!grouped.has(key)) {
+      grouped.set(key, { label: check.section_label ?? key, checks: [] })
+    }
     grouped.get(key)!.checks.push(check)
   }
   return [...grouped.entries()]
@@ -121,8 +127,8 @@ export function Sp151Result({ results }: Sp151ResultProps) {
                 )}
               </div>
             </div>
-            {sorted.map((check) => (
-              <AuditCheck key={check.test_id} check={check} />
+            {sorted.map((check, idx) => (
+              <AuditCheck key={`${check.test_id}-${idx}`} check={check} />
             ))}
           </div>
         )
