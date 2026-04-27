@@ -3,11 +3,11 @@ import type { NextRequest } from 'next/server'
 export async function POST(request: NextRequest) {
   /**
    * By default, the Next.js rewrite proxy (next.config.ts) collects the full
-   * Flask response into memory before forwarding it — and there's no way to
+   * API response into memory before forwarding it — and there's no way to
    * make rewrites stream.
    *
-   * Therefore, this route handler takes precedence over the rewrite for that
-   * path to support streaming.
+   * This route handler takes precedence over the rewrite for that path to
+   * support response streaming.
    */
 
   const body = await request.json()

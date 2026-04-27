@@ -200,7 +200,7 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
           />
           <ScoreCard score={overall_stats.passed} label="PASSED" color="green" />
           <ScoreCard score={overall_stats.failed} label="FAILED" color="red" />
-          <ScoreCard score={overall_stats.warning} label="WARNING" color="orange" />
+          <ScoreCard score={overall_stats.warning} label="PARTIAL" color="orange" />
           <ScoreCard score={overall_stats.manual} label="MANUAL" color="muted" />
           <ScoreCard score={overall_stats.total} label="TOTAL" color="accent" />
         </div>

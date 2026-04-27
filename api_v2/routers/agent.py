@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from ai_services import ServiceManager
@@ -173,14 +174,14 @@ def analyse(request: AnalyseRequest) -> AnalyseResponse:
 
 @router.post(
     "/query",
-    response_model=QueryResponse,
     summary="Ad-hoc AI query",
     description=(
         "Ask the AI engine a free-form question. "
-        "Optionally supply an audit context dict to anchor the answer."
+        "Optionally supply an audit context dict to anchor the answer. "
+        "Streams the response as plain text."
     ),
 )
-def query(request: QueryRequest) -> QueryResponse:
+def query(request: QueryRequest) -> StreamingResponse:
     manager = get_manager()
     if not manager.is_available:
         raise HTTPException(
@@ -188,6 +189,7 @@ def query(request: QueryRequest) -> QueryResponse:
             detail="AI Agent is not available. Configure an AI provider to enable AI chat.",
         )
 
+    # TODO FIXME update context (refer to old API)
     ctx_str = ""
     if request.context:
         vulns = request.context.get("vulnerabilities", {})
@@ -196,11 +198,11 @@ def query(request: QueryRequest) -> QueryResponse:
             f"Findings: {vulns.get('total', 0)} "
             f"(Critical: {vulns.get('critical', 0)})"
         )
-    try:
-        ai_response = manager.chat(request.question + ctx_str)
-        return QueryResponse(answer=ai_response.content)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=f"AI Agent ({manager.active_provider}) query failed: {exc}",
-        )
+
+    def generate():
+        try:
+            yield from manager.stream(request.question + ctx_str)
+        except Exception as exc:
+            yield f"AI Agent ({manager.active_provider}) query failed: {exc}"
+
+    return StreamingResponse(generate(), media_type="text/plain")
