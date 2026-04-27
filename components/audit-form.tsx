@@ -3,6 +3,7 @@ import { Button } from '@/components/button'
 import clsx from 'clsx'
 import { Input } from '@/components/input'
 import { Questionnaire, DeclarationForm } from '@/components/declaration-form'
+import { POST_UPLOAD_API } from '@/utils/constants'
 
 export type AuditFormData = {
   vendor_url?: string
@@ -95,7 +96,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     try {
       const fd = new FormData()
       fd.append('firmware_bin', binUpload.file)
-      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
+      const resp = await fetch(POST_UPLOAD_API, { method: 'POST', body: fd })
       const data = await resp.json()
       if (!resp.ok) {
         throw new Error(data.error || 'Upload failed')
@@ -123,7 +124,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     try {
       const fd = new FormData()
       fd.append('firmware_zip', zipUpload.file)
-      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
+      const resp = await fetch(POST_UPLOAD_API, { method: 'POST', body: fd })
       const data = await resp.json()
       if (!resp.ok) {
         throw new Error(data.error || 'Upload failed')
@@ -151,7 +152,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     try {
       const fd = new FormData()
       fd.append('capture_pcap', pcapUpload.file)
-      const resp = await fetch('/api/firmware/upload', { method: 'POST', body: fd })
+      const resp = await fetch(POST_UPLOAD_API, { method: 'POST', body: fd })
       const data = await resp.json()
       if (!resp.ok) {
         throw new Error(data.error || 'Upload failed')

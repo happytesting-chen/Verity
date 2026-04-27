@@ -3,7 +3,35 @@
  */
 const API_ENDPOINT_PREFIX = '/api'
 
-const AGENT_ENDPONT = API_ENDPOINT_PREFIX + '/ai'
-//export const GET_AGENT_STATUS_API = AGENT_ENDPONT + '/status'
-//export const POST_AGENT_ANALYSE_API = AGENT_ENDPONT + '/analyse'
-export const POST_AGENT_QUERY_API = AGENT_ENDPONT + '/query'
+const HEALTH_ENDPOINT = API_ENDPOINT_PREFIX + '/health'
+export const GET_HEALTH_LIVENESS_API = HEALTH_ENDPOINT + '/live'
+export const GET_HEALTH_READINESS_API = HEALTH_ENDPOINT + '/ready'
+export const GET_HEALTH_INFO_API = HEALTH_ENDPOINT + '/info'
+
+const UPLOAD_ENDPOINT = API_ENDPOINT_PREFIX + '/upload'
+export const POST_UPLOAD_API = UPLOAD_ENDPOINT
+
+const RUNS_ENDPOINT = API_ENDPOINT_PREFIX + '/runs'
+export const POST_RUNS_API = RUNS_ENDPOINT
+export const GET_RUNS_API = RUNS_ENDPOINT
+export const GET_RUN_API = RUNS_ENDPOINT + '/{RUN_ID}'
+export const GET_RUN_REPORT_API = RUNS_ENDPOINT + '/{RUN_ID}/report'
+export const GET_RUN_CHECKS_API = RUNS_ENDPOINT + '/{RUN_ID}/checks'
+export const GET_RUN_TOOLS_API = RUNS_ENDPOINT + '/{RUN_ID}/tools'
+export const DELETE_RUN_API = RUNS_ENDPOINT + '/{RUN_ID}'
+
+const CHECKS_ENDPOINT = API_ENDPOINT_PREFIX + '/checks'
+export const GET_CHECKS_API = CHECKS_ENDPOINT
+export const GET_CHECK_API = CHECKS_ENDPOINT + '/{CHECK_ID}'
+
+const TOOLS_ENDPOINT = API_ENDPOINT_PREFIX + '/tools'
+export const GET_TOOLS_API = TOOLS_ENDPOINT
+export const GET_TOOL_API = TOOLS_ENDPOINT + '/{TOOL_ID}'
+
+const AGENT_ENDPOINT = API_ENDPOINT_PREFIX + '/ai'
+export const GET_AGENT_STATUS_API = AGENT_ENDPOINT + '/status'
+export const POST_AGENT_ANALYSE_API = AGENT_ENDPOINT + '/analyse'
+export const POST_AGENT_QUERY_API = AGENT_ENDPOINT + '/query'
+
+const DISCOVER_ENDPOINT = API_ENDPOINT_PREFIX + '/discover'
+export const POST_DISCOVER_API = DISCOVER_ENDPOINT

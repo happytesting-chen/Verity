@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from ai_services import ServiceManager
 from prompts import AI_ANALYSIS_PROMPT
 
-router = APIRouter(prefix="/agent", tags=["AI"])
+router = APIRouter(prefix="/agent", tags=["AI Agent"])
 
 # ---------------------------------------------------------------------------
 # Agent Manager — injected by api.py at startup via set_manager()
@@ -71,7 +71,7 @@ class QueryResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# GET /ai/status
+# GET /agent/status
 # ---------------------------------------------------------------------------
 
 
@@ -90,7 +90,7 @@ def get_status() -> AIStatusResponse:
 
 
 # ---------------------------------------------------------------------------
-# POST /ai/analyse
+# POST /agent/analyse
 # ---------------------------------------------------------------------------
 
 
@@ -168,7 +168,7 @@ def analyse(request: AnalyseRequest) -> AnalyseResponse:
 
 
 # ---------------------------------------------------------------------------
-# POST /ai/query
+# POST /agent/query
 # ---------------------------------------------------------------------------
 
 

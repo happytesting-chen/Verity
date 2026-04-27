@@ -916,7 +916,7 @@ def discover():
     return jsonify({"subnet": subnet, "hosts": hosts})
 
 
-@app.route("/api/audit", methods=["POST"])
+@app.route("/api/runs", methods=["POST"])
 def start_audit():
     """Kick off a full audit job."""
     data = request.json or {}
@@ -964,7 +964,7 @@ def get_cls_report(job_id):
     return jsonify(cls_data)
 
 
-@app.route("/api/audit/<job_id>", methods=["GET"])
+@app.route("/api/runs/<job_id>", methods=["GET"])
 def get_audit(job_id):
     job = jobs.get(job_id)
     if not job:
@@ -972,7 +972,7 @@ def get_audit(job_id):
     return jsonify(job)
 
 
-@app.route("/api/audit/<job_id>", methods=["DELETE"])
+@app.route("/api/runs/<job_id>", methods=["DELETE"])
 def delete_audit(job_id):
     if job_id not in jobs:
         logger.error("File deletion error. Job not found.")
@@ -986,7 +986,7 @@ def delete_audit(job_id):
     return jsonify({"deleted": job_id})
 
 
-@app.route("/api/jobs", methods=["GET"])
+@app.route("/api/runs", methods=["GET"])
 def list_jobs():
     summary = [
         {
@@ -1000,7 +1000,7 @@ def list_jobs():
     return jsonify(sorted(summary, key=lambda x: x["created_at"], reverse=True))
 
 
-@app.route("/api/report/<job_id>", methods=["GET"])
+@app.route("/api/runs/<job_id>/report", methods=["GET"])
 def get_report(job_id):
     fmt = request.args.get("format", "json")
     job = jobs.get(job_id)
@@ -1013,7 +1013,7 @@ def get_report(job_id):
     return jsonify(job.get("results", {}))
 
 
-@app.route("/api/ai/query", methods=["POST"])
+@app.route("/api/agent/query", methods=["POST"])
 def ai_query():
     """Ad-hoc AI chat about a specific job or a free question — streams response."""
     data = request.json or {}
@@ -1027,7 +1027,7 @@ def ai_query():
     )
 
 
-@app.route("/api/status", methods=["GET"])
+@app.route("/api/health/info", methods=["GET"])
 def status():
     return jsonify(
         {
@@ -1039,15 +1039,6 @@ def status():
         }
     )
 
-
-@app.route("/api/static/<job_id>", methods=["GET"])
-def get_static_report(job_id):
-    """Return static analysis report for a completed job."""
-    job = jobs.get(job_id)
-    if not job or job["status"] != "completed":
-        return jsonify({"error": "Job not complete or not found"}), 404
-    static_data = job.get("results", {}).get("static_analysis", {})
-    return jsonify(static_data)
 
 
 @app.route("/api/static/questionnaire/schema", methods=["GET"])
@@ -1124,7 +1115,7 @@ def questionnaire_schema():
 
 
 # ── Firmware upload & analysis ────────────────────────────────────────────────
-@app.route("/api/firmware/upload", methods=["POST"])
+@app.route("/api/upload", methods=["POST"])
 def firmware_upload():
     """
     Upload a firmware binary or extracted directory archive for analysis.

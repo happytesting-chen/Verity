@@ -11,6 +11,7 @@ import { AuditCheck } from '@/components/audit-check'
 import { Chat } from '@/components/chat'
 import { Streamdown } from 'streamdown'
 import { code } from '@streamdown/code'
+import { DELETE_RUN_API, GET_RUN_REPORT_API } from '@/utils/constants'
 
 interface AuditResultProps {
   job: AuditJob
@@ -36,7 +37,7 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
     }
     setDeleting(true)
     try {
-      await fetch(`/api/audit/${job.job_id}`, { method: 'DELETE' })
+      await fetch(DELETE_RUN_API.replace('{RUN_ID}', job.job_id), { method: 'DELETE' })
       onDelete?.()
     } finally {
       setDeleting(false)
@@ -119,7 +120,7 @@ export const AuditResult = ({ job, onDelete }: AuditResultProps) => {
           RESULTS: {esc(job.target)}
         </span>
         <Link
-          href={`/api/report/${jobId}?format=html`}
+          href={`${GET_RUN_REPORT_API.replace('{RUN_ID}', jobId)}?format=html`}
           target="_blank"
           className="text-accent ml-auto font-mono text-[0.79em] no-underline hover:underline"
         >

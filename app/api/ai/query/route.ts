@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server'
+import { POST_AGENT_QUERY_API } from '@/utils/constants'
 
 export async function POST(request: NextRequest) {
   /**
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json()
   const apiServer = process.env.NEXT_PUBLIC_API_SERVER ?? 'localhost'
 
-  const upstream = await fetch(`http://${apiServer}:5000/api/ai/query`, {
+  const upstream = await fetch(`http://${apiServer}:5000${POST_AGENT_QUERY_API}}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

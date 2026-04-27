@@ -152,13 +152,13 @@ def create_app(store: RunStore | None = None) -> FastAPI:
     agent.set_manager(_manager)
 
     # ---- Mount routers -----------------------------------------------------
-    app.include_router(runs.router)
-    app.include_router(checks.router)
-    app.include_router(tools.router)
-    app.include_router(health.router)
-    app.include_router(upload.router)
-    app.include_router(agent.router)
-    app.include_router(discover.router)
+    app.include_router(runs.router, prefix="/api")
+    app.include_router(checks.router, prefix="/api")
+    app.include_router(tools.router, prefix="/api")
+    app.include_router(health.router, prefix="/api")
+    app.include_router(upload.router, prefix="/api")
+    app.include_router(agent.router, prefix="/api")
+    app.include_router(discover.router, prefix="/api")
 
     # ---- Root → docs --------------------------------------------------------
     @app.get("/", include_in_schema=False)

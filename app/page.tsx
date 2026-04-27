@@ -21,6 +21,13 @@ import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/badge'
 import { Dialog, DialogBody, DialogTitle } from '@/components/dialog'
 import { AuditForm, AuditFormData } from '@/components/audit-form'
+import {
+  GET_HEALTH_INFO_API,
+  GET_RUN_API,
+  GET_RUNS_API,
+  POST_DISCOVER_API,
+  POST_RUNS_API,
+} from '@/utils/constants'
 
 export default function Home() {
   const [socket, setSocket] = useState<Socket | null>(null)
@@ -51,7 +58,9 @@ export default function Home() {
   // ── Status ─────────────────────────────────────────────────────────────────
   const checkSystemStatus = async (): Promise<void> => {
     try {
-      const _systemStatus: SystemStatus = await (await fetch('/api/status')).json()
+      const _systemStatus: SystemStatus = await (
+        await fetch(GET_HEALTH_INFO_API)
+      ).json()
       setSystemStatus(_systemStatus)
     } catch {
       setSystemStatus({
@@ -72,7 +81,7 @@ export default function Home() {
         document.getElementById('subnet-input') as HTMLInputElement
       ).value.trim()
       const d: DiscoverResponse = await (
-        await fetch('/api/discover', {
+        await fetch(POST_DISCOVER_API, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ subnet: subnet || undefined }),
@@ -99,7 +108,7 @@ export default function Home() {
     }
 
     try {
-      const response: Response = await fetch('/api/audit', {
+      const response: Response = await fetch(POST_RUNS_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -159,7 +168,7 @@ export default function Home() {
   // ── Job list ───────────────────────────────────────────────────────────────
   async function refreshJobs(): Promise<void> {
     try {
-      const jobs: AuditJob[] = await (await fetch('/api/jobs')).json()
+      const jobs: AuditJob[] = await (await fetch(GET_RUNS_API)).json()
       const _auditJobs = jobs.reduce<Record<string, AuditJob>>((__auditJobs, job) => {
         __auditJobs[job.job_id] = job
         return __auditJobs
@@ -171,7 +180,9 @@ export default function Home() {
   }
 
   async function loadJob(jobId: string): Promise<void> {
-    const job: AuditJob = await (await fetch(`/api/audit/${jobId}`)).json()
+    const job: AuditJob = await (
+      await fetch(GET_RUN_API.replace('{RUN_ID}', jobId))
+    ).json()
     setDisplayJob(job)
   }
 
