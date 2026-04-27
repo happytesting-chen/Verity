@@ -288,14 +288,12 @@ export default function Home() {
                     className={clsx(
                       'mb-1.5 cursor-pointer rounded-md border p-2.5 font-mono text-[0.77em] transition-all',
                       displayJob?.job_id === jobId || activeJob?.job_id === jobId
-                        ? [
-                            'bg-surface2 border-accent',
-                            job.status !== 'completed' && 'hover:cursor-not-allowed',
-                          ]
-                        : 'hover:bg-surface2 hover:border-border2 border-transparent'
+                        ? 'bg-surface2 border-accent'
+                        : 'hover:bg-surface2 hover:border-border2 border-transparent',
+                      job.status !== 'completed' && 'hover:cursor-not-allowed'
                     )}
                     onClick={() => {
-                      if (displayJob?.job_id !== jobId) {
+                      if (displayJob?.job_id !== jobId && job.status == 'completed') {
                         loadJob(jobId)
                       } else if (activeJob?.job_id !== jobId) {
                         setDisplayJob(null)
