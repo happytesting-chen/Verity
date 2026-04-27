@@ -145,6 +145,8 @@ class AuthBypassChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.6.2",
+            "section": "2.6",
+            "section_label": "Portal / Web Interface",
             "title": "Authentication Bypass",
             "cls_provision": "5.5-5",
             "result": result,

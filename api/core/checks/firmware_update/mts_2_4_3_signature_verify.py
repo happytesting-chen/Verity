@@ -120,6 +120,8 @@ class SignatureVerifyChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.4.3",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Firmware Integrity Verification",
             "cls_provision": "5.3-10",
             "result": result,
@@ -185,6 +187,8 @@ class SignatureVerifyChecker:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.4.3",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Firmware Integrity Verification",
             "cls_provision": "N/A",
             "result": "MANUAL",

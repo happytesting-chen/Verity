@@ -427,6 +427,8 @@ class XSSChecker:
     def _build_result(self, result: str, issues: list, evidence: list) -> dict:
         return {
             "test_id": "2.6.6",
+            "section": "2.6",
+            "section_label": "Portal / Web Interface",
             "title": "Cross-Site Scripting (XSS)",
             "cls_provision": "5.13-1",
             "result": result,

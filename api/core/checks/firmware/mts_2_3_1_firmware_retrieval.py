@@ -121,7 +121,9 @@ class FirmwareRetrievalChecker:
 
         return {
             "test_id": "2.3.1",
-            "title": "Firmware Retrieval & Credential Scan",
+            "section": "2.3",
+            "section_label": "Firmware Analysis",
+            "title": "Firmware Retrieval and Credential Scan",
             "cls_provision": "5.1-3",
             "result": result,
             "issues": issues,

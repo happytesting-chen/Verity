@@ -133,6 +133,8 @@ class OpenPortsChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.2.1",
+            "section": "2.2",
+            "section_label": "Ports & Services Tests",
             "title": "No Unnecessary Open Network Ports",
             "cls_provision": "5.5-5, 5.6-1, 5.6-2, CK-LP-05",
             "result": result,
@@ -315,6 +317,8 @@ class ServiceCredentialsChecker:
             )
             return {
                 "test_id": "2.2.1",
+                "section": "2.2",
+                "section_label": "Ports & Services Tests",
                 "title": "Default / Known Credentials on Non-Web Services",
                 "cls_provision": "N/A",
                 "result": "MANUAL",
@@ -329,6 +333,8 @@ class ServiceCredentialsChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.2.1",
+            "section": "2.2",
+            "section_label": "Ports & Services Tests",
             "title": "Default / Known Credentials on Non-Web Services",
             "cls_provision": "N/A",
             "result": result,
@@ -354,6 +360,8 @@ class ServiceCredentialsChecker:
         if not worst:
             return {
                 "test_id": "2.2.1",
+                "section": "2.2",
+                "section_label": "Ports & Services Tests",
                 "title": "Default / Known Credentials on Non-Web Services",
                 "result": "MANUAL",
                 "issues": [],

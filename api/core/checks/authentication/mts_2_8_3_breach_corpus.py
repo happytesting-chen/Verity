@@ -100,6 +100,8 @@ class BreachCorpusChecker:
     def _build_result(result: str, issues: list, evidence: list) -> dict:
         return {
             "test_id": "2.8.3",
+            "section": "2.8",
+            "section_label": "Authentication",
             "title": "Breach Corpus Check",
             "cls_provision": "N/A",
             "result": result,

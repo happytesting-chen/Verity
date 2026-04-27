@@ -88,6 +88,8 @@ export interface TestStep {
 export interface AuditCheckType {
   provision?: string // TODO FIXME migrate to `check_id`
   test_id?: string // TODO FIXME migrate to `check_id`
+  section?: string
+  section_label?: string
   title: string
   cls_provision?: string
   cls_level?: number

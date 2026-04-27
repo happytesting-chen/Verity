@@ -113,6 +113,8 @@ class AccountAuditor:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.3.2",
+            "section": "2.3",
+            "section_label": "Firmware Analysis",
             "title": "Undocumented Hidden Accounts",
             "cls_provision": "CK-LP-05",
             "result": result,
@@ -173,6 +175,8 @@ class AccountAuditor:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.3.2",
+            "section": "2.3",
+            "section_label": "Firmware Analysis",
             "title": "Undocumented Hidden Accounts",
             "cls_provision": "N/A",
             "result": "MANUAL",

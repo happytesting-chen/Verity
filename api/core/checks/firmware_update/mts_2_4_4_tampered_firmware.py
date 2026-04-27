@@ -94,6 +94,8 @@ class TamperedFirmwareTester:
         if not upload_url:
             return {
                 "test_id": "2.4.4",
+                "section": "2.4",
+                "section_label": "Firmware Update",
                 "title": "Tampered Firmware Rejection",
                 "cls_provision": "N/A",
                 "result": "MANUAL",
@@ -134,6 +136,8 @@ class TamperedFirmwareTester:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.4.4",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Tampered Firmware Rejection",
             "cls_provision": "N/A",
             "result": result,
@@ -350,6 +354,8 @@ class TamperedFirmwareTester:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.4.4",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Tampered Firmware Rejection",
             "cls_provision": "N/A",
             "result": "MANUAL",

@@ -318,6 +318,8 @@ class EndpointDiscovery:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.6.1",
+            "section": "2.6",
+            "section_label": "Portal / Web Interface",
             "title": "Web Management Interface Endpoint Discovery",
             "cls_provision": "N/A",
             "result": result,

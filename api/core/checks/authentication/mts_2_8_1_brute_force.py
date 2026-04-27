@@ -93,6 +93,8 @@ class BruteForceTester:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.8.1",
+            "section": "2.8",
+            "section_label": "Authentication",
             "title": "Brute-Force Lockout / Rate Limiting",
             "cls_provision": "5.1-5",
             "result": result,
@@ -313,6 +315,8 @@ class BruteForceTester:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.8.1",
+            "section": "2.8",
+            "section_label": "Authentication",
             "title": "Brute-Force Lockout / Rate Limiting",
             "cls_provision": "N/A",
             "result": "MANUAL",

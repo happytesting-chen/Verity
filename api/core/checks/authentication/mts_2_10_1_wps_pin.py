@@ -119,6 +119,8 @@ class WPSPinTester:
         result = "FAIL" if issues else ("MANUAL" if not portal_url else "PASS")
         return {
             "test_id": "2.10.1",
+            "section": "2.10",
+            "section_label": "Wireless Routers",
             "title": "WPS PIN Brute-Force Resistance",
             "cls_provision": "N/A",
             "result": result,
@@ -228,6 +230,8 @@ class WPSPinTester:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.10.1",
+            "section": "2.10",
+            "section_label": "Wireless Routers",
             "title": "WPS PIN Brute-Force Resistance",
             "cls_provision": "N/A",
             "result": "MANUAL",

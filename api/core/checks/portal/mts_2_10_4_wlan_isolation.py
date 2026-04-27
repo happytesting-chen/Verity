@@ -101,6 +101,8 @@ class WLANIsolationChecker:
         result = "FAIL" if issues else ("MANUAL" if not wlan_ip else "PASS")
         return {
             "test_id": "2.10.4",
+            "section": "2.10",
+            "section_label": "Wireless Routers",
             "title": "WLAN Isolation from Management Interface",
             "cls_provision": "5.5-5",
             "result": result,

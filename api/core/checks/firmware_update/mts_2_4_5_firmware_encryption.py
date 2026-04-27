@@ -109,6 +109,8 @@ class FirmwareEncryptionChecker:
         result = "FAIL" if issues else "PASS"
         return {
             "test_id": "2.4.5",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Firmware Image Encryption",
             "cls_provision": "N/A",
             "result": result,
@@ -179,6 +181,8 @@ class FirmwareEncryptionChecker:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.4.5",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Firmware Image Encryption",
             "cls_provision": "N/A",
             "result": "MANUAL",
@@ -219,6 +223,8 @@ class KeyExtractionChecker:
         step_begin()
         return {
             "test_id": "2.4.5-keys",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Hardcoded Key Extraction",
             "cls_provision": "N/A",
             "result": "MANUAL",

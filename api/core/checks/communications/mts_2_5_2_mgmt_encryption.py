@@ -106,6 +106,8 @@ class MgmtEncryptionChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.5.2",
+            "section": "2.5",
+            "section_label": "Communications",
             "title": "Encrypted Management Interfaces",
             "cls_provision": "5.1-3",
             "result": result,
@@ -179,6 +181,8 @@ class TLSVersionChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.5.2",
+            "section": "2.5",
+            "section_label": "Communications",
             "title": "TLS Version and Cipher Suite Quality",
             "cls_provision": "5.1-3, 5.5-1, 5.5-7, 5.8-2",
             "result": result,
@@ -293,6 +297,8 @@ class TLSDowngradeChecker:
             )
             return {
                 "test_id": "2.5.2",
+            "section": "2.5",
+            "section_label": "Communications",
                 "title": "TLS Downgrade Attack Resistance",
                 "cls_provision": "5.5-1, 5.5-7",
                 "result": "MANUAL",
@@ -328,6 +334,8 @@ class TLSDowngradeChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.5.2",
+            "section": "2.5",
+            "section_label": "Communications",
             "title": "TLS Downgrade Attack Resistance",
             "cls_provision": "N/A",
             "result": result,

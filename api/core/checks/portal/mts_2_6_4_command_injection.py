@@ -151,6 +151,8 @@ class CommandInjectionChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.6.4",
+            "section": "2.6",
+            "section_label": "Portal / Web Interface",
             "title": "Command Injection",
             "cls_provision": "5.13-1",
             "result": result,
@@ -260,6 +262,8 @@ class CommandInjectionChecker:
     def _manual_result(self, issues: list, evidence: list) -> dict:
         return {
             "test_id": "2.6.4",
+            "section": "2.6",
+            "section_label": "Portal / Web Interface",
             "title": "Command Injection",
             "cls_provision": "N/A",
             "result": "MANUAL",

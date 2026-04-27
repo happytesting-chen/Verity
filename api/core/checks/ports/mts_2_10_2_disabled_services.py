@@ -81,6 +81,8 @@ class DisabledServicesChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.10.2",
+            "section": "2.10",
+            "section_label": "Wireless Routers",
             "title": "Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)",
             "cls_provision": "5.6-1",
             "result": result,

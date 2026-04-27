@@ -8,94 +8,23 @@ interface Sp151ResultProps {
   results: AuditResults
 }
 
-// Groups mirror SP-151-5 sections
-const GROUPS: { label: string; keys: (keyof AuditResults)[]; section: string }[] = [
-  {
-    label: 'Ports & Services Tests',
-    section: '§2.2',
-    keys: ['mts_2_2_1_open_ports', 'mts_2_2_2_known_exploits'],
-  },
-  {
-    label: 'Firmware Analysis',
-    section: '§2.3',
-    keys: [
-      'mts_2_3_1_firmware_retrieval',
-      'mts_2_3_2_account_audit',
-      'mts_2_3_3_process_audit',
-    ],
-  },
-  {
-    label: 'Firmware Update',
-    section: '§2.4',
-    keys: [
-      'mts_2_4_1_channel_security',
-      'mts_2_4_2_downgrade_protection',
-      'mts_2_4_3_signature_verify',
-      'mts_2_4_4_tampered_firmware',
-      'mts_2_4_5_firmware_encryption',
-    ],
-  },
-  {
-    label: 'Communications',
-    section: '§2.5',
-    keys: [
-      'mts_2_5_1_secure_protocols',
-      'mts_2_5_2_mgmt_encryption',
-      'mts_2_5_3_tls_quality',
-      'mts_2_5_4_telemetry',
-    ],
-  },
-  {
-    label: 'Portal / Web Interface',
-    section: '§2.6',
-    keys: [
-      'mts_2_6_1_endpoint_discovery',
-      'mts_2_6_2_auth_bypass',
-      'mts_2_6_3_sql_injection',
-      'mts_2_6_4_command_injection',
-      'mts_2_6_5_session_security',
-      'mts_2_6_6_xss',
-    ],
-  },
-  {
-    label: 'Mobile Application',
-    section: '§2.7',
-    keys: [
-      'mts_2_7_1_mobile_app_binary',
-      'mts_2_7_2_mobile_app_data_storage',
-      'mts_2_7_3_mobile_app_network_security',
-      'mts_2_7_4_mobile_app_authentication',
-      'mts_2_7_5_mobile_app_platform_interaction',
-      'mts_2_7_6_mobile_app_code_quality',
-    ],
-  },
-  {
-    label: 'Authentication',
-    section: '§2.8',
-    keys: ['mts_2_8_1_brute_force', 'mts_2_8_3_breach_corpus'],
-  },
-  {
-    label: 'Other Attacks (Physical / Hardware)',
-    section: '§2.9',
-    keys: [
-      'mts_2_9_1_physical_tamper_resistance',
-      'mts_2_9_2_sca_and_fault_injection',
-      'mts_2_9_3_jtag_uart_debug_port_testing',
-      'mts_2_9_4_unnecessary_exposed_physical_interfaces',
-      'mts_2_9_5_usb_attack_surface_testing',
-    ],
-  },
-  {
-    label: 'Wireless Routers',
-    section: '§2.10',
-    keys: [
-      'mts_2_10_1_wps_pin',
-      'mts_2_10_2_disabled_services',
-      'mts_2_10_3_password_complexity',
-      'mts_2_10_4_wlan_isolation',
-    ],
-  },
-]
+function deriveGroups(results: AuditResults): { section: string; label: string; checks: AuditCheckType[] }[] {
+  const grouped = new Map<string, { label: string; checks: AuditCheckType[] }>()
+  for (const value of Object.values(results)) {
+    const check = value as AuditCheckType
+    if (!check || typeof check !== 'object' || !('result' in check) || !check.section) continue
+    const key = check.section
+    if (!grouped.has(key)) grouped.set(key, { label: check.section_label ?? key, checks: [] })
+    grouped.get(key)!.checks.push(check)
+  }
+  return [...grouped.entries()]
+    .sort(([a], [b]) => {
+      const [aMaj, aMin = 0] = a.split('.').map(Number)
+      const [bMaj, bMin = 0] = b.split('.').map(Number)
+      return aMaj - bMaj || aMin - bMin
+    })
+    .map(([section, { label, checks }]) => ({ section, label, checks }))
+}
 
 function resultCounts(checks: AuditCheckType[]) {
   return checks.reduce(
@@ -108,10 +37,8 @@ function resultCounts(checks: AuditCheckType[]) {
 }
 
 export function Sp151Result({ results }: Sp151ResultProps) {
-  // Collect all present checks for the summary row
-  const allChecks = GROUPS.flatMap((g) =>
-    g.keys.map((k) => results[k] as AuditCheckType | undefined).filter(Boolean)
-  ) as AuditCheckType[]
+  const groups = deriveGroups(results)
+  const allChecks = groups.flatMap((g) => g.checks)
 
   if (allChecks.length === 0) {
     return (
@@ -161,25 +88,17 @@ export function Sp151Result({ results }: Sp151ResultProps) {
         Methodology for Tier 4
       </div>
 
-      {GROUPS.map((group) => {
-        const checks = group.keys
-          .map((k) => results[k] as AuditCheckType | undefined)
-          .filter(Boolean) as AuditCheckType[]
-        if (checks.length === 0) {
-          return null
-        }
-
-        // Sort within group: FAIL first
-        const sorted = [...checks].sort(
+      {groups.map((group) => {
+        const sorted = [...group.checks].sort(
           (a, b) => (order[a.result] || 9) - (order[b.result] || 9)
         )
-        const groupCounts = resultCounts(checks)
+        const groupCounts = resultCounts(group.checks)
 
         return (
-          <div key={group.label} className="mb-5">
+          <div key={group.section} className="mb-5">
             <div className="border-border2 mb-2.5 flex items-center gap-2 border-b pb-1.75">
               <span className="text-muted font-mono text-[0.73em]">
-                {group.section}
+                §{group.section}
               </span>
               <span className="font-mono text-[0.85em] font-semibold text-white">
                 {group.label}

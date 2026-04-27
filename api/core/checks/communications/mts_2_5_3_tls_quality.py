@@ -134,6 +134,8 @@ class HeartbleedChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.5.3",
+            "section": "2.5",
+            "section_label": "Communications",
             "title": "Heartbleed Vulnerability Assessment",
             "cls_provision": "N/A",
             "result": result,
@@ -266,6 +268,8 @@ class POODLEChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.5.3",
+            "section": "2.5",
+            "section_label": "Communications",
             "title": "POODLE Vulnerability Assessment",
             "cls_provision": "N/A",
             "result": result,

@@ -254,6 +254,8 @@ def _merge_2_2_1(ports_result: dict, creds_result: dict) -> dict:
 
     return {
         "test_id": "2.2.1",
+        "section": "2.2",
+        "section_label": "Ports & Services Tests",
         "title": "No Unnecessary Open Network Ports / Default Service Credentials",
         "cls_provision": "N/A",
         "result": result,
@@ -295,6 +297,8 @@ def _merge_2_4_5(enc_result: dict, keys_result: dict | None) -> dict:
 
     return {
         "test_id": "2.4.5",
+        "section": "2.4",
+        "section_label": "Firmware Update",
         "title": "Firmware Image Encryption / Hardcoded Key Extraction",
         "cls_provision": "N/A",
         "result": worst,
@@ -337,6 +341,8 @@ def _merge_2_5_4(telemetry_result: dict, enc_result: dict | None) -> dict:
 
     return {
         "test_id": "2.5.4",
+        "section": "2.5",
+        "section_label": "Communications",
         "title": "Telemetry Exfiltration Detection / Personal Data Encrypted in Transit",
         "cls_provision": "N/A",
         "result": worst,
@@ -350,10 +356,19 @@ def _merge_2_5_4(telemetry_result: dict, enc_result: dict | None) -> dict:
     }
 
 
-def _manual_check(test_id: str, title: str, reference: str, reason: str) -> dict:
+def _manual_check(
+    test_id: str,
+    title: str,
+    reference: str,
+    reason: str,
+    section: str = "",
+    section_label: str = "",
+) -> dict:
     """Return a MANUAL placeholder for a test that cannot run without user input."""
     return {
         "test_id": test_id,
+        "section": section,
+        "section_label": section_label,
         "title": title,
         "result": "MANUAL",
         "issues": [reason],
@@ -536,24 +551,32 @@ def run_audit(job_id: str, target: str, options: dict):
                 "Firmware Account Audit",
                 "CCC SP-151-5 §2.3.2",
                 "Provide firmware_dir to run this check",
+                section="2.3",
+                section_label="Firmware Analysis",
             )
             results["mts_2_3_3_process_audit"] = _manual_check(
                 "2.3.3",
                 "Running Process Audit",
                 "CCC SP-151-5 §2.3.3",
                 "Provide firmware_dir to run this check",
+                section="2.3",
+                section_label="Firmware Analysis",
             )
             results["mts_2_4_2_downgrade_protection"] = _manual_check(
                 "2.4.2",
                 "Downgrade Protection",
                 "CCC SP-151-5 §2.4.2",
                 "Provide firmware_dir to run this check",
+                section="2.4",
+                section_label="Firmware Update",
             )
             results["mts_2_4_3_signature_verify"] = _manual_check(
                 "2.4.3",
                 "Firmware Integrity Verification",
                 "CCC SP-151-5 §2.4.3",
                 "Provide firmware_dir to run this check",
+                section="2.4",
+                section_label="Firmware Update",
             )
         if fw_raw:
             _enc = fw_encryption_checker.run_2_4_5(fw_raw)
@@ -569,6 +592,8 @@ def run_audit(job_id: str, target: str, options: dict):
                 "Firmware Image Encryption / Hardcoded Key Extraction",
                 "CCC SP-151-5 §2.4.5",
                 "Provide firmware_path to run this check",
+                section="2.4",
+                section_label="Firmware Update",
             )
         if update_url:
             results["mts_2_4_1_channel_security"] = channel_checker.run_2_4_1(
@@ -580,6 +605,8 @@ def run_audit(job_id: str, target: str, options: dict):
                 "Secure Firmware Update Channel",
                 "CCC SP-151-5 §2.4.1",
                 "Provide update_url to run this check",
+                section="2.4",
+                section_label="Firmware Update",
             )
         emit_progress(job_id, "firmware", "Firmware checks complete", 85)
 
@@ -678,66 +705,88 @@ def run_audit(job_id: str, target: str, options: dict):
                 "Web Management Interface Endpoint Discovery",
                 "CCC SP-151-5 §2.6.1",
                 "Provide portal_url to run this check",
+                section="2.6",
+                section_label="Portal / Web Interface",
             )
             results["mts_2_6_2_auth_bypass"] = _manual_check(
                 "2.6.2",
                 "Authentication Bypass",
                 "CCC SP-151-5 §2.6.2",
                 "Provide portal_url to run this check",
+                section="2.6",
+                section_label="Portal / Web Interface",
             )
             results["mts_2_6_3_sql_injection"] = _manual_check(
                 "2.6.3",
                 "SQL Injection",
                 "CCC SP-151-5 §2.6.3",
                 "Provide portal_url to run this check",
+                section="2.6",
+                section_label="Portal / Web Interface",
             )
             results["mts_2_6_4_command_injection"] = _manual_check(
                 "2.6.4",
                 "Command Injection",
                 "CCC SP-151-5 §2.6.4",
                 "Provide portal_url to run this check",
+                section="2.6",
+                section_label="Portal / Web Interface",
             )
             results["mts_2_6_5_session_security"] = _manual_check(
                 "2.6.5",
                 "Session Security",
                 "CCC SP-151-5 §2.6.5",
                 "Provide portal_url to run this check",
+                section="2.6",
+                section_label="Portal / Web Interface",
             )
             results["mts_2_6_6_xss"] = _manual_check(
                 "2.6.6",
                 "Cross-Site Scripting (XSS)",
                 "CCC SP-151-5 §2.6.6",
                 "Provide portal_url to run this check",
+                section="2.6",
+                section_label="Portal / Web Interface",
             )
             results["mts_2_10_4_wlan_isolation"] = _manual_check(
                 "2.10.4",
                 "WLAN Isolation from Management Interface",
                 "CCC SP-151-5 §2.10.4",
                 "Provide portal_url to run this check",
+                section="2.10",
+                section_label="Wireless Routers",
             )
             results["mts_2_8_1_brute_force"] = _manual_check(
                 "2.8.1",
                 "Brute-Force Lockout",
                 "CCC SP-151-5 §2.8.1",
                 "Provide portal_url to run this check",
+                section="2.8",
+                section_label="Authentication",
             )
             results["mts_2_10_3_password_complexity"] = _manual_check(
                 "2.10.3",
                 "Password Complexity Requirements",
                 "CCC SP-151-5 §2.10.3",
                 "Provide portal_url to run this check",
+                section="2.10",
+                section_label="Wireless Routers",
             )
             results["mts_2_10_1_wps_pin"] = _manual_check(
                 "2.10.1",
                 "WPS PIN Security",
                 "CCC SP-151-5 §2.10.1",
                 "Provide portal_url to run this check",
+                section="2.10",
+                section_label="Wireless Routers",
             )
             results["mts_2_4_4_tampered_firmware"] = _manual_check(
                 "2.4.4",
                 "Tampered Firmware Rejection",
                 "CCC SP-151-5 §2.4.4",
                 "Provide portal_url to run this check",
+                section="2.4",
+                section_label="Firmware Update",
             )
             emit_progress(job_id, "auth", "Portal/auth checks marked as MANUAL", 90)
 
@@ -767,6 +816,8 @@ def run_audit(job_id: str, target: str, options: dict):
                 "Telemetry Traffic Analysis / Personal Data Encrypted in Transit",
                 "CCC SP-151-5 §2.5.4",
                 "Provide pcap_path to run this check",
+                section="2.5",
+                section_label="Communications",
             )
 
         # ── 11b. SP-151-5 §2.7 Mobile Application Tests ─────────────────
@@ -776,36 +827,48 @@ def run_audit(job_id: str, target: str, options: dict):
             "Mobile App Binary Analysis",
             "SP-151-5 §2.7.1",
             "Requires mobile application binary — manual test",
+            section="2.7",
+            section_label="Mobile Application",
         )
         results["mts_2_7_2_mobile_app_data_storage"] = _manual_check(
             "2.7.2",
             "Mobile App Data Storage Security",
             "SP-151-5 §2.7.2",
             "Requires mobile application binary — manual test",
+            section="2.7",
+            section_label="Mobile Application",
         )
         results["mts_2_7_3_mobile_app_network_security"] = _manual_check(
             "2.7.3",
             "Mobile App Network Security",
             "SP-151-5 §2.7.3",
             "Requires mobile application binary — manual test",
+            section="2.7",
+            section_label="Mobile Application",
         )
         results["mts_2_7_4_mobile_app_authentication"] = _manual_check(
             "2.7.4",
             "Mobile App Authentication",
             "SP-151-5 §2.7.4",
             "Requires mobile application binary — manual test",
+            section="2.7",
+            section_label="Mobile Application",
         )
         results["mts_2_7_5_mobile_app_platform_interaction"] = _manual_check(
             "2.7.5",
             "Mobile App Platform Interaction",
             "SP-151-5 §2.7.5",
             "Requires mobile application binary — manual test",
+            section="2.7",
+            section_label="Mobile Application",
         )
         results["mts_2_7_6_mobile_app_code_quality"] = _manual_check(
             "2.7.6",
             "Mobile App Code Quality",
             "SP-151-5 §2.7.6",
             "Requires mobile application binary — manual test",
+            section="2.7",
+            section_label="Mobile Application",
         )
 
         # ── 11c. SP-151-5 §2.9 Other Attacks ────────────────────────────
@@ -814,30 +877,40 @@ def run_audit(job_id: str, target: str, options: dict):
             "Physical Tamper Resistance",
             "SP-151-5 §2.9.1",
             "Requires physical access — manual test",
+            section="2.9",
+            section_label="Other Attacks (Physical / Hardware)",
         )
         results["mts_2_9_2_sca_and_fault_injection"] = _manual_check(
             "2.9.2",
             "Side Channel Analysis and Fault Injection",
             "SP-151-5 §2.9.2",
             "Requires physical access — manual test",
+            section="2.9",
+            section_label="Other Attacks (Physical / Hardware)",
         )
         results["mts_2_9_3_jtag_uart_debug_port_testing"] = _manual_check(
             "2.9.3",
             "JTAG / Debug Port Testing",
             "SP-151-5 §2.9.3",
             "Requires physical access — manual test",
+            section="2.9",
+            section_label="Other Attacks (Physical / Hardware)",
         )
         results["mts_2_9_4_unnecessary_exposed_physical_interfaces"] = _manual_check(
             "2.9.4",
             "No Unnecessary Exposed Physical Interfaces",
             "SP-151-5 §2.9.4",
             "Requires physical access — manual test",
+            section="2.9",
+            section_label="Other Attacks (Physical / Hardware)",
         )
         results["mts_2_9_5_usb_attack_surface_testing"] = _manual_check(
             "2.9.5",
             "USB Attack Surface Testing",
             "SP-151-5 §2.9.5",
             "Requires physical access — manual test",
+            section="2.9",
+            section_label="Other Attacks (Physical / Hardware)",
         )
 
         # ── 12. AI Analysis ───────────────────────────────────────────────

@@ -356,6 +356,8 @@ class SessionSecurityChecker:
     def _build_result(self, result: str, issues: list, evidence: list) -> dict:
         return {
             "test_id": "2.6.5",
+            "section": "2.6",
+            "section_label": "Portal / Web Interface",
             "title": "Session Security",
             "cls_provision": "N/A",
             "result": result,

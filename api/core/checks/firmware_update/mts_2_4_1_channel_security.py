@@ -66,6 +66,8 @@ class ChannelSecurityChecker:
             )
             return {
                 "test_id": "2.4.1",
+                "section": "2.4",
+                "section_label": "Firmware Update",
                 "title": "Secure Firmware Update Channel",
                 "cls_provision": "5.3-7",
                 "result": "FAIL",
@@ -98,6 +100,8 @@ class ChannelSecurityChecker:
         result = "FAIL" if issues else "PASS"
         return {
             "test_id": "2.4.1",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Secure Firmware Update Channel",
             "cls_provision": "5.3-7",
             "result": result,
@@ -290,6 +294,8 @@ class ChannelSecurityChecker:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.4.1",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Secure Firmware Update Channel",
             "cls_provision": "N/A",
             "result": "MANUAL",

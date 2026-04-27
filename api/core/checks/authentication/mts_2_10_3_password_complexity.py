@@ -311,6 +311,8 @@ class PasswordComplexityChecker:
     def _build_result(self, result: str, issues: list, evidence: list) -> dict:
         return {
             "test_id": "2.10.3",
+            "section": "2.10",
+            "section_label": "Wireless Routers",
             "title": "Password Complexity Requirements",
             "cls_provision": "5.1-4",
             "result": result,

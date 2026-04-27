@@ -59,6 +59,8 @@ class DebugInterfacesChecker:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.9.3",
+            "section": "2.9",
+            "section_label": "Other Attacks (Physical / Hardware)",
             "title": "Debug Interfaces Disabled",
             "cls_provision": "5.6-4",
             "result": result,

@@ -57,6 +57,8 @@ class PrivacyInterfacesChecker:
 
         return {
             "test_id": "2.11.2",
+            "section": "2.11",
+            "section_label": "Hub / Smart Home Gateway",
             "title": "Smart Home Hub: Privacy Interfaces",
             "cls_provision": "N/A",
             "result": "MANUAL",

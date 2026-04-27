@@ -406,99 +406,22 @@ class ReportGenerator:
         Returns (html, evidence_groups) where evidence_groups is a list of dicts:
           {"group": group_label, "checks": [{"id":..., "title":..., "evidence":[...], "steps":[...]}, ...]}
         """
-        groups = [
-            (
-                "2.2 — Ports and Services",
-                [
-                    "mts_2_2_1_open_ports",
-                    "mts_2_2_2_known_exploits",
-                ],
-            ),
-            (
-                "2.3 — Firmware",
-                [
-                    "mts_2_3_1_firmware_retrieval",
-                    "mts_2_3_2_account_audit",
-                    "mts_2_3_3_process_audit",
-                ],
-            ),
-            (
-                "2.4 — Firmware Updates",
-                [
-                    "mts_2_4_1_channel_security",
-                    "mts_2_4_2_downgrade_protection",
-                    "mts_2_4_3_signature_verify",
-                    "mts_2_4_4_tampered_firmware",
-                    "mts_2_4_5_firmware_encryption",
-                ],
-            ),
-            (
-                "2.5 — Communications",
-                [
-                    "mts_2_5_1_secure_protocols",
-                    "mts_2_5_2_mgmt_encryption",
-                    "mts_2_5_3_heartbleed",
-                    "mts_2_5_3_poodle",
-                    "mts_2_5_4_telemetry",
-                ],
-            ),
-            (
-                "2.6 — Configuration Portal",
-                [
-                    "mts_2_6_1_endpoint_discovery",
-                    "mts_2_6_2_auth_bypass",
-                    "mts_2_6_3_sql_injection",
-                    "mts_2_6_4_command_injection",
-                    "mts_2_6_5_session_security",
-                    "mts_2_6_6_xss",
-                ],
-            ),
-            (
-                "2.7 — Mobile Application",
-                [
-                    "mts_2_7_1_mobile_app_binary",
-                    "mts_2_7_2_mobile_app_data_storage",
-                    "mts_2_7_3_mobile_app_network_security",
-                    "mts_2_7_4_mobile_app_authentication",
-                    "mts_2_7_5_mobile_app_platform_interaction",
-                    "mts_2_7_6_mobile_app_code_quality",
-                ],
-            ),
-            (
-                "2.8 — Authentication",
-                [
-                    "mts_2_8_1_brute_force",
-                    "mts_2_8_3_breach_corpus",
-                ],
-            ),
-            (
-                "2.9 — Other Attacks",
-                [
-                    "mts_2_9_1_physical_tamper_resistance",
-                    "mts_2_9_2_sca_and_fault_injection",
-                    "mts_2_9_3_jtag_debug_port_testing",
-                    "mts_2_9_3_uart_serial_console_testing",
-                    "mts_2_9_4_unnecessary_exposed_physical_interfaces",
-                    "mts_2_9_5_usb_attack_surface_testing",
-                ],
-            ),
-            (
-                "2.10 — Wireless / Access Control",
-                [
-                    "mts_2_10_1_wps_pin",
-                    "mts_2_10_2_disabled_services",
-                    "mts_2_10_3_password_complexity",
-                    "mts_2_10_4_wlan_isolation",
-                ],
-            ),
-        ]
+        grouped: dict[str, dict] = {}
+        for check in results.values():
+            if not isinstance(check, dict) or "result" not in check or not check.get("section"):
+                continue
+            sec = check["section"]
+            if sec not in grouped:
+                grouped[sec] = {"label": check.get("section_label", sec), "checks": []}
+            grouped[sec]["checks"].append(check)
 
-        all_checks = []
-        for _, keys in groups:
-            for k in keys:
-                check = results.get(k)
-                if check:
-                    all_checks.append(check)
+        def _sec_key(s: str) -> tuple:
+            parts = s.split(".")
+            return tuple(int(p) for p in parts)
+
+        groups = sorted(grouped.items(), key=lambda kv: _sec_key(kv[0]))
+
+        all_checks = [c for _, g in groups for c in g["checks"]]
 
         if not all_checks:
             return "", []
@@ -524,11 +447,12 @@ class ReportGenerator:
         </div>"""
 
         evidence_groups = []
-        for group_label, keys in groups:
-            checks = [results.get(k) for k in keys if results.get(k)]
+        for sec, g in groups:
+            group_label = g["label"]
+            checks = g["checks"]
             if not checks:
                 continue
-            html += f'<div class="group-header">{group_label}</div>'
+            html += f'<div class="group-header">§{_esc(sec)} — {_esc(group_label)}</div>'
             group_ev_checks = []
             for c in checks:
                 badge = self._result_badge(c.get("result", "MANUAL"))

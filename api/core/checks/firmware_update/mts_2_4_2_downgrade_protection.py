@@ -127,6 +127,8 @@ class DowngradeProtectionChecker:
 
         return {
             "test_id": "2.4.2",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Downgrade Protection",
             "cls_provision": "5.3-2",
             "result": result,
@@ -191,6 +193,8 @@ class DowngradeProtectionChecker:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.4.2",
+            "section": "2.4",
+            "section_label": "Firmware Update",
             "title": "Downgrade Protection",
             "cls_provision": "N/A",
             "result": "MANUAL",

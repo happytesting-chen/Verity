@@ -109,6 +109,8 @@ class ProcessAuditor:
         result = "FAIL" if issues else ("PASS" if evidence else "MANUAL")
         return {
             "test_id": "2.3.3",
+            "section": "2.3",
+            "section_label": "Firmware Analysis",
             "title": "Principle of Least Privilege for Running Processes",
             "cls_provision": "N/A",
             "result": result,
@@ -248,6 +250,8 @@ class ProcessAuditor:
     def _manual_result(reason: str) -> dict:
         return {
             "test_id": "2.3.3",
+            "section": "2.3",
+            "section_label": "Firmware Analysis",
             "title": "Principle of Least Privilege for Running Processes",
             "cls_provision": "N/A",
             "result": "MANUAL",
