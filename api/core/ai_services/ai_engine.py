@@ -5,6 +5,7 @@ Supports: llama3, mistral, phi3, codellama, etc.
 """
 
 import logging
+from collections.abc import Generator
 
 from .service_manager import ServiceManager
 
@@ -26,68 +27,10 @@ class AIEngine:
 
     # ── Main analysis ─────────────────────────────────────────────────────────
     def analyze(self, audit_results: dict) -> dict:
-        target = audit_results.get("target", "unknown")
+        context_str = self._build_context(audit_results)
 
-        # Collect findings from all compliance sources
-        all_findings: list[dict] = []
-
-        for p in audit_results.get("cls_compliance", {}).get("provisions", []):
-            all_findings.append({"source": "Network Compliance Analysis", "item": p})
-
-        for p in audit_results.get("static_analysis", {}).get("provisions", []):
-            all_findings.append({"source": "Evidence-Based Analysis", "item": p})
-
-        for key, value in audit_results.items():
-            if key.startswith("mts_") and isinstance(value, dict):
-                label = key.replace("_", " ").title()
-                all_findings.append({"source": "MTS Assessment", "item": value})
-
-        if not self.is_available() or not all_findings:
-            return {
-                "provider": None,
-                "model": None,
-                "raw_response": None,
-            }
-
-        def _fmt_item(source: str, item: dict) -> str:
-            identifier = item.get("test_id") or item.get("provision", "N/A")
-            title = item.get("title", "N/A")
-            ref = item.get("reference", "N/A")
-            result = str(item.get("result", "N/A")).upper()
-            return f"- [{result}] {identifier} | {title} (Ref: {ref}) [{source}]"
-
-        non_passing = [
-            f
-            for f in all_findings
-            if str(f["item"].get("result", "")).lower() != "pass"
-        ]
-        findings_text = (
-            "\n".join(_fmt_item(f["source"], f["item"]) for f in non_passing)
-            or "All checks passed."
-        )
-
-        total = len(all_findings)
-        passed = total - len(non_passing)
-        failed = sum(
-            1 for f in non_passing if str(f["item"].get("result", "")).lower() == "fail"
-        )
-        warnings = sum(
-            1
-            for f in non_passing
-            if str(f["item"].get("result", "")).lower() == "warning"
-        )
-        manual = sum(
-            1
-            for f in non_passing
-            if str(f["item"].get("result", "")).lower() == "manual"
-        )
-
-        prompt = f"""## CLS(IoT) COMPLIANCE AUDIT RESULTS
-Target: {target}
-Total Checks: {total} | Passed: {passed} | Failed: {failed} | Partial: {warnings} | Manual Review: {manual}
-
-## NON-PASSING FINDINGS
-{findings_text}
+        prompt = f"""
+{context_str}
 
 ## YOUR TASK
 Provide a professional compliance audit analysis with:
@@ -116,27 +59,82 @@ Provide a professional compliance audit analysis with:
             }
 
     # ── Ad-hoc query ──────────────────────────────────────────────────────────
-    def query(self, question: str, context: dict | None = None) -> str:
+    def query(self, question: str, audit_results: dict | None = None) -> Generator[str, None, None]:
         if not self.is_available():
-            return "AI is currently not available. Please configure AI settings to enable AI-powered analysis."
+            yield "AI is currently not available. Please configure AI settings to enable AI-powered analysis."
+            return
         ctx_str = ""
-        if context:
-            mts_count = sum(
-                len(v)
-                for k, v in context.items()
-                if k.startswith("mts_") and isinstance(v, list)
-            )
-            total = (
-                len(context.get("cls_compliance", {}).get("provisions", []))
-                + len(context.get("static_analysis", {}).get("provisions", []))
-                + mts_count
-            )
-            ctx_str = (
-                f"\n\nContext — Target: {context.get('target')}, "
-                f"Total compliance checks: {total}"
-            )
+        if audit_results:
+            ctx_str = self._build_context(audit_results)
         try:
-            ai_response = self._service_manager.chat(question + ctx_str)
-            return ai_response.content
+            yield from self._service_manager.stream(question + ctx_str)
         except Exception as exc:
-            return f"AI service provider ({self._service_manager.active_provider}) query failed: {exc}"
+            yield f"AI service provider ({self._service_manager.active_provider}) query failed: {exc}"
+
+    # ── Helpers ───────────────────────────────────────────────────────────────
+
+    def _fmt_item(self, source: str, item: dict) -> str:
+        identifier = item.get("test_id") or item.get("provision", "N/A")
+        title = item.get("title", "N/A")
+        ref = item.get("reference", "N/A")
+        result = str(item.get("result", "N/A")).upper()
+        return f"- [{result}] {identifier} | {title} (Ref: {ref}) [{source}]"
+    
+    def _build_context(self, audit_results: dict) -> str:
+        target = audit_results.get("target", "unknown")
+
+        # Collect findings from all compliance sources
+        all_findings: list[dict] = []
+
+        for p in audit_results.get("cls_compliance", {}).get("provisions", []):
+            all_findings.append({"source": "Network Compliance Analysis", "item": p})
+
+        for p in audit_results.get("static_analysis", {}).get("provisions", []):
+            all_findings.append({"source": "Evidence-Based Analysis", "item": p})
+
+        for key, value in audit_results.items():
+            if key.startswith("mts_") and isinstance(value, dict):
+                label = key.replace("_", " ").title()
+                all_findings.append({"source": "MTS Assessment", "item": value})
+
+        if not self.is_available() or not all_findings:
+            return {
+                "provider": None,
+                "model": None,
+                "raw_response": None,
+            }
+
+        non_passing = [
+            f
+            for f in all_findings
+            if str(f["item"].get("result", "")).lower() != "pass"
+        ]
+        findings_text = (
+            "\n".join(self._fmt_item(f["source"], f["item"]) for f in non_passing)
+            or "All checks passed."
+        )
+
+        total = len(all_findings)
+        passed = total - len(non_passing)
+        failed = sum(
+            1 for f in non_passing if str(f["item"].get("result", "")).lower() == "fail"
+        )
+        warnings = sum(
+            1
+            for f in non_passing
+            if str(f["item"].get("result", "")).lower() == "warning"
+        )
+        manual = sum(
+            1
+            for f in non_passing
+            if str(f["item"].get("result", "")).lower() == "manual"
+        )
+
+        return f"""## CLS(IoT) COMPLIANCE AUDIT RESULTS
+Target: {target}
+Total Checks: {total} | Passed: {passed} | Failed: {failed} | Partial: {warnings} | Manual Review: {manual}
+
+## NON-PASSING FINDINGS
+{findings_text}
+
+"""
