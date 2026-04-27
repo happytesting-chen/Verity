@@ -111,6 +111,7 @@ def analyse(request: AnalyseRequest) -> AnalyseResponse:
             detail="AI Agent is not available. Configure an AI provider to enable AI analysis.",
         )
 
+    # TODO FIXME refer to old api approach and prompt
     audit_results = request.audit_results
     vulns = audit_results.get("vulnerabilities", {})
     scan = audit_results.get("scan", {})

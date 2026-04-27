@@ -26,62 +26,77 @@ class AIEngine:
 
     # ── Main analysis ─────────────────────────────────────────────────────────
     def analyze(self, audit_results: dict) -> dict:
-        vulns = audit_results.get("vulnerabilities", {})
-        scan = audit_results.get("scan", {})
-        findings = vulns.get("findings", [])
         target = audit_results.get("target", "unknown")
 
-        if not self.is_available() or not findings:
+        # Collect findings from all compliance sources
+        all_findings: list[dict] = []
+
+        for p in audit_results.get("cls_compliance", {}).get("provisions", []):
+            all_findings.append({"source": "Network Compliance Analysis", "item": p})
+
+        for p in audit_results.get("static_analysis", {}).get("provisions", []):
+            all_findings.append({"source": "Evidence-Based Analysis", "item": p})
+
+        for key, value in audit_results.items():
+            if key.startswith("mts_") and isinstance(value, dict):
+                label = key.replace("_", " ").title()
+                all_findings.append({"source": "MTS Assessment", "item": value})
+
+        if not self.is_available() or not all_findings:
             return {
                 "provider": None,
                 "model": None,
                 "raw_response": None,
             }
 
-        # Construct compact prompt
-        findings_text = "\n".join(
-            f"- [{f['severity']}] {f.get('cve_id','MISC')} | {f['description']} "
-            f"(CVSS {f.get('cvss', 'N/A')})"
-            for f in findings[:20]
-        )
-        services = []
-        for host in scan.get("hosts", []):
-            for port_info in host.get("ports", []):
-                services.append({
-                    "service": port_info.get("service", ""),
-                    "port": port_info["port"],
-                })
-        services_text = ", ".join(f"{s['service']}:{s['port']}" for s in services)
-        host_count = len(scan.get("hosts", []))
-        os_info = (
-            ", ".join(
-                h.get("os", {}).get("name", "unknown")
-                for h in scan.get("hosts", [])
-                if h.get("os")
-            )
-            or "unknown"
+        def _fmt_item(source: str, item: dict) -> str:
+            identifier = item.get("test_id") or item.get("provision", "N/A")
+            title = item.get("title", "N/A")
+            ref = item.get("reference", "N/A")
+            result = str(item.get("result", "N/A")).upper()
+            return f"- [{result}] {identifier} | {title} (Ref: {ref}) [{source}]"
+
+        non_passing = [
+            f
+            for f in all_findings
+            if str(f["item"].get("result", "")).lower() != "pass"
+        ]
+        findings_text = (
+            "\n".join(_fmt_item(f["source"], f["item"]) for f in non_passing)
+            or "All checks passed."
         )
 
-        prompt = f"""## CLS(IoT) AUDIT RESULTS
+        total = len(all_findings)
+        passed = total - len(non_passing)
+        failed = sum(
+            1 for f in non_passing if str(f["item"].get("result", "")).lower() == "fail"
+        )
+        warnings = sum(
+            1
+            for f in non_passing
+            if str(f["item"].get("result", "")).lower() == "warning"
+        )
+        manual = sum(
+            1
+            for f in non_passing
+            if str(f["item"].get("result", "")).lower() == "manual"
+        )
+
+        prompt = f"""## CLS(IoT) COMPLIANCE AUDIT RESULTS
 Target: {target}
-Hosts: {host_count}
-OS: {os_info}
-Open Services: {services_text}
+Total Checks: {total} | Passed: {passed} | Failed: {failed} | Partial: {warnings} | Manual Review: {manual}
 
-## VULNERABILITIES FOUND ({vulns.get('total', 0)} total)
-Critical: {vulns.get('critical', 0)} | High: {vulns.get('high', 0)} | \
-Medium: {vulns.get('medium', 0)} | Low: {vulns.get('low', 0)}
-
+## NON-PASSING FINDINGS
 {findings_text}
 
 ## YOUR TASK
-Provide a professional penetration test analysis with:
-1. **Executive Summary** (3-4 sentences, risk level: CRITICAL/HIGH/MEDIUM/LOW)
-2. **Top 3 Most Dangerous Findings** with exploitation scenarios
-3. **Attack Chain Analysis** (how an attacker could pivot through these vulnerabilities)
-4. **Prioritized Remediation Roadmap** (immediate/short-term/long-term actions)
-5. **OWASP IoT Top 10 Mapping** for applicable findings
-6. **Overall Risk Score** (0-100) with justification
+Provide a professional compliance audit analysis with:
+1. **Executive Summary** (3-4 sentences, overall compliance posture: COMPLIANT/PARTIALLY COMPLIANT/NON-COMPLIANT)
+2. **Critical Non-Compliance Issues** — top failures and their risk implications
+3. **Warning and Manual Review Items** — items requiring attention or human verification
+4. **Remediation Roadmap** (immediate/short-term/long-term actions)
+5. **Standards Alignment** — which referenced standards or clauses are most affected
+6. **Overall Compliance Score** (0-100) with justification
 """
         try:
             ai_response = self._service_manager.chat(prompt)
@@ -91,7 +106,9 @@ Provide a professional penetration test analysis with:
                 "raw_response": ai_response.content,
             }
         except Exception as exc:
-            logger.error(f"AI service provider ({self._service_manager.active_provider}) call failed: {exc}")
+            logger.error(
+                f"AI service provider ({self._service_manager.active_provider}) call failed: {exc}"
+            )
             return {
                 "provider": None,
                 "model": None,
@@ -104,11 +121,19 @@ Provide a professional penetration test analysis with:
             return "AI is currently not available. Please configure AI settings to enable AI-powered analysis."
         ctx_str = ""
         if context:
-            vulns = context.get("vulnerabilities", {})
+            mts_count = sum(
+                len(v)
+                for k, v in context.items()
+                if k.startswith("mts_") and isinstance(v, list)
+            )
+            total = (
+                len(context.get("cls_compliance", {}).get("provisions", []))
+                + len(context.get("static_analysis", {}).get("provisions", []))
+                + mts_count
+            )
             ctx_str = (
                 f"\n\nContext — Target: {context.get('target')}, "
-                f"Findings: {vulns.get('total', 0)} "
-                f"(Critical: {vulns.get('critical', 0)})"
+                f"Total compliance checks: {total}"
             )
         try:
             ai_response = self._service_manager.chat(question + ctx_str)
