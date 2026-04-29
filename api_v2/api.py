@@ -43,8 +43,7 @@ from constants import (
     LISTEN_HOST,
     LISTEN_PORT,
     REPORT_DIR,
-    FIRMWARE_UPLOAD_DIR,
-    PCAP_UPLOAD_DIR,
+    UPLOAD_DIR,
     VERSION,
 )
 from store.memory import RunStore, MemoryRunStore
@@ -95,8 +94,7 @@ async def _on_subscribe(sid: str, data: dict) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     os.makedirs(REPORT_DIR, exist_ok=True)
-    os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
-    os.makedirs(PCAP_UPLOAD_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     set_loop(asyncio.get_running_loop())
     print(f"{APP_TITLE} started.  Docs → http://localhost:{LISTEN_PORT}/docs")
 

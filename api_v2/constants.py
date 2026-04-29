@@ -20,5 +20,3 @@ LISTEN_PORT = 8000
 BASE_DIR = pathlib.Path(__file__).resolve().parents[1]
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 UPLOAD_DIR = BASE_DIR / "uploads"
-FIRMWARE_UPLOAD_DIR = UPLOAD_DIR / "firmwares"
-PCAP_UPLOAD_DIR = UPLOAD_DIR / "captures"

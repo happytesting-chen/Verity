@@ -8,8 +8,6 @@ LISTEN_PORT = 5000
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORT_DIR = os.path.join(BASE_DIR, "reports")
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
-FIRMWARE_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "firmwares")
-PCAP_UPLOAD_DIR = os.path.join(UPLOAD_DIR, "captures")
 
 DEFAULT_SYSTEM_PROMPT = """You are an expert IoT security compliance auditor.
 You analyze network scanning results and compliance findings and provide:

@@ -105,12 +105,12 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
         ...s,
         uploading: false,
         uploaded: {
-          fileId: data.bin_file_id,
-          filename: data.bin_filename,
-          size: data.bin_size,
+          fileId: data.file_id,
+          filename: data.filename,
+          size: data.size,
         },
       }))
-      setFormData((prev) => ({ ...prev, firmware_bin_file_id: data.bin_file_id }))
+      setFormData((prev) => ({ ...prev, firmware_bin_file_id: data.file_id }))
     } catch (e) {
       setBinUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
     }
@@ -133,12 +133,12 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
         ...s,
         uploading: false,
         uploaded: {
-          fileId: data.zip_file_id,
-          filename: data.zip_filename,
-          size: data.zip_size,
+          fileId: data.file_id,
+          filename: data.filename,
+          size: data.size,
         },
       }))
-      setFormData((prev) => ({ ...prev, firmware_zip_file_id: data.zip_file_id }))
+      setFormData((prev) => ({ ...prev, firmware_zip_file_id: data.file_id }))
     } catch (e) {
       setZipUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
     }
@@ -161,12 +161,12 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
         ...s,
         uploading: false,
         uploaded: {
-          fileId: data.pcap_file_id,
-          filename: data.pcap_filename,
-          size: data.pcap_size,
+          fileId: data.file_id,
+          filename: data.filename,
+          size: data.size,
         },
       }))
-      setFormData((prev) => ({ ...prev, pcap_file_id: data.pcap_file_id }))
+      setFormData((prev) => ({ ...prev, pcap_file_id: data.file_id }))
     } catch (e) {
       setPcapUpload((s) => ({ ...s, uploading: false, error: (e as Error).message }))
     }

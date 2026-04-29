@@ -29,11 +29,10 @@ from flask_socketio import SocketIO, emit
 
 from api.core import *
 from api.constants import (
-    FIRMWARE_UPLOAD_DIR,
     LISTEN_HOST,
     LISTEN_PORT,
-    PCAP_UPLOAD_DIR,
     REPORT_DIR,
+    UPLOAD_DIR,
     VERSION,
 )
 from api.settings import settings
@@ -148,6 +147,7 @@ if reports_path.is_dir():
         logger.debug(f"Found saved report for job ID: {job_id}")
         with open(item.absolute(), "r") as file:
             jobs[job_id] = json.loads(file.read())
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helper
@@ -881,7 +881,7 @@ def run_audit(job_id: str, target: str, options: dict):
         emit_progress(job_id, "report", "Generating report…", 97)
 
         for key, value in results.items():
-            if key.startswith('mts_') and "result" in value:
+            if key.startswith("mts_") and "result" in value:
                 summary.add(value.get("result"))
         results["summary"] = summary.to_dict()
 
@@ -1040,7 +1040,6 @@ def status():
     )
 
 
-
 @app.route("/api/static/questionnaire/schema", methods=["GET"])
 def questionnaire_schema():
     """Return the full questionnaire schema with field descriptions."""
@@ -1137,38 +1136,36 @@ def firmware_upload():
         if f.filename:
             file_id = str(uuid.uuid4())
             safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", f.filename)
-            dest = os.path.join(PCAP_UPLOAD_DIR, f"{file_id}_{safe_name}")
+            dest = os.path.join(UPLOAD_DIR, f"{file_id}_{safe_name}")
             f.save(dest)
             uploaded_files[file_id] = {"path": dest}
-            result["pcap_file_id"] = file_id
-            result["pcap_filename"] = f.filename
-            result["pcap_size"] = os.path.getsize(dest)
+            result["file_id"] = file_id
+            result["filename"] = f.filename
+            result["size"] = os.path.getsize(dest)
 
-    if "firmware_bin" in request.files:
+    elif "firmware_bin" in request.files:
         f = request.files["firmware_bin"]
         if f.filename:
             file_id = str(uuid.uuid4())
             safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", f.filename)
-            dest = os.path.join(FIRMWARE_UPLOAD_DIR, f"{file_id}_{safe_name}")
+            dest = os.path.join(UPLOAD_DIR, f"{file_id}_{safe_name}")
             f.save(dest)
             uploaded_files[file_id] = {"path": dest}
-            result["bin_file_id"] = file_id
-            result["bin_filename"] = f.filename
-            result["bin_size"] = os.path.getsize(dest)
+            result["file_id"] = file_id
+            result["filename"] = f.filename
+            result["size"] = os.path.getsize(dest)
 
-    if "firmware_zip" in request.files:
+    elif "firmware_zip" in request.files:
         f = request.files["firmware_zip"]
         if f.filename:
             file_id = str(uuid.uuid4())
             safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", f.filename)
-            zip_dest = os.path.join(FIRMWARE_UPLOAD_DIR, f"{file_id}_{safe_name}")
+            zip_dest = os.path.join(UPLOAD_DIR, f"{file_id}_{safe_name}")
             f.save(zip_dest)
 
             # Extract into folder
             safe_name_wo_ext = pathlib.Path(safe_name).stem
-            extract_dir = os.path.join(
-                FIRMWARE_UPLOAD_DIR, f"{file_id}_{safe_name_wo_ext}"
-            )
+            extract_dir = os.path.join(UPLOAD_DIR, f"{file_id}_{safe_name_wo_ext}")
             os.makedirs(extract_dir, exist_ok=True)
             try:
                 zip_size = os.path.getsize(zip_dest)
@@ -1176,9 +1173,9 @@ def firmware_upload():
                     zf.extractall(extract_dir)
 
                 uploaded_files[file_id] = {"path": extract_dir}
-                result["zip_file_id"] = file_id
-                result["zip_filename"] = f.filename
-                result["zip_size"] = zip_size
+                result["file_id"] = file_id
+                result["filename"] = f.filename
+                result["size"] = zip_size
             except zipfile.BadZipFile:
                 return (
                     jsonify({"error": "Uploaded file is not a valid ZIP archive"}),
@@ -1377,8 +1374,7 @@ def on_subscribe(data):
 
 if __name__ == "__main__":
     os.makedirs(REPORT_DIR, exist_ok=True)
-    os.makedirs(FIRMWARE_UPLOAD_DIR, exist_ok=True)
-    os.makedirs(PCAP_UPLOAD_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
     logger.info("Starting Celos on http://localhost:%d", LISTEN_PORT)
     socketio.run(
         app, host=LISTEN_HOST, port=LISTEN_PORT, debug=False, allow_unsafe_werkzeug=True
