@@ -46,7 +46,9 @@ from core.base import AuditCheck, AuditTool
 from core.enums import ToolStatus
 from core.models import CheckOutcome, ToolResult
 from core.reports import AuditReport, ToolReport
-from core.registries import ToolRegistry, CheckRegistry
+from core.registry.file_registry import FileRegistry
+from core.registry.tool_registry import ToolRegistry
+from core.registry.check_registry import CheckRegistry
 
 
 class ToolOrchestrator:
@@ -64,6 +66,8 @@ class ToolOrchestrator:
         environment flags, file paths, etc.
         Successful tool outputs are merged into a *copy* of this dict so
         downstream tools can read upstream results from their context.
+    file_registry : FileRegistry
+        The file registry that keep tracked of user-uploaded content
 
     Usage
     -----
@@ -76,10 +80,12 @@ class ToolOrchestrator:
     def __init__(
         self,
         registry: ToolRegistry,
-        context: dict[str, Any] | None = None,
+        context: dict[str, Any],
+        file_registry: FileRegistry,
     ) -> None:
         self._registry = registry
         self._context = dict(context or {})
+        self._file_registry = file_registry
 
     # ---- Topological sort --------------------------------------------------
 
@@ -155,7 +161,7 @@ class ToolOrchestrator:
         inputs: dict[str, Any] = {}
 
         for tool in self._topological_order():
-            result = tool.run(live_context)
+            result = tool.run(live_context, self._file_registry)
             results[tool.tool_id] = result
 
             if result.status == ToolStatus.SUCCESS:
@@ -182,6 +188,11 @@ class CheckOrchestrator:
     ----------
     registry : CheckRegistry
         The populated registry of checks to execute.
+    context : dict[str, Any]
+        Runtime context passed to every check's ``execute()`` methods. Typically
+        holds hostnames, credentials, environment flags, file paths, etc.
+    file_registry : FileRegistry
+        The file registry that keep tracked of user-uploaded content
     inputs : dict[str, Any]
         Flat mapping of input name → value (tool outputs, parsed file data, context).
         Dependency inputs are resolved automatically from prior outcomes.
@@ -196,9 +207,13 @@ class CheckOrchestrator:
     def __init__(
         self,
         registry: CheckRegistry,
+        context: dict[str, Any],
+        file_registry: FileRegistry,
         inputs: dict[str, Any] | None = None,
     ) -> None:
         self._registry = registry
+        self._context = dict(context or {})
+        self._file_registry = file_registry
         self._inputs = dict(inputs or {})
 
     # ---- Topological sort ---------------------------------------------------
@@ -264,11 +279,14 @@ class CheckOrchestrator:
         """
         started_at = datetime.now(timezone.utc)
         ordered = self._topological_order()
+        live_context = dict(self._context)  # mutable working copy
         live_inputs = dict(self._inputs)  # mutable working copy
         outcomes: dict[str, CheckOutcome] = {}
 
         for check in ordered:
-            outcomes[check.check_id] = check.run(live_inputs, outcomes)
+            outcomes[check.check_id] = check.run(
+                live_context, live_inputs, outcomes, self._file_registry
+            )
 
         return AuditReport(
             outcomes=outcomes,

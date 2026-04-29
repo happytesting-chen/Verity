@@ -9,6 +9,8 @@ Pure data structures:
     Evidence          — a single piece of evidence captured during an AuditCheck
                         execution.
 
+    TestStep          — a recorded test step.
+
     CheckOutcome      — immutable-by-convention result of executing one AuditCheck
 
     PrerequisiteSpec  — declares one prerequisite that must be satisfied
@@ -49,7 +51,7 @@ class InputSpec:
     name : str
         Logical key used to retrieve the value inside ``execute(inputs)``.
     kind : InputKind
-        Whether this comes from a tool, a file upload, or another check.
+        Whether this comes from context, a tool, a file upload, or another check.
     description : str
         Human-readable description shown in check summaries and docs.
     required : bool
@@ -102,10 +104,23 @@ class Evidence:
     captured_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def __repr__(self) -> str:
-        preview = repr(self.value)
-        if len(preview) > 80:
-            preview = preview[:77] + "..."
-        return f"Evidence({self.label!r}, source={self.source!r}, value={preview})"
+        return f"Evidence({self.label!r}, source={self.source!r}, value={self.value!r})"
+
+
+# ---------------------------------------------------------------------------
+# TestStep  — one recorded test step
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class TestStep:
+    action: str
+    response: Any
+    verdict: str = ""
+    captured_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def __repr__(self) -> str:
+        return f"TestStep(action={self.action!r}, response={self.response!r}, verdict={self.verdict!r})"
 
 
 # ---------------------------------------------------------------------------
@@ -126,8 +141,14 @@ class CheckOutcome:
         Matches the originating ``AuditCheck.check_id``.
     result : CheckResult
         The final verdict for this check.
+    issues : list[str]
+        All issues identified during execution
     evidence : list[Evidence]
         All evidence items captured during execution.
+    remediation : list[str]
+        List of suggested remediations
+    test_steps:
+        List of recorded steps, each contains action, response and verdict.
     notes : str
         Free-text annotation — error messages, manual instructions, caveats.
     executed_at : datetime
@@ -138,7 +159,10 @@ class CheckOutcome:
 
     check_id: str
     result: CheckResult
+    issues: list[str] = field(default_factory=list)
     evidence: list[Evidence] = field(default_factory=list)
+    remediation: list[str] = field(default_factory=list)
+    test_steps: list[TestStep] = field(default_factory=list)
     notes: str = ""
     executed_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     resolved_inputs: dict[str, Any] = field(default_factory=dict)
@@ -161,13 +185,28 @@ class CheckOutcome:
 
     # ---- Mutation helper (called inside execute()) -------------------------
 
+    def add_issue(self, issue: str) -> None:
+        """Append an issue string. Prefer this over direct list mutation."""
+        self.issues.append(issue)
+
     def add_evidence(self, label: str, value: Any, source: str = "") -> None:
         """Append an Evidence item. Prefer this over direct list mutation."""
         self.evidence.append(Evidence(label=label, value=value, source=source))
 
+    def add_test_step(self, action: str, response: str, verdict: str = "") -> None:
+        """Append a TestStep item. Prefer this over direct list mutation."""
+        self.test_steps.append(
+            TestStep(action=action, response=response, verdict=verdict)
+        )
+
+    def add_remediation(self, remediation: str) -> None:
+        """Append a remediation string. Prefer this over direct list mutation."""
+        self.remediation.append(remediation)
+
     def __repr__(self) -> str:
         return (
             f"CheckOutcome(id={self.check_id!r}, result={self.result.value}, "
+            f"issues_count={len(self.issues)}, "
             f"evidence_count={len(self.evidence)})"
         )
 

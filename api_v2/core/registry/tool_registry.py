@@ -1,13 +1,9 @@
 """
-core.registries
+core.registry.tool_registry
 ========================================
 
 ToolRegistry  — maintains a named catalogue of ``AuditTool`` instances and
                 provides look-up by ``tool_id`` or by the output key a tool produces.
-
-CheckRegister — maintains a registry of ``AuditCheck`` instances keyed by ``check_id``.
-
-FileRegister  — maintains a registry of uploaded files.
 
 Responsibilities
 ----------------
@@ -16,7 +12,7 @@ Responsibilities
 
 from __future__ import annotations
 
-from core.base import AuditCheck, AuditTool
+from core.base import AuditTool
 
 
 class ToolRegistry:
@@ -124,111 +120,3 @@ class ToolRegistry:
             f"ToolRegistry(tools={len(self._by_id)}, "
             f"output_keys={len(self._by_output_key)})"
         )
-
-
-class CheckRegistry:
-    """
-    Central catalogue of registered ``AuditCheck`` instances.
-
-    Usage
-    -----
-    >>> registry = CheckRegistry()
-    >>> registry.register(PasswordPolicyCheck(), MFAEnrollmentCheck())
-
-    Fluent registration
-    -------------------
-    ``register()`` returns ``self``:
-
-    >>> registry = (
-    ...     CheckRegistry()
-    ...     .register(PasswordPolicyCheck())
-    ...     .register(MFAEnrollmentCheck(), FirewallCheck())
-    ... )
-    """
-
-    def __init__(self) -> None:
-        self._checks: dict[str, AuditCheck] = {}
-
-    # ---- Registration -------------------------------------------------------
-
-    def register(self, *checks: AuditCheck) -> "CheckRegistry":
-        """
-        Register one or more checks.  Returns ``self`` for fluent chaining.
-
-        Raises
-        ------
-        ValueError
-            If a ``check_id`` is already registered (duplicate detection).
-        """
-        for check in checks:
-            if check.check_id in self._checks:
-                raise ValueError(
-                    f"Duplicate check_id {check.check_id!r}: "
-                    f"already registered as {self._checks[check.check_id]!r}."
-                )
-            self._checks[check.check_id] = check
-        return self
-
-    # ---- Introspection ------------------------------------------------------
-
-    @property
-    def all_checks(self) -> list[AuditCheck]:
-        """All registered checks in registration order."""
-        return list(self._checks.values())
-
-    def __len__(self) -> int:
-        return len(self._checks)
-
-    def __repr__(self) -> str:
-        return f"CheckRegistry(checks={len(self._checks)})"
-
-
-class FileRegistry:
-    """
-    Maps opaque ``file_id`` UUIDs to on-disk paths for uploaded files.
-
-    Usage
-    -----
-    >>> registry = FileRegistry()
-    >>> registry.register("abc-123", "/uploads/abc-123_firmware.bin")
-    >>> path = registry.get("abc-123")
-    """
-
-    def __init__(self) -> None:
-        self._files: dict[str, str] = {}
-
-    # ---- Registration -------------------------------------------------------
-
-    def register(self, file_id: str, path: str) -> "FileRegistry":
-        """
-        Register a *file_id* → *path* mapping.  Returns ``self`` for fluent chaining.
-
-        Raises
-        ------
-        ValueError
-            If *file_id* is already registered.
-        """
-        if file_id in self._files:
-            raise ValueError(
-                f"Duplicate file_id {file_id!r}: already registered as "
-                f"{self._files[file_id]!r}."
-            )
-        self._files[file_id] = path
-        return self
-
-    # ---- Look-up ------------------------------------------------------------
-
-    def get(self, file_id: str) -> str:
-        """Return the filesystem path for *file_id*, or an empty string if unknown."""
-        return self._files.get(file_id, "")
-
-    # ---- Introspection ------------------------------------------------------
-
-    def __len__(self) -> int:
-        return len(self._files)
-
-    def __contains__(self, file_id: str) -> bool:
-        return file_id in self._files
-
-    def __repr__(self) -> str:
-        return f"FileRegistry(files={len(self._files)})"

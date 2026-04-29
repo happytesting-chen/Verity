@@ -9,10 +9,12 @@ import textwrap
 from abc import ABC, abstractmethod
 from typing import Any, Generator
 
+from core.registry.file_registry import FileRegistry
 from core.enums import (
     CheckResult,
     InputKind,
     PrerequisiteStatus,
+    Severity,
     ToolStatus,
 )
 from core.models import (
@@ -48,10 +50,15 @@ class AuditCheck(ABC):
         Short human-readable name shown in reports.
     description : str
         What requirement or control this check verifies.
+    section : str
+        Section number of reference document that this check belongs.
+        This field can be used for check grouping and displaying.
+    section_label: str
+        Section title
     category : str
         Grouping label used for report filtering (e.g. ``"IAM"``, ``"Network"``).
-    severity : str
-        ``informational | low | medium | high | critical``
+    severity : Severity
+        Severity level (i.e. ``informational | low | medium | high | critical``)
     references : list[str]
         CIS / NIST / CVE or internal policy references.
     input_specs : list[InputSpec]
@@ -89,7 +96,9 @@ class AuditCheck(ABC):
     title: str = ""
     description: str = ""
     category: str = "General"
-    severity: str = "medium"  # informational | low | medium | high | critical
+    section: str = ""
+    section_label: str = ""
+    severity: Severity = Severity.MEDIUM
     references: list[str] = []
     input_specs: list[InputSpec] = []
 
@@ -135,6 +144,7 @@ class AuditCheck(ABC):
 
     def can_run(
         self,
+        context: dict[str, Any],
         available_inputs: dict[str, Any],
         prior_outcomes: dict[str, CheckOutcome],
     ) -> tuple[bool, list[str]]:
@@ -156,14 +166,19 @@ class AuditCheck(ABC):
                 outcome = prior_outcomes.get(spec.dependency_check_id)  # type: ignore[arg-type]
                 if outcome is None or outcome.result == CheckResult.SKIPPED:
                     missing.append(spec.name)
+            elif spec.kind == InputKind.CONTEXT or spec.kind == InputKind.FILE_UPLOAD:
+                if spec.name not in context:
+                    missing.append(spec.name)
             elif spec.name not in available_inputs:
                 missing.append(spec.name)
         return (len(missing) == 0, missing)
 
     def resolve_inputs(
         self,
+        context: dict[str, Any],
         available_inputs: dict[str, Any],
         prior_outcomes: dict[str, CheckOutcome],
+        file_registry: FileRegistry,
     ) -> dict[str, Any]:
         """
         Build the concrete ``inputs`` dict that will be passed to ``execute()``.
@@ -178,14 +193,25 @@ class AuditCheck(ABC):
                 outcome = prior_outcomes.get(spec.dependency_check_id)  # type: ignore[arg-type]
                 if outcome is not None:
                     resolved[spec.name] = outcome
+            elif spec.kind == InputKind.CONTEXT:
+                value = context.get(spec.name)
+                if value is not None:
+                    resolved[spec.name] = value
+            elif spec.kind == InputKind.FILE_UPLOAD:
+                file_id = context.get(spec.name)
+                file_path = file_registry.get(file_id)
+                if file_path is not None:
+                    resolved[spec.name] = file_path
             elif spec.name in available_inputs:
                 resolved[spec.name] = available_inputs[spec.name]
         return resolved
 
     def run(
         self,
+        context: dict[str, Any],
         available_inputs: dict[str, Any],
         prior_outcomes: dict[str, CheckOutcome],
+        file_registry: FileRegistry,
     ) -> CheckOutcome:
         """
         Public entry point called by ``AuditRunner``.
@@ -196,14 +222,16 @@ class AuditCheck(ABC):
         3. ``execute()``        — delegate to the concrete subclass.
         4. Return a SKIPPED outcome automatically if pre-conditions are unmet.
         """
-        ready, missing = self.can_run(available_inputs, prior_outcomes)
+        ready, missing = self.can_run(context, available_inputs, prior_outcomes)
         if not ready:
             return CheckOutcome(
                 check_id=self.check_id,
                 result=CheckResult.SKIPPED,
                 notes=f"Missing required inputs: {', '.join(missing)}",
             )
-        resolved = self.resolve_inputs(available_inputs, prior_outcomes)
+        resolved = self.resolve_inputs(
+            context, available_inputs, prior_outcomes, file_registry
+        )
         return self.execute(resolved)
 
     @abstractmethod
@@ -355,7 +383,9 @@ class AuditTool(ABC):
 
     @abstractmethod
     def prerequisite_checks(
-        self, context: dict[str, Any]
+        self,
+        context: dict[str, Any],
+        file_registry: FileRegistry,
     ) -> Generator[tuple[PrerequisiteSpec, bool, str], None, None]:
         """
         Evaluate each declared prerequisite and yield a 3-tuple per spec:
@@ -374,9 +404,13 @@ class AuditTool(ABC):
             Orchestrator-supplied runtime context (hostnames, credentials,
             config values, etc.).  Tools must not hard-code environment
             details; read them from ``context`` instead.
+        file_registry : FileRegistry
+            A mapping of file ID to file path (for accessing user-upload content)
         """
 
-    def check_prerequisites(self, context: dict[str, Any]) -> list[PrerequisiteOutcome]:
+    def check_prerequisites(
+        self, context: dict[str, Any], file_registry: FileRegistry
+    ) -> list[PrerequisiteOutcome]:
         """
         Run all prerequisite checks and return a list of ``PrerequisiteOutcome``.
 
@@ -384,7 +418,7 @@ class AuditTool(ABC):
         call it directly.
         """
         outcomes: list[PrerequisiteOutcome] = []
-        for spec, satisfied, detail in self.prerequisite_checks(context):
+        for spec, satisfied, detail in self.prerequisite_checks(context, file_registry):
             outcomes.append(
                 PrerequisiteOutcome(
                     spec=spec,
@@ -401,7 +435,9 @@ class AuditTool(ABC):
     # ---- Execution lifecycle -----------------------------------------------
 
     @abstractmethod
-    def execute(self, context: dict[str, Any]) -> dict[str, Any]:
+    def execute(
+        self, context: dict[str, Any], file_registry: FileRegistry
+    ) -> dict[str, Any]:
         """
         Run the tool and return a dict of named output values.
 
@@ -414,6 +450,8 @@ class AuditTool(ABC):
         context : dict[str, Any]
             Same orchestrator-supplied runtime context passed to
             ``prerequisite_checks()``.
+        file_registry : FileRegistry
+            A mapping of file ID to file path (for accessing user-upload content)
 
         Returns
         -------
@@ -430,7 +468,7 @@ class AuditTool(ABC):
             FAILED ToolResult.
         """
 
-    def run(self, context: dict[str, Any]) -> ToolResult:
+    def run(self, context: dict[str, Any], file_registry: FileRegistry) -> ToolResult:
         """
         Public entry point called by ``ToolOrchestrator``.
 
@@ -447,8 +485,10 @@ class AuditTool(ABC):
         context : dict[str, Any]
             Orchestrator-supplied runtime context forwarded to both
             ``prerequisite_checks()`` and ``execute()``.
+        file_registry : FileRegistry
+            A mapping of file ID to file path (for accessing user-upload content)
         """
-        prereq_outcomes = self.check_prerequisites(context)
+        prereq_outcomes = self.check_prerequisites(context, file_registry)
 
         # Short-circuit if any required prerequisite is unsatisfied
         blocking = [p for p in prereq_outcomes if not p.satisfied and p.spec.required]
@@ -465,7 +505,7 @@ class AuditTool(ABC):
             )
 
         try:
-            outputs = self.execute(context)
+            outputs = self.execute(context, file_registry)
         except PrerequisiteError as exc:
             return ToolResult(
                 tool_id=self.tool_id,

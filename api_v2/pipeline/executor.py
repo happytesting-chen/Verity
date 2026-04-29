@@ -26,6 +26,8 @@ from core.orchestrators import CheckOrchestrator, ToolOrchestrator
 from core.reports import AuditReport, ToolReport
 from pipeline.registries import build_check_registry, build_tool_registry
 
+from routers.upload import file_registry
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -67,14 +69,21 @@ def run_pipeline(
     # Layer 1 — collect raw data
     _emit("tools", "Running tool layer…", 5)
     tool_registry = build_tool_registry()
-    tool_orchestrator = ToolOrchestrator(tool_registry, context=context)
+    tool_orchestrator = ToolOrchestrator(
+        tool_registry, context=context, file_registry=file_registry
+    )
     audit_inputs, tool_report = tool_orchestrator.run()
     _emit("tools", "Tool layer complete", 50)
 
     # Layer 2 — evaluate checks against collected data
     _emit("checks", "Running check layer…", 55)
     check_registry = build_check_registry()
-    check_orchestrator = CheckOrchestrator(check_registry, inputs=audit_inputs)
+    check_orchestrator = CheckOrchestrator(
+        check_registry,
+        context=context,
+        file_registry=file_registry,
+        inputs=audit_inputs,
+    )
     audit_report = check_orchestrator.run()
     _emit("checks", "Check layer complete", 95)
 

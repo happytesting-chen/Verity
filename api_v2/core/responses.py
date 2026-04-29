@@ -17,6 +17,9 @@ from __future__ import annotations
 from typing import Any
 from pydantic import BaseModel, Field
 
+from core.enums import Severity
+from core.models import TestStep
+
 # ---------------------------------------------------------------------------
 # Atomic / leaf response models
 # ---------------------------------------------------------------------------
@@ -53,10 +56,15 @@ class CheckOutcomeResponse(BaseModel):
     check_id: str
     title: str
     category: str
-    severity: str
+    section: str
+    section_label: str
+    severity: Severity
     result: str  # "pass" | "fail" | "partial" | "manual" | "skipped" | "pending"
     notes: str
+    issues: list[str]
     evidence: list[EvidenceResponse]
+    test_steps: list[TestStep]
+    remediation: list[str]
     executed_at: str  # ISO-8601 UTC
 
 

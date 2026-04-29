@@ -27,7 +27,7 @@ import zipfile
 import pathlib
 
 from fastapi import APIRouter, HTTPException, UploadFile, File
-from core.registries import FileRegistry
+from core.registry.file_registry import FileRegistry
 from core.responses import UploadResponse
 from constants import FIRMWARE_UPLOAD_DIR, PCAP_UPLOAD_DIR
 
@@ -93,7 +93,7 @@ async def upload_files(
             size=dest.stat().st_size,
         )
 
-    if firmware_bin is not None and firmware_bin.filename:
+    elif firmware_bin is not None and firmware_bin.filename:
         file_id = str(uuid.uuid4())
         safe_name = _safe_filename(firmware_bin.filename)
         dest = FIRMWARE_UPLOAD_DIR / f"{file_id}_{safe_name}"
@@ -105,7 +105,7 @@ async def upload_files(
             size=dest.stat().st_size,
         )
 
-    if firmware_zip is not None and firmware_zip.filename:
+    elif firmware_zip is not None and firmware_zip.filename:
         file_id = str(uuid.uuid4())
         safe_name = _safe_filename(firmware_zip.filename)
         zip_dest = FIRMWARE_UPLOAD_DIR / f"{file_id}_{safe_name}"

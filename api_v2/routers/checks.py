@@ -14,6 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from core.enums import Severity
 from core.base import AuditCheck
 from pipeline.registries import build_check_registry
 
@@ -38,7 +39,7 @@ class CheckMetaResponse(BaseModel):
     title: str
     description: str
     category: str
-    severity: str
+    severity: Severity
     references: list[str]
     input_specs: list[InputSpecResponse]
     dependency_ids: list[str]
@@ -88,13 +89,13 @@ def _serialise(check: AuditCheck) -> CheckMetaResponse:
 )
 def list_checks(
     category: str | None = None,
-    severity: str | None = None,
+    severity: Severity | None = None,
 ) -> list[CheckMetaResponse]:
     checks = list(_CHECKS.values())
     if category:
         checks = [c for c in checks if c.category.lower() == category.lower()]
     if severity:
-        checks = [c for c in checks if c.severity.lower() == severity.lower()]
+        checks = [c for c in checks if c.severity == severity]
     return [_serialise(c) for c in checks]
 
 

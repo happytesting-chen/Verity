@@ -23,7 +23,8 @@ import pkgutil
 import checks
 import tools
 from core.base import AuditCheck, AuditTool
-from core.registries import CheckRegistry, ToolRegistry
+from core.registry.check_registry import CheckRegistry
+from core.registry.tool_registry import ToolRegistry
 
 # ---------------------------------------------------------------------------
 # Tools Registry - auto-populated from api_v2/tools/

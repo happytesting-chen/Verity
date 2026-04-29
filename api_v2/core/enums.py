@@ -18,6 +18,16 @@ class RunStatus(Enum):
     FAILED = "failed"
 
 
+class Severity(Enum):
+    """Severity level of an AuditCheck"""
+
+    INFORMATIONAL = "informational"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
 class CheckResult(Enum):
     """Possible outcomes for a single AuditCheck execution."""
 
@@ -35,6 +45,7 @@ class InputKind(Enum):
     TOOL_OUTPUT = "tool_output"  # Result from an automated scanning / query tool
     FILE_UPLOAD = "file_upload"  # User-supplied file (config, report, evidence doc)
     DEPENDENCY = "dependency"  # CheckOutcome produced by another AuditCheck
+    CONTEXT = "context"  # Orchestrator-supplied runtime context
 
 
 class ToolStatus(Enum):
