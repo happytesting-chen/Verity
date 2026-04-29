@@ -4,11 +4,6 @@ tools.firmware_analyzer_tool
 TOOL-FIRMWARE-001  ·  Static firmware string extractor and pattern scanner.
 
 Feeds      : firmware checks via output keys ``fw_strings`` and ``fw_findings``
-Prerequisites:
-  - firmware_path_present   : context must supply a non-empty ``firmware_path``
-                              value (a file ID registered in the FileRegistry)
-  - firmware_file_registered : the file ID must resolve to a path on disk via
-                               the FileRegistry
 """
 
 from __future__ import annotations
@@ -19,9 +14,9 @@ import re
 import subprocess
 from typing import Any, Generator
 
+from core.registry.file_registry import FileRegistry
 from core.base import AuditTool
 from core.models import PrerequisiteSpec
-from routers.upload import file_registry
 
 logger = logging.getLogger(__name__)
 
@@ -263,7 +258,7 @@ class FirmwareAnalysisTool(AuditTool):
 
     Context keys consumed
     ---------------------
-    firmware_path : str
+    firmware_bin_file_id : str
         File ID registered in the FileRegistry (returned by POST /upload).
 
     Output keys produced
@@ -287,12 +282,12 @@ class FirmwareAnalysisTool(AuditTool):
 
     prerequisite_specs = [
         PrerequisiteSpec(
-            name="firmware_path_present",
-            description="context['firmware_path'] must be a non-empty file ID string.",
+            name="firmware_bin_file_id_present",
+            description="context['firmware_bin_file_id'] must be a non-empty file ID string.",
             required=True,
         ),
         PrerequisiteSpec(
-            name="firmware_file_registered",
+            name="firmware_bin_file_registered",
             description="The file ID must resolve to an existing path via the FileRegistry.",
             required=True,
         ),
@@ -301,19 +296,19 @@ class FirmwareAnalysisTool(AuditTool):
     # ---- Prerequisite checks -----------------------------------------------
 
     def prerequisite_checks(
-        self, context: dict[str, Any]
+        self, context: dict[str, Any], file_registry: FileRegistry
     ) -> Generator[tuple[PrerequisiteSpec, bool, str], None, None]:
 
-        file_id = context.get("firmware_path", "")
+        file_id = context.get("firmware_bin_file_id", "")
         if file_id:
             yield self.prerequisite_specs[0], True, ""
         else:
             yield self.prerequisite_specs[
                 0
-            ], False, "'firmware_path' key missing or empty in context"
+            ], False, "'firmware_bin_file_id' key missing or empty in context"
             yield self.prerequisite_specs[
                 1
-            ], False, "Cannot resolve path — firmware_path not provided"
+            ], False, "Cannot resolve path — firmware_bin_file_id not provided"
             return
 
         resolved = file_registry.get(file_id)
@@ -329,8 +324,10 @@ class FirmwareAnalysisTool(AuditTool):
 
     # ---- Execution ---------------------------------------------------------
 
-    def execute(self, context: dict[str, Any]) -> dict[str, Any]:
-        file_id: str = context["firmware_path"]
+    def execute(
+        self, context: dict[str, Any], file_registry: FileRegistry
+    ) -> dict[str, Any]:
+        file_id: str = context["firmware_bin_file_id"]
         path: str = file_registry.get(file_id)
 
         if os.path.isdir(path):
@@ -338,6 +335,7 @@ class FirmwareAnalysisTool(AuditTool):
         else:
             strings_list = _extract_strings_from_binary(path)
 
+        # FIXME findings should be done by auditcheck
         findings: list[dict] = []
         findings += _scan_hardcoded_secrets(strings_list, path)
         findings += _scan_weak_crypto(strings_list, path)

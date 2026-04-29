@@ -4,9 +4,6 @@ tools.network_scanner_tool
 TOOL-NET-001  ·  Network port and service scanner.
 
 Feeds      : network checks via output key ``scan``
-Prerequisites:
-  - nmap_installed : nmap binary must be present on PATH
-  - target_present : context must supply a non-empty ``target`` value
 """
 
 from __future__ import annotations
@@ -19,6 +16,7 @@ from typing import Any, Generator
 
 import nmap
 
+from core.registry.file_registry import FileRegistry
 from core.base import AuditTool
 from core.models import PrerequisiteSpec
 
@@ -98,7 +96,7 @@ class NetworkScannerTool(AuditTool):
     # ---- Prerequisite checks -----------------------------------------------
 
     def prerequisite_checks(
-        self, context: dict[str, Any]
+        self, context: dict[str, Any], file_registry: FileRegistry
     ) -> Generator[tuple[PrerequisiteSpec, bool, str], None, None]:
 
         # 1. nmap binary
@@ -118,7 +116,9 @@ class NetworkScannerTool(AuditTool):
 
     # ---- Execution ---------------------------------------------------------
 
-    def execute(self, context: dict[str, Any]) -> dict[str, Any]:
+    def execute(
+        self, context: dict[str, Any], file_registry: FileRegistry
+    ) -> dict[str, Any]:
         target: str = context["target"]
 
         tcp_nm, tcp_cmd, tcp_raw = self._run_nmap(_TCP_SCAN_ARGS, target)
