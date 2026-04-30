@@ -7,6 +7,8 @@ FileRegister  — maintains a registry of uploaded files.
 
 from __future__ import annotations
 
+from constants import UPLOAD_DIR
+
 
 class FileRegistry:
     """
@@ -21,6 +23,16 @@ class FileRegistry:
 
     def __init__(self) -> None:
         self._files: dict[str, str] = {}
+
+        # Auto list and populate files from UPLOAD_DIR
+        scan_dir = UPLOAD_DIR
+        if scan_dir.is_dir():
+            for entry in scan_dir.iterdir():
+                if "_" in entry.name:
+                    file_id = entry.name.split("_", 1)[0]
+                    if len(file_id.replace("-", "")) == 32:
+                        # UUID is 128 bits or 32 hexadecimal characters
+                        self._files[file_id] = str(entry)
 
     # ---- Registration -------------------------------------------------------
 
