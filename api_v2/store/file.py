@@ -245,9 +245,7 @@ class FileRunStore(RunStore):
         tmp = self._path(record.run_id).with_suffix(".tmp")
         try:
             with tmp.open("w", encoding="utf-8") as f:
-                print("+++++++++++++++++++++++++++++++++++++")
                 json.dump(data, f, indent=2, default=str)
-                print("......................................")
             tmp.replace(self._path(record.run_id))
         except Exception:
             logger.error(
