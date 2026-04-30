@@ -10,6 +10,7 @@ import { Chat } from '@/components/chat'
 import { Streamdown } from 'streamdown'
 import { code } from '@streamdown/code'
 import { DELETE_RUN_API, GET_RUN_REPORT_API } from '@/utils/constants'
+import { Badge } from '@/components/badge'
 
 interface AuditResultProps {
   audit: AuditRun
@@ -91,6 +92,20 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
         ? (a, b) => Number(a) - Number(b)
         : (a, b) => a.localeCompare(b)
     )
+  }, [audit_report.outcomes, groupBy])
+
+  const groupCounts = useMemo(() => {
+    if (groupBy === 'default') {
+      return {}
+    }
+    const outs = audit_report.outcomes || []
+    const g = groupBy as Exclude<GroupBy, 'default'>
+    const counts: Record<string, number> = {}
+    for (const o of outs) {
+      const key = getGroupValue(o, g)
+      counts[key] = (counts[key] ?? 0) + 1
+    }
+    return counts
   }, [audit_report.outcomes, groupBy])
 
   useEffect(() => {
@@ -183,6 +198,9 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
                 onClick={() => switchTab(TAB.CHECKS)}
               >
                 Audit Checks
+                <Badge outline color={activeTab === TAB.CHECKS ? 'accent' : 'zinc'}>
+                  {overall_total}
+                </Badge>
               </NavbarItem>
             ) : (
               groupValues.map((value) => (
@@ -195,6 +213,16 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
                   }}
                 >
                   {groupTabLabel(value, groupBy)}
+                  <Badge
+                    outline
+                    color={
+                      activeTab === TAB.CHECKS && activeChecksGroup === value
+                        ? 'accent'
+                        : 'zinc'
+                    }
+                  >
+                    {groupCounts[value] ?? 0}
+                  </Badge>
                 </NavbarItem>
               ))
             )}
