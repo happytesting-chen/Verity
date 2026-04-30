@@ -46,7 +46,8 @@ from constants import (
     UPLOAD_DIR,
     VERSION,
 )
-from store.memory import RunStore, MemoryRunStore
+from store.base import RunStore
+from store.file import FileRunStore
 from routers import runs, checks, tools, health, upload, agent, discover
 from ai_services import ServiceManager
 from sio import sio, set_loop
@@ -81,7 +82,7 @@ async def _on_subscribe(sid: str, data: dict) -> None:
     if record:
         await sio.emit(
             "subscribed",
-            {"run_id": run_id, "status": record.status},
+            {"run_id": run_id, "status": repr(record.status)},
             to=sid,
         )
 
@@ -120,7 +121,7 @@ def create_app(store: RunStore | None = None) -> FastAPI:
         production deployments or test isolation.
     """
     global _store_ref
-    _store = store or MemoryRunStore()
+    _store = store or FileRunStore()
     _store_ref = _store
 
     app = FastAPI(

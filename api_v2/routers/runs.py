@@ -42,7 +42,7 @@ from core.responses import (
     ToolReportResponse,
 )
 from store.models import RunRecord
-from store.memory import RunStore
+from store.base import RunStore
 from core.enums import RunStatus as RS
 from pipeline.executor import run_pipeline
 from serialisers.reports import serialise_audit_report, serialise_tool_report

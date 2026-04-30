@@ -30,7 +30,7 @@ class RunRecord:
     ------
     run_id : str
         UUID-4 assigned at creation.
-    status : str
+    status : RunStatus
         One of RunStatus constants.
     initiated_by : str | None
         Identity string from the request, if supplied.
@@ -51,7 +51,7 @@ class RunRecord:
     """
 
     run_id: str
-    status: str = RunStatus.QUEUED
+    status: RunStatus = RunStatus.QUEUED
     initiated_by: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     started_at: datetime | None = None

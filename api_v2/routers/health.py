@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from constants import APP_TITLE, VERSION
-from store.memory import RunStore
+from store.base import RunStore
 
 router = APIRouter(prefix="/health", tags=["Health"])
 
