@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { complianceColor, esc, order } from '@/utils/helpers'
-import { AuditRun } from '@/types/types'
+import { AuditRun, CheckOutcome } from '@/types/types'
 import { ScoreCard } from '@/components/score-card'
 import { Navbar, NavbarDivider, NavbarItem, NavbarSection } from '@/components/navbar'
 import { AuditCheck } from '@/components/audit-check'
@@ -22,9 +22,34 @@ enum TAB {
   CHAT = 'chat',
 }
 
+type GroupBy = 'default' | 'category' | 'cls_level' | 'result'
+
+const GROUP_BY_OPTIONS: { value: GroupBy; label: string }[] = [
+  { value: 'default', label: 'Default' },
+  { value: 'category', label: 'Category' },
+  { value: 'cls_level', label: 'CLS Level' },
+  { value: 'result', label: 'Result' },
+]
+
+const groupTabLabel = (value: string, groupBy: GroupBy): string => {
+  if (groupBy === 'cls_level') {
+    return `Level ${value}`
+  }
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
+const getGroupValue = (
+  o: CheckOutcome,
+  groupBy: Exclude<GroupBy, 'default'>
+): string => {
+  return String(o[groupBy])
+}
+
 export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
   const [activeTab, setActiveTab] = useState<TAB>(TAB.CHECKS)
   const [deleting, setDeleting] = useState(false)
+  const [groupBy, setGroupBy] = useState<GroupBy>('default')
+  const [activeChecksGroup, setActiveChecksGroup] = useState<string>('')
 
   const runId = audit.run_id
   const context = audit.context_snapshot
@@ -54,11 +79,55 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
   const overall_total = audit_report.outcomes.length
   const overall_pct = overall_total > 0 ? (overall_stats.pass / overall_total) * 100 : 0
 
+  const groupValues = useMemo(() => {
+    if (groupBy === 'default') {
+      return []
+    }
+    const outs = audit_report.outcomes || []
+    const g = groupBy as Exclude<GroupBy, 'default'>
+    const values = new Set(outs.map((o) => getGroupValue(o, g)))
+    return [...values].sort(
+      groupBy === 'cls_level'
+        ? (a, b) => Number(a) - Number(b)
+        : (a, b) => a.localeCompare(b)
+    )
+  }, [audit_report.outcomes, groupBy])
+
   useEffect(() => {
     setActiveTab(TAB.CHECKS)
+    setGroupBy('default')
   }, [audit])
 
-  // ── Tabs ───────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (groupBy !== 'default' && groupValues.length > 0) {
+      setActiveChecksGroup(groupValues[0])
+    }
+  }, [groupBy, groupValues])
+
+  const visibleOutcomes = useMemo(() => {
+    const outs = audit_report.outcomes || []
+    if (groupBy === 'default') {
+      return outs
+    }
+    const g = groupBy as Exclude<GroupBy, 'default'>
+    return outs.filter((o) => getGroupValue(o, g) === activeChecksGroup)
+  }, [audit_report.outcomes, groupBy, activeChecksGroup])
+
+  const visibleStats = useMemo(() => {
+    if (groupBy === 'default') {
+      return overall_stats
+    }
+    const s = { pass: 0, fail: 0, partial: 0, manual: 0, skipped: 0, pending: 0 }
+    for (const o of visibleOutcomes) {
+      ;(s as Record<string, number>)[o.result] =
+        ((s as Record<string, number>)[o.result] ?? 0) + 1
+    }
+    return s
+  }, [groupBy, visibleOutcomes, overall_stats])
+
+  const visibleTotal = visibleOutcomes.length
+  const visiblePct = visibleTotal > 0 ? (visibleStats.pass / visibleTotal) * 100 : 0
+
   const switchTab = (tab: TAB) => {
     if (activeTab !== tab) {
       setActiveTab(tab)
@@ -108,12 +177,27 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
 
         <Navbar className="border-border mb-4 border-b">
           <NavbarSection className="max-lg:hidden">
-            <NavbarItem
-              current={activeTab === TAB.CHECKS}
-              onClick={() => switchTab(TAB.CHECKS)}
-            >
-              Audit Checks
-            </NavbarItem>
+            {groupBy === 'default' ? (
+              <NavbarItem
+                current={activeTab === TAB.CHECKS}
+                onClick={() => switchTab(TAB.CHECKS)}
+              >
+                Audit Checks
+              </NavbarItem>
+            ) : (
+              groupValues.map((value) => (
+                <NavbarItem
+                  key={value}
+                  current={activeTab === TAB.CHECKS && activeChecksGroup === value}
+                  onClick={() => {
+                    switchTab(TAB.CHECKS)
+                    setActiveChecksGroup(value)
+                  }}
+                >
+                  {groupTabLabel(value, groupBy)}
+                </NavbarItem>
+              ))
+            )}
             <NavbarDivider />
             <NavbarItem
               current={activeTab === TAB.AI}
@@ -128,6 +212,23 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
               AI Chat
             </NavbarItem>
           </NavbarSection>
+          <div className="ml-auto flex items-center gap-2">
+            <label className="text-muted font-mono text-[0.76em]">Group by</label>
+            <select
+              value={groupBy}
+              onChange={(e) => {
+                setGroupBy(e.target.value as GroupBy)
+                switchTab(TAB.CHECKS)
+              }}
+              className="bg-surface border-border text-muted cursor-pointer rounded border px-2 py-1 font-mono text-[0.76em] focus:outline-none"
+            >
+              {GROUP_BY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </Navbar>
 
         {/** ── Audit Checks Panel ────────────────────────────────────────────────────────────── */}
@@ -139,45 +240,45 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
             <>
               <div className="mb-4.5 grid grid-cols-[repeat(auto-fit,minmax(85px,1fr))] gap-2.25">
                 <ScoreCard
-                  score={`${overall_pct.toFixed(1)}%`}
+                  score={`${visiblePct.toFixed(1)}%`}
                   label="COMPLIANCE"
-                  color={complianceColor(overall_pct)}
+                  color={complianceColor(visiblePct)}
                 />
-                <ScoreCard score={overall_stats.pass || 0} label="PASS" color="green" />
-                <ScoreCard score={overall_stats.fail || 0} label="FAIL" color="red" />
+                <ScoreCard score={visibleStats.pass || 0} label="PASS" color="green" />
+                <ScoreCard score={visibleStats.fail || 0} label="FAIL" color="red" />
                 <ScoreCard
-                  score={overall_stats.partial || 0}
+                  score={visibleStats.partial || 0}
                   label="PARTIAL"
                   color="orange"
                 />
                 <ScoreCard
-                  score={overall_stats.manual || 0}
+                  score={visibleStats.manual || 0}
                   label="MANUAL"
                   color="muted"
                 />
                 <ScoreCard
-                  score={overall_stats.skipped || 0}
+                  score={visibleStats.skipped || 0}
                   label="SKIPPED"
                   color="muted"
                 />
                 <ScoreCard
-                  score={overall_stats.pending || 0}
+                  score={visibleStats.pending || 0}
                   label="PENDING"
                   color="muted"
                 />
-                <ScoreCard score={overall_total} label="TOTAL" color="accent" />
+                <ScoreCard score={visibleTotal} label="TOTAL" color="accent" />
               </div>
               <div className="bg-border my-2.75 h-1.75 overflow-hidden rounded">
                 <div
                   className={clsx(
                     'h-full rounded transition-[width] duration-1000',
-                    overall_pct >= 80
+                    visiblePct >= 80
                       ? 'bg-green'
-                      : overall_pct >= 50
+                      : visiblePct >= 50
                         ? 'bg-orange'
                         : 'bg-red'
                   )}
-                  style={{ width: `${overall_pct}%` }}
+                  style={{ width: `${visiblePct}%` }}
                 ></div>
               </div>
               <div className="text-muted mb-3.5 font-mono text-[0.77em]">
@@ -186,7 +287,7 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
             </>
           )}
           {audit_report.outcomes &&
-            [...audit_report.outcomes]
+            [...visibleOutcomes]
               .sort((a, b) => (order[a.result] || 9) - (order[b.result] || 9))
               .map((checkOutcome) => (
                 <AuditCheck
