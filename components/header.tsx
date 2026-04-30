@@ -1,13 +1,18 @@
 import clsx from 'clsx'
-import { SystemStatus } from '@/types/types'
+import { AgentStatus, HealthReadiness } from '@/types/types'
 import { Dot } from '@/components/dot'
 import { Logo } from '@/components/logo'
+
 export const Header = ({
   className,
-  status,
+  healthStatus,
+  agentStatus,
 }: React.ComponentPropsWithoutRef<'div'> & {
-  status: SystemStatus | undefined
+  healthStatus: HealthReadiness | undefined
+  agentStatus: AgentStatus | undefined
 }) => {
+  const online = healthStatus?.status === 'ok'
+
   return (
     <div
       className={clsx(
@@ -29,22 +34,22 @@ export const Header = ({
       </div>
       <div className="ml-auto flex items-center gap-5">
         <div className="flex items-center gap-1.5 font-mono text-[0.8em]">
-          <Dot status={status?.online} />
+          <Dot status={online} />
           <span>
-            {status == undefined
+            {healthStatus == undefined
               ? 'Connecting…'
-              : status.online
+              : online
                 ? 'Engine Online'
                 : 'Backend Offline'}
           </span>
         </div>
         <div className="flex items-center gap-1.5 font-mono text-[0.8em]">
-          <Dot status={status?.ai_available} />
+          <Dot status={agentStatus?.available} />
           <span>
             {'AI: '}
-            {status == undefined
+            {agentStatus == undefined
               ? 'Checking…'
-              : status.ai_provider?.toUpperCase() || 'None'}
+              : agentStatus?.provider?.toUpperCase() || 'None'}
           </span>
         </div>
       </div>

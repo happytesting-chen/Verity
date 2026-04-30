@@ -56,6 +56,7 @@ class CheckOutcomeResponse(BaseModel):
     check_id: str
     title: str
     category: str
+    cls_level: int
     section: str
     section_label: str
     severity: Severity
@@ -65,6 +66,7 @@ class CheckOutcomeResponse(BaseModel):
     evidence: list[EvidenceResponse]
     test_steps: list[TestStep]
     remediation: list[str]
+    references: list[str]
     executed_at: str  # ISO-8601 UTC
 
 
@@ -97,6 +99,7 @@ class AuditRunCreatedResponse(BaseModel):
     """Returned immediately after ``POST /runs`` — before execution completes."""
 
     run_id: str
+    target: str
     status: str  # always "queued" at creation
     initiated_by: str | None
     created_at: str  # ISO-8601 UTC

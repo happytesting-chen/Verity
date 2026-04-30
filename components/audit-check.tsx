@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useState } from 'react'
-import { AuditCheckType, TestStep } from '@/types/types'
+import { CheckOutcome, TestStep } from '@/types/types'
 import { esc, resultClassName } from '@/utils/helpers'
 import { EvidenceStep } from '@/components/evidence-step'
 
@@ -33,7 +33,7 @@ const CLSLevel = ({ level }: { level: number }) => {
   )
 }
 
-export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
+export const AuditCheck = ({ check }: { check: CheckOutcome }) => {
   const [expand, setExpand] = useState(false)
 
   return (
@@ -43,19 +43,24 @@ export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
         onClick={() => setExpand((prev) => !prev)}
       >
         <div className="text-accent min-w-16 shrink-0 font-mono text-[0.84em]">
-          {esc(check.provision ?? check.test_id)}
+          {esc(check.check_id)}
         </div>
         <div className="flex grow gap-2">
           <div className="flex text-[0.86em] font-semibold">{esc(check.title)}</div>
-          {check.cls_level != null && <CLSLevel level={check.cls_level} />}
+          <CLSLevel level={check.cls_level} />
         </div>
         {check.issues && check.issues.length > 0 && (
           <div className="text-red shrink-0 font-mono text-[0.7em]">
             {check.issues.length} issue{check.issues.length !== 1 ? 's' : ''}
           </div>
         )}
-        <div className={resultClassName[check.result] || resultClassName.MANUAL}>
-          {check.result}
+        <div
+          className={clsx(
+            'rounded border px-2.25 py-0.5 font-mono text-[0.73em] font-bold',
+            resultClassName[check.result]
+          )}
+        >
+          {check.result.toUpperCase()}
         </div>
       </div>
       <div
@@ -80,7 +85,7 @@ export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
               EVIDENCE
             </div>
             {check.evidence.map((ev, i) => (
-              <CheckText key={i} text={ev} type="evidence" />
+              <CheckText key={i} text={ev.value} type="evidence" />
             ))}
           </>
         )}
@@ -104,9 +109,9 @@ export const AuditCheck = ({ check }: { check: AuditCheckType }) => {
             ))}
           </>
         )}
-        {check.reference && (
+        {check.references && (
           <div className="text-muted mt-1.5 font-mono text-[0.73em] italic">
-            {esc(check.reference)}
+            {esc(check.references.join(', '))}
           </div>
         )}
       </div>

@@ -96,6 +96,7 @@ def serialise_audit_report(report: AuditReport) -> AuditReportResponse:
                 check_id=outcome.check_id,
                 title=check.title,
                 category=check.category,
+                cls_level=check.cls_level,
                 section=check.section,
                 section_label=check.section_label,
                 severity=check.severity,
@@ -105,6 +106,7 @@ def serialise_audit_report(report: AuditReport) -> AuditReportResponse:
                 evidence=evidence,
                 test_steps=outcome.test_steps,
                 remediation=outcome.remediation,
+                references=check.references,
                 executed_at=_iso(outcome.executed_at),
             )
         )

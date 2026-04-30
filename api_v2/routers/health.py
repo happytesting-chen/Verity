@@ -103,7 +103,7 @@ def readiness(
 def info() -> InfoResponse:
     now = datetime.now(timezone.utc)
     return InfoResponse(
-        app={APP_TITLE},
+        app=str(APP_TITLE),
         version=VERSION,
         uptime_s=(now - _BOOT_TIME).total_seconds(),
         booted_at=_BOOT_TIME.strftime("%Y-%m-%dT%H:%M:%SZ"),

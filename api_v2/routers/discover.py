@@ -27,9 +27,17 @@ class DiscoverRequest(BaseModel):
     subnet: str | None = None
 
 
+class Host(BaseModel):
+    ip: str
+    hostname: str
+    state: str
+    mac: str
+    vendor: str
+
+
 class DiscoverResponse(BaseModel):
     subnet: str
-    hosts: list[dict]
+    hosts: list[Host]
 
 
 # ---------------------------------------------------------------------------
@@ -52,12 +60,12 @@ def _detect_local_subnet() -> str:
         return settings.DEFAULT_TEST_SUBNET
 
 
-def _discover_hosts(subnet: str) -> list[dict]:
+def _discover_hosts(subnet: str) -> list[Host]:
     """Ping-sweep a subnet; returns live hosts with basic info."""
     nm = nmap.PortScanner()
     # logger.debug("[CMD] nmap %s %s", NETWORK_DISCOVERY_ARGS, subnet)
     nm.scan(hosts=subnet, arguments=NETWORK_DISCOVERY_ARGS)
-    hosts = []
+    hosts: list[Host] = []
     for host in nm.all_hosts():
         info = nm[host]
         hosts.append(

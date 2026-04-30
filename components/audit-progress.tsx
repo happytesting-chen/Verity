@@ -1,11 +1,11 @@
-import { AuditJob, AuditJobProgress } from '@/types/types'
-import { esc } from '@/utils/helpers'
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
+import { esc } from '@/utils/helpers'
+import { RunProgressEvent } from '@/types/types'
 
 interface AuditProgressProps {
-  job: AuditJob
-  progress?: AuditJobProgress
+  target: string
+  progress?: RunProgressEvent
 }
 
 interface Log {
@@ -14,7 +14,7 @@ interface Log {
   message: string
 }
 
-export const AuditProgress = ({ job, progress }: AuditProgressProps) => {
+export const AuditProgress = ({ target, progress }: AuditProgressProps) => {
   const [logs, setLogs] = useState<Log[]>([])
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export const AuditProgress = ({ job, progress }: AuditProgressProps) => {
       <div className="bg-surface2 border-border flex items-center gap-2.5 border-b px-5 py-3.25">
         <span className="text-accent">⚡</span>
         <span className="text-base font-bold tracking-wide text-white">
-          AUDITING: {esc(job.target)}
+          AUDITING: {esc(target)}
         </span>
         <span className="text-muted ml-auto font-mono text-[0.79em]">
           {progress?.stage ?? 'QUEUED'}

@@ -95,7 +95,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     setBinUpload((s) => ({ ...s, uploading: true, error: null }))
     try {
       const fd = new FormData()
-      fd.append('firmware_bin', binUpload.file)
+      fd.append('upload_file', binUpload.file)
       const resp = await fetch(POST_UPLOAD_API, { method: 'POST', body: fd })
       const data = await resp.json()
       if (!resp.ok) {
@@ -123,8 +123,11 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     setZipUpload((s) => ({ ...s, uploading: true, error: null }))
     try {
       const fd = new FormData()
-      fd.append('firmware_zip', zipUpload.file)
-      const resp = await fetch(POST_UPLOAD_API, { method: 'POST', body: fd })
+      fd.append('upload_file', zipUpload.file)
+      const resp = await fetch(`${POST_UPLOAD_API}?auto_extract=true`, {
+        method: 'POST',
+        body: fd,
+      })
       const data = await resp.json()
       if (!resp.ok) {
         throw new Error(data.error || 'Upload failed')
@@ -151,7 +154,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     setPcapUpload((s) => ({ ...s, uploading: true, error: null }))
     try {
       const fd = new FormData()
-      fd.append('capture_pcap', pcapUpload.file)
+      fd.append('upload_file', pcapUpload.file)
       const resp = await fetch(POST_UPLOAD_API, { method: 'POST', body: fd })
       const data = await resp.json()
       if (!resp.ok) {

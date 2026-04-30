@@ -10,6 +10,7 @@ can import ``emit_from_thread`` without pulling in the full app factory.
 from __future__ import annotations
 
 import asyncio
+import time
 import socketio
 
 # AsyncServer + ASGIApp is the correct pairing for uvicorn/ASGI deployments.
@@ -33,4 +34,5 @@ def emit_from_thread(event: str, data: dict) -> None:
     run_coroutine_threadsafe.
     """
     if _loop and not _loop.is_closed():
+        time.sleep(0.2)  # Add some delay for observable sequential progress
         asyncio.run_coroutine_threadsafe(sio.emit(event, data), _loop)

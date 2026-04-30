@@ -96,6 +96,7 @@ class AuditCheck(ABC):
     title: str = ""
     description: str = ""
     category: str = "General"
+    cls_level: int
     section: str = ""
     section_label: str = ""
     severity: Severity = Severity.MEDIUM

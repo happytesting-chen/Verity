@@ -124,10 +124,21 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
         store.update(record)
 
         emit_from_thread(
+            "progress",
+            {
+                "run_id": run_id,
+                "stage": "done",
+                "message": "Run Completed!",
+                "progress": 100,
+                "timestamp": record.completed_at.isoformat(),
+            },
+        )
+
+        emit_from_thread(
             "run_complete",
             {
                 "run_id": run_id,
-                "status": RS.COMPLETED,
+                "status": str(RS.COMPLETED),
                 "completed_at": record.completed_at.isoformat(),
             },
         )
@@ -143,6 +154,7 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
             {
                 "run_id": run_id,
                 "error": record.error,
+                "timestamp": record.completed_at.isoformat(),
             },
         )
 
@@ -196,6 +208,7 @@ def create_run(
 
     return AuditRunCreatedResponse(
         run_id=run_id,
+        target=live_context.get("target"),
         status=RS.QUEUED,
         initiated_by=request.initiated_by,
         created_at=record.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),

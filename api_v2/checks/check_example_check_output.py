@@ -12,6 +12,7 @@ class SampleCheck(AuditCheck):
     title = "Test if check outcome is accessible"
     description = "N.A."
     category = "TEST"
+    cls_level = 4
     severity = Severity.CRITICAL
     references = [
         "CLS(IoT) CCC SP-151-4 v1.2 (2025)",

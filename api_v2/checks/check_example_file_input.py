@@ -25,6 +25,7 @@ class FileInputTestCheck(AuditCheck):
     title = "Test if uploaded firmware file is accessible"
     description = "N.A."
     category = "TEST"
+    cls_level = 2
     severity = Severity.CRITICAL
     references = [
         "CLS(IoT) CCC SP-151-4 v1.2 (2025)",

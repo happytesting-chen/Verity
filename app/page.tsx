@@ -7,13 +7,18 @@ import { Button } from '@/components/button'
 import { Header } from '@/components/header'
 import { esc } from '@/utils/helpers'
 import {
-  DiscoverResponse,
-  AuditJob,
-  SystemStatus,
-  ErrorEvent,
+  HostDiscover,
+  RunErrorEvent,
   Host,
   ErrorResponse,
-  AuditJobProgress,
+  RunProgressEvent,
+  AuditRunList,
+  AuditRunSummary,
+  AgentStatus,
+  HealthReadiness,
+  RunCompleteEvent,
+  AuditRunCreated,
+  AuditRun,
 } from '@/types/types'
 import { AuditResult } from '@/components/audit-result'
 import { AuditProgress } from '@/components/audit-progress'
@@ -22,8 +27,9 @@ import { Badge } from '@/components/badge'
 import { Dialog, DialogBody, DialogTitle } from '@/components/dialog'
 import { AuditForm, AuditFormData } from '@/components/audit-form'
 import {
-  GET_HEALTH_INFO_API,
-  GET_RUN_API,
+  GET_AGENT_STATUS_API,
+  GET_HEALTH_READINESS_API,
+  GET_RUN_REPORT_API,
   GET_RUNS_API,
   POST_DISCOVER_API,
   POST_RUNS_API,
@@ -31,44 +37,33 @@ import {
 
 export default function Home() {
   const [socket, setSocket] = useState<Socket | null>(null)
-  const [systemStatus, setSystemStatus] = useState<SystemStatus>()
+  const [agentStatus, setAgentStatus] = useState<AgentStatus>()
+  const [healthStatus, setHealthStatus] = useState<HealthReadiness>()
 
   const [discoverMessage, setDiscoverMessage] = useState('')
   const [discoveredHosts, setDiscoveredHosts] = useState<Host[]>()
 
   const [targetIP, setTargetIP] = useState<string>('')
   const [auditFormIsOpen, setAuditFormIsOpen] = useState(false)
-  const [auditJobs, setAuditJobs] = useState<Record<string, AuditJob>>({})
-  const [activeJob, setActiveJob] = useState<AuditJob | null>(null)
-  const [activeJobProgress, setActiveJobProgress] = useState<AuditJobProgress>()
-  const [jobCompleted, setJobCompleted] = useState(false)
-  const [displayJob, setDisplayJob] = useState<AuditJob | null>(null)
-
-  useEffect(() => {
-    if (jobCompleted && activeJob !== null) {
-      if (displayJob === null) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setDisplayJob(activeJob)
-      }
-      setActiveJob(null)
-      setJobCompleted(false)
-    }
-  }, [jobCompleted])
+  const [audits, setAudits] = useState<Record<string, AuditRunSummary>>({})
+  const [activeAudit, setActiveAudit] = useState<AuditRunCreated | null>(null)
+  const [activeRunProgress, setActiveRunProgress] = useState<RunProgressEvent>()
+  const [auditCompleted, setAuditCompleted] = useState(false)
+  const [displayAudit, setDisplayAudit] = useState<AuditRun | null>(null)
 
   // ── Status ─────────────────────────────────────────────────────────────────
   const checkSystemStatus = async (): Promise<void> => {
     try {
-      const _systemStatus: SystemStatus = await (
-        await fetch(GET_HEALTH_INFO_API)
+      const _agentStatus: AgentStatus = await (await fetch(GET_AGENT_STATUS_API)).json()
+      setAgentStatus(_agentStatus)
+
+      const _healthStatus: HealthReadiness = await (
+        await fetch(GET_HEALTH_READINESS_API)
       ).json()
-      setSystemStatus(_systemStatus)
+      setHealthStatus(_healthStatus)
     } catch {
-      setSystemStatus({
-        online: false,
-        ai_available: false,
-        ai_provider: null,
-        timestamp: new Date(),
-      })
+      setAgentStatus(undefined)
+      setHealthStatus(undefined)
     }
   }
 
@@ -80,15 +75,15 @@ export default function Home() {
       const subnet = (
         document.getElementById('subnet-input') as HTMLInputElement
       ).value.trim()
-      const d: DiscoverResponse = await (
+      const discovered: HostDiscover = await (
         await fetch(POST_DISCOVER_API, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ subnet: subnet || undefined }),
         })
       ).json()
-      setDiscoverMessage(d.hosts?.length == 0 ? 'No hosts found' : '')
-      setDiscoveredHosts(d.hosts)
+      setDiscoverMessage(discovered.hosts?.length == 0 ? 'No hosts found' : '')
+      setDiscoveredHosts(discovered.hosts)
     } catch (e) {
       setDiscoveredHosts(undefined)
       setDiscoverMessage((e as Error).message)
@@ -123,100 +118,112 @@ export default function Home() {
         return
       }
 
-      const job: AuditJob = await response.json()
-      setActiveJob(job)
-      socket?.emit('subscribe', { job_id: job.job_id })
-      refreshJobs()
+      const auditCreated: AuditRunCreated = await response.json()
+      setActiveAudit(auditCreated)
+      socket?.emit('subscribe', { run_id: auditCreated.run_id })
+      refreshAudits()
       setAuditFormIsOpen(false)
     } catch (e) {
       alert('Failed: ' + (e as Error).message)
-      setActiveJob(null)
+      setActiveAudit(null)
     }
   }
 
-  function onProgress(progress: AuditJobProgress): void {
-    setActiveJobProgress(progress)
+  function onProgress(event: RunProgressEvent): void {
+    setActiveRunProgress(event)
   }
 
-  async function onComplete(job: AuditJob): Promise<void> {
-    setActiveJob(job)
-    setJobCompleted(true)
-    refreshJobs()
+  function onComplete(event: RunCompleteEvent): void {
+    setActiveAudit(null)
+    setAuditCompleted(true)
+    refreshAudits()
   }
 
-  function onError(d: ErrorEvent): void {
-    if (auditJobs[d.job_id]) {
-      setAuditJobs({
-        ...auditJobs,
-        [d.job_id]: {
-          ...auditJobs[d.job_id],
-          status: 'failed',
-          error: d.error,
-        },
-      })
-    }
-    setActiveJobProgress({
-      job_id: d.job_id,
+  function onError(event: RunErrorEvent): void {
+    setActiveRunProgress({
+      run_id: event.run_id,
       stage: 'error',
-      message: d.error,
+      message: event.error,
       progress: 100,
-      timestamp: new Date().toLocaleTimeString(),
+      timestamp: event.timestamp,
     })
-    refreshJobs()
+    refreshAudits()
   }
 
-  // ── Job list ───────────────────────────────────────────────────────────────
-  async function refreshJobs(): Promise<void> {
+  // ── Audit list ───────────────────────────────────────────────────────────────
+  async function refreshAudits(): Promise<void> {
     try {
-      const jobs: AuditJob[] = await (await fetch(GET_RUNS_API)).json()
-      const _auditJobs = jobs.reduce<Record<string, AuditJob>>((__auditJobs, job) => {
-        __auditJobs[job.job_id] = job
-        return __auditJobs
-      }, {})
-      setAuditJobs(_auditJobs)
-    } catch {
-      console.warn('Error occur while refreshing jobs!!')
+      const auditSummaries: AuditRunList = await (await fetch(GET_RUNS_API)).json()
+      const { runs } = auditSummaries
+      const _auditRuns = runs.reduce<Record<string, AuditRunSummary>>(
+        (__auditRuns, run) => {
+          __auditRuns[run.run_id] = run
+          return __auditRuns
+        },
+        {}
+      )
+      setAudits(_auditRuns)
+    } catch (e) {
+      console.error(e)
+      console.warn('Error occur while retrieving audit runs!!')
     }
   }
 
-  async function loadJob(jobId: string): Promise<void> {
-    const job: AuditJob = await (
-      await fetch(GET_RUN_API.replace('{RUN_ID}', jobId))
+  async function loadAudit(runId: string): Promise<void> {
+    const audit: AuditRun = await (
+      await fetch(GET_RUN_REPORT_API.replace('{RUN_ID}', runId))
     ).json()
-    setDisplayJob(job)
+    setDisplayAudit(audit)
   }
 
   useEffect(() => {
+    if (auditCompleted && activeAudit !== null) {
+      if (displayAudit === null) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        loadAudit(activeAudit.run_id)
+      }
+      setActiveAudit(null)
+      setAuditCompleted(false)
+    }
+  }, [auditCompleted])
+
+  useEffect(() => {
     // 1. Initialize the socket connection
-    const _socket = io(`http://${process.env.NEXT_PUBLIC_API_SERVER}:5000`)
+    const PORT = 8_000
+    const _socket = io(`http://${process.env.NEXT_PUBLIC_API_SERVER}:${PORT}`)
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(_socket)
     _socket.on('connect', () => {
       console.log(
-        `🔗 Connected to socket server: http://${process.env.NEXT_PUBLIC_API_SERVER}:5000`
+        `🔗 Connected to socket server: http://${process.env.NEXT_PUBLIC_API_SERVER}:${PORT}`
       )
     })
 
     _socket.on('progress', onProgress)
-    _socket.on('audit_complete', onComplete)
-    _socket.on('audit_error', onError)
+    _socket.on('run_complete', onComplete)
+    _socket.on('run_error', onError)
+
+    _socket.onAny((eventName, ...args) => {
+      console.log(`Received '${eventName}' event...`)
+    })
 
     checkSystemStatus()
-    refreshJobs()
-    const checkStatusInterval = setInterval(checkSystemStatus, 10000)
-    const refreshJobsInterval = setInterval(refreshJobs, 5000)
+    refreshAudits()
+    const checkStatusInterval = setInterval(checkSystemStatus, 10_000)
+    const refreshAuditsInterval = setInterval(refreshAudits, 5_000)
 
     // 3. Return the cleanup function
     return () => {
       // Clear all intervals
       clearInterval(checkStatusInterval)
-      clearInterval(refreshJobsInterval)
+      clearInterval(refreshAuditsInterval)
 
       console.log('❌ Disconnecting socket')
       // Disconnect the socket and remove all event listeners
+      _socket.off('connected')
       _socket.off('progress')
-      _socket.off('audit_complete')
-      _socket.off('audit_error')
+      _socket.off('run_complete')
+      _socket.off('run_error')
       _socket.disconnect()
     }
   }, [])
@@ -224,7 +231,7 @@ export default function Home() {
   return (
     <>
       <div id="app" className="flex h-screen w-screen flex-col overflow-hidden">
-        <Header status={systemStatus} />
+        <Header healthStatus={healthStatus} agentStatus={agentStatus} />
 
         {/* Main row */}
         <div id="main" className="flex min-h-0 flex-1 overflow-hidden">
@@ -236,7 +243,7 @@ export default function Home() {
             <div className="border-border border-b p-4">
               <Button
                 colorful
-                disabled={activeJob !== null}
+                disabled={activeAudit !== null}
                 onClick={() => setAuditFormIsOpen(true)}
               >
                 CONDUCT AUDIT
@@ -278,7 +285,7 @@ export default function Home() {
                       </div>
                       <button
                         className="bg-accent text-bg cursor-pointer rounded border-none px-2.25 py-0.75 font-sans text-[0.8em] font-bold hover:opacity-80 disabled:transform-none disabled:cursor-not-allowed disabled:opacity-40"
-                        disabled={activeJob !== null}
+                        disabled={activeAudit !== null}
                         onClick={() => auditHost(host.ip)}
                       >
                         AUDIT
@@ -292,48 +299,51 @@ export default function Home() {
               <div className="text-muted mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
                 Audit History
               </div>
-              {auditJobs &&
-                Object.entries(auditJobs).map(([jobId, job]) => (
+              {audits &&
+                Object.entries(audits).map(([runId, audit]) => (
                   <div
-                    key={jobId}
+                    key={runId}
                     className={clsx(
                       'mb-1.5 cursor-pointer rounded-md border p-2.5 font-mono text-[0.77em] transition-all',
-                      displayJob?.job_id === jobId || activeJob?.job_id === jobId
+                      displayAudit?.run_id === runId || activeAudit?.run_id === runId
                         ? 'bg-surface2 border-accent'
                         : 'hover:bg-surface2 hover:border-border2 border-transparent',
-                      job.status !== 'completed' && 'hover:cursor-not-allowed'
+                      audit.status !== 'completed' && 'hover:cursor-not-allowed'
                     )}
                     onClick={() => {
-                      if (displayJob?.job_id !== jobId && job.status == 'completed') {
-                        loadJob(jobId)
-                      } else if (activeJob?.job_id !== jobId) {
-                        setDisplayJob(null)
+                      if (
+                        displayAudit?.run_id !== runId &&
+                        audit.status == 'completed'
+                      ) {
+                        loadAudit(runId)
+                      } else if (activeAudit?.run_id !== runId) {
+                        setDisplayAudit(null)
                       }
                     }}
                   >
                     <div className="text-accent font-bold">
-                      {esc(job.target)}
+                      {esc(audit.context_snapshot.target)}
                       <span className="text-accent/50 ml-1.5 text-[0.79em] font-normal">
-                        [Job ID: {job.job_id.slice(0, 6)}]
+                        [Run ID: {audit.run_id.slice(0, 6)}]
                       </span>
                     </div>
                     <div>
                       <Badge
                         className="uppercase"
                         color={
-                          job.status == 'completed'
+                          audit.status == 'completed'
                             ? 'green'
-                            : job.status == 'running'
+                            : audit.status == 'running'
                               ? 'cyan'
-                              : job.status == 'failed'
+                              : audit.status == 'failed'
                                 ? 'red'
                                 : 'orange'
                         }
                       >
-                        {job.status}
+                        {audit.status}
                       </Badge>
                       <span className="text-muted ml-1.5 text-[0.79em]">
-                        {new Date(job.created_at).toLocaleString()}
+                        {new Date(audit.created_at).toLocaleString()}
                       </span>
                     </div>
                   </div>
@@ -346,19 +356,19 @@ export default function Home() {
             id="content"
             className="bg-bg block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll p-6"
           >
-            {activeJob && (
-              <AuditProgress job={activeJob} progress={activeJobProgress} />
+            {activeAudit && (
+              <AuditProgress target={activeAudit.target} progress={activeRunProgress} />
             )}
-            {displayJob && (
+            {displayAudit && (
               <AuditResult
-                job={displayJob}
+                audit={displayAudit}
                 onDelete={() => {
-                  setDisplayJob(null)
-                  refreshJobs()
+                  setDisplayAudit(null)
+                  refreshAudits()
                 }}
               />
             )}
-            {activeJob == null && displayJob == null && <EmptyState />}
+            {activeAudit == null && displayAudit == null && <EmptyState />}
           </div>
         </div>
       </div>

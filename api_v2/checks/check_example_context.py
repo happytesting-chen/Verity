@@ -22,6 +22,7 @@ class ContextTestCheck(AuditCheck):
     title = "Test if context value is accessible"
     description = "N.A."
     category = "TEST"
+    cls_level = 1
     severity = Severity.CRITICAL
     references = [
         "CLS(IoT) CCC SP-151-4 v1.2 (2025)",
