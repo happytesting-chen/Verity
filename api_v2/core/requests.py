@@ -174,6 +174,13 @@ class AuditRunRequest(BaseModel):
         if self.questionaire is not None:
             ctx["questionaire"] = self.questionaire.model_dump(exclude_none=True)
         ctx.update(self.extra_context)
+        # Alias portal credentials to the unprefixed names that checks expect
+        if self.portal_username is not None:
+            ctx["username"] = self.portal_username
+        if self.portal_password is not None:
+            ctx["password"] = self.portal_password
+        elif self.portal_password_empty:
+            ctx["password"] = ""
         return ctx
 
     def to_redacted_context(self) -> dict[str, Any]:
