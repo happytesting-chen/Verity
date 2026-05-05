@@ -1,0 +1,232 @@
+"""
+api_v2/portal/agent_vuln_tester.py
+==================================================
+VulnTestingAgent — uses Claude + Playwright to test input fields discovered
+by ExplorationAgent for a specified vulnerability type.
+
+The agent receives the field map with click paths, reasons about which fields
+are relevant, generates tailored payloads, replays the click paths to reach
+each field, and reports structured findings.
+
+Requires: anthropic (pip install anthropic), playwright (pip install playwright)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
+
+MAX_ITERATIONS = 50
+
+
+class VulnTestingAgent:
+    """
+    LLM-driven vulnerability tester.
+
+    test() opens a fresh browser session using cookies from the ExplorationReport,
+    gives the agent the field map + click paths, and lets Claude decide which
+    fields to probe, with what payloads, and how to evaluate the results.
+    """
+
+    def __init__(self, model: str = "claude-opus-4-7"):
+        self.model = model
+
+    def test(
+        self,
+        report,
+        vuln_type: str,
+        portal_url: str,
+    ) -> list:
+        """
+        Run vulnerability tests against an ExplorationReport.
+
+        Args:
+            report:     ExplorationReport from ExplorationAgent.explore().
+            vuln_type:  One of "sqli", "cmdi", "xss", "auth_bypass".
+            portal_url: Base URL (used to build the origin for cookie injection).
+
+        Returns:
+            list[VulnFinding] — one entry per field+payload tested.
+
+        Raises ImportError if anthropic or playwright are not installed.
+        """
+        from anthropic import Anthropic
+        from playwright.sync_api import sync_playwright
+        from portal.models import DiscoveredField, VulnFinding
+        from portal.playwright_tools import PlaywrightSession, TESTING_TOOLS
+        from portal.prompts import build_vuln_test_prompt, format_field_map
+
+        if not report.fields:
+            logger.warning("VulnTestingAgent: no fields in ExplorationReport — nothing to test")
+            return []
+
+        parsed = urlparse(portal_url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(ignore_https_errors=True)
+
+        for name, value in report.login_cookies.items():
+            try:
+                ctx.add_cookies([{"name": name, "value": value, "url": origin}])
+            except Exception:
+                pass
+
+        page = ctx.new_page()
+        session = PlaywrightSession(page, ctx)
+
+        # Navigate to home before testing begins.
+        try:
+            page.goto(report.home_url, timeout=12_000, wait_until="domcontentloaded")
+        except Exception as exc:
+            logger.warning("VulnTestingAgent: could not load home page — %s", exc)
+
+        client = Anthropic()
+        findings: list[dict] = []
+        fields = report.fields
+
+        field_map_text = format_field_map(fields)
+
+        # The field map is the most expensive part to re-process; cache it.
+        system_text = build_vuln_test_prompt(vuln_type, fields, field_map_text)
+        system = [
+            {
+                "type": "text",
+                "text": system_text,
+                "cache_control": {"type": "ephemeral"},
+            }
+        ]
+
+        messages: list[dict] = [
+            {
+                "role": "user",
+                "content": (
+                    f"Begin {vuln_type} vulnerability testing. "
+                    f"You are logged in and at {report.home_url}. "
+                    "Review the field map in the system prompt and start testing."
+                ),
+            }
+        ]
+
+        try:
+            for iteration in range(MAX_ITERATIONS):
+                response = client.messages.create(
+                    model=self.model,
+                    max_tokens=4096,
+                    system=system,
+                    tools=TESTING_TOOLS,
+                    messages=messages,
+                )
+
+                messages.append({"role": "assistant", "content": response.content})
+
+                if response.stop_reason != "tool_use":
+                    logger.debug(
+                        "VulnTestingAgent: agent finished after %d iterations", iteration + 1
+                    )
+                    break
+
+                tool_results: list[dict] = []
+                done = False
+
+                for block in response.content:
+                    if block.type != "tool_use":
+                        continue
+
+                    result = self._dispatch(
+                        block.name, block.input, session, fields, findings, vuln_type
+                    )
+
+                    if block.name == "report_complete":
+                        done = True
+
+                    tool_results.append({
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": json.dumps(result),
+                    })
+
+                messages.append({"role": "user", "content": tool_results})
+
+                if done:
+                    break
+
+        finally:
+            browser.close()
+            pw.stop()
+
+        # Convert raw finding dicts back to VulnFinding objects.
+        result_objects: list[VulnFinding] = []
+        for raw in findings:
+            idx = raw.get("field_index", 0)
+            field = fields[idx] if 0 <= idx < len(fields) else fields[0]
+            result_objects.append(
+                VulnFinding(
+                    field=field,
+                    vuln_type=raw.get("vuln_type", vuln_type),
+                    payload_used=raw.get("payload_used", ""),
+                    reasoning=raw.get("reasoning", ""),
+                    response_excerpt=raw.get("response_excerpt", ""),
+                    verdict=raw.get("verdict", "PASS"),
+                    evidence=raw.get("evidence", ""),
+                )
+            )
+
+        logger.info(
+            "VulnTestingAgent (%s): %d finding(s) — %d FAIL, %d SUSPICIOUS, %d PASS",
+            vuln_type,
+            len(result_objects),
+            sum(1 for f in result_objects if f.verdict == "FAIL"),
+            sum(1 for f in result_objects if f.verdict == "SUSPICIOUS"),
+            sum(1 for f in result_objects if f.verdict == "PASS"),
+        )
+        return result_objects
+
+    def _dispatch(
+        self,
+        name: str,
+        input_: dict,
+        session,
+        fields: list,
+        findings: list[dict],
+        vuln_type: str,
+    ) -> dict:
+        if name == "replay_click_path":
+            idx = input_.get("field_index", 0)
+            if not (0 <= idx < len(fields)):
+                return {"ok": False, "error": f"field_index {idx} out of range (0–{len(fields) - 1})"}
+            field = fields[idx]
+            click_path = [a.to_dict() for a in field.click_path]
+            result = session.replay_click_path(click_path)
+            logger.debug(
+                "VulnTestingAgent: replayed click path for field %d (%r) — ok=%s",
+                idx, field.label, result.get("ok"),
+            )
+            return result
+
+        elif name == "report_finding":
+            finding = {
+                "field_index": input_.get("field_index", 0),
+                "vuln_type": vuln_type,
+                "payload_used": input_.get("payload_used", ""),
+                "reasoning": input_.get("reasoning", ""),
+                "response_excerpt": input_.get("response_excerpt", "")[:500],
+                "verdict": input_.get("verdict", "PASS"),
+                "evidence": input_.get("evidence", ""),
+            }
+            findings.append(finding)
+            logger.debug(
+                "VulnTestingAgent: finding recorded — field %d, verdict=%s",
+                finding["field_index"], finding["verdict"],
+            )
+            return {"ok": True, "total_findings": len(findings)}
+
+        elif name == "report_complete":
+            return {"ok": True, "message": "Testing marked complete"}
+
+        else:
+            return session.dispatch(name, input_)
