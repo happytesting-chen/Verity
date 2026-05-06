@@ -59,7 +59,7 @@ def _configure_agent_logging() -> None:
         "%(asctime)s [%(levelname)-8s] %(name)s — %(message)s",
         datefmt="%H:%M:%S",
     ))
-    for name in ("portal.agent_explorer", "portal.agent_vuln_tester"):
+    for name in ("portal.agent_explorer", "portal.agent_vuln_tester", "portal.agent_endpoint_discovery"):
         log = logging.getLogger(name)
         log.setLevel(logging.DEBUG)
         log.addHandler(handler)
