@@ -17,8 +17,6 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-MAX_ITERATIONS = 60
-
 
 class ExplorationAgent:
     """
@@ -46,65 +44,64 @@ class ExplorationAgent:
         Returns None if authentication fails.
         """
         from anthropic import Anthropic
-        from playwright.sync_api import sync_playwright
         from urllib.parse import urlparse
         from checks.portal.portal_authenticator import PortalAuthenticator
         from portal.models import DiscoveredField, ExplorationReport, UIAction
-        from portal.playwright_tools import PlaywrightSession, EXPLORATION_TOOLS
+        from portal.playwright_tools import PlaywrightSession, EXPLORATION_TOOLS, discover_portal_urls
         from portal.prompts import EXPLORATION_SYSTEM_PROMPT
 
-        # Step 1: deterministic Playwright login — no AI involved.
-        # login() opens a browser, submits credentials, captures cookies, then
-        # closes the browser. The exploration agent will open its own fresh context.
+        # Step 1: login and keep the browser open so the full authenticated session
+        # (cookies, localStorage, JS memory) is available for both BFS and LLM phases.
+        # Using login() + fresh browser + cookie injection loses non-cookie session state
+        # and causes sub-page authentication failures on many router portals.
         auth = PortalAuthenticator()
-        login_result = auth.login(portal_url, password, username)
+        login_result, pw, browser, ctx, page = auth.login_keep_open(
+            portal_url, password, username
+        )
+
+        if pw is None:
+            logger.warning("ExplorationAgent: Playwright unavailable for %s", portal_url)
+            return None
 
         if not login_result or not login_result.get("success"):
             logger.warning("ExplorationAgent: login failed for %s", portal_url)
+            browser.close()
+            pw.stop()
             return None
 
         home_url = login_result["current_url"]
         login_cookies = login_result["cookies"]
 
-        # Step 2: open a fresh browser, inject the session cookies, and navigate
-        # to the post-login landing page before handing control to the agent.
-        parsed = urlparse(portal_url)
-        origin = f"{parsed.scheme}://{parsed.netloc}"
+        # Step 2: deterministic BFS — discover every reachable page URL before
+        # handing control to the LLM.  Three passes per page: href links,
+        # hover-revealed links, JS-click navigation.  Uses the live authenticated
+        # page so all sub-page requests carry the real session state.
+        netloc = urlparse(home_url).netloc
+        logger.info("ExplorationAgent: starting deterministic BFS from %s", home_url)
+        discovered_urls = discover_portal_urls(page, home_url, netloc, max_pages=80)
+        logger.info(
+            "ExplorationAgent: BFS found %d page(s) — returning to home for LLM phase",
+            len(discovered_urls),
+        )
 
-        pw = sync_playwright().start()
-        browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(ignore_https_errors=True)
-
-        for name, value in login_cookies.items():
-            try:
-                ctx.add_cookies([{"name": name, "value": value, "url": origin}])
-            except Exception:
-                pass
-
-        page = ctx.new_page()
+        # Return to home (best-effort) so the LLM starts from a known state.
         try:
-            page.goto(home_url, timeout=15_000, wait_until="domcontentloaded")
-            # Allow JS-triggered redirects (meta-refresh, window.location) to settle.
+            page.goto(home_url, timeout=12_000, wait_until="domcontentloaded")
             try:
                 page.wait_for_load_state("networkidle", timeout=5_000)
             except Exception:
                 pass
-        except Exception as exc:
-            logger.warning("ExplorationAgent: failed to navigate to home page — %s", exc)
-            browser.close()
-            pw.stop()
-            return None
+        except Exception:
+            pass
 
-        home_url = page.url  # Final URL after any post-login redirects
         session = PlaywrightSession(page, ctx)
-        session.visited_urls.append(home_url)
+        session.visited_urls.extend(discovered_urls)
 
         client = Anthropic()
         collected_fields: list[dict] = []
         notes: list[str] = []
 
-        # System prompt uses cache_control so repeated tool-use turns
-        # within the same session don't re-process the static instructions.
+        # System prompt cached so repeated tool-use turns don't re-process it.
         system = [
             {
                 "type": "text",
@@ -113,18 +110,26 @@ class ExplorationAgent:
             }
         ]
 
+        page_list_text = "\n".join(
+            f"  {i + 1}. {u}" for i, u in enumerate(discovered_urls)
+        )
         messages: list[dict] = [
             {
                 "role": "user",
                 "content": (
-                    f"You are now logged in and at the portal home page: {home_url}\n"
-                    "Begin by calling get_snapshot() to see the current page, then explore systematically."
+                    f"A deterministic pre-crawl has discovered {len(discovered_urls)} page(s) in this portal:\n\n"
+                    f"{page_list_text}\n\n"
+                    f"You are currently at the home page: {home_url}\n"
+                    "Begin by calling get_snapshot() to inspect it, then work through every URL in the list above."
                 ),
             }
         ]
 
+        # Allow ~5 agent turns per discovered page, minimum 60.
+        max_iterations = max(60, len(discovered_urls) * 5)
+
         try:
-            for iteration in range(MAX_ITERATIONS):
+            for iteration in range(max_iterations):
                 response = client.messages.create(
                     model=self.model,
                     max_tokens=4096,
@@ -170,8 +175,10 @@ class ExplorationAgent:
 
         fields = [DiscoveredField.from_dict(f) for f in collected_fields]
         logger.info(
-            "ExplorationAgent: discovered %d fields across %d pages",
-            len(fields), len(session.visited_urls),
+            "ExplorationAgent: discovered %d fields across %d pages\n%s",
+            len(fields),
+            len(session.visited_urls),
+            self._build_portal_tree(session.visited_urls, fields),
         )
         return ExplorationReport(
             home_url=home_url,
@@ -180,6 +187,35 @@ class ExplorationAgent:
             pages_visited=session.visited_urls,
             notes=notes,
         )
+
+    @staticmethod
+    def _build_portal_tree(pages_visited: list[str], fields: list) -> str:
+        from urllib.parse import urlparse
+
+        fields_by_page: dict[str, list] = {}
+        for f in fields:
+            fields_by_page.setdefault(f.page_url, []).append(f)
+
+        all_pages = sorted(set(pages_visited), key=lambda u: urlparse(u).path)
+        lines: list[str] = []
+
+        for i, page_url in enumerate(all_pages):
+            is_last_page = i == len(all_pages) - 1
+            page_prefix = "└── " if is_last_page else "├── "
+            child_indent = "    " if is_last_page else "│   "
+
+            path = urlparse(page_url).path or "/"
+            page_fields = fields_by_page.get(page_url, [])
+            count = f"  ({len(page_fields)} field{'s' if len(page_fields) != 1 else ''})" if page_fields else "  (no fields)"
+            lines.append(f"{page_prefix}{path}{count}")
+
+            for j, field in enumerate(page_fields):
+                is_last_field = j == len(page_fields) - 1
+                field_prefix = child_indent + ("└── " if is_last_field else "├── ")
+                label = field.label or field.name or "?"
+                lines.append(f"{field_prefix}[{field.field_type}] {label}  ·  {field.context}")
+
+        return "\n".join(lines)
 
     def _dispatch(
         self,

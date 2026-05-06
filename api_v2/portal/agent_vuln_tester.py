@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from urllib.parse import urlparse
+
+_SKILLS_DIR = Path(__file__).parent.parent.parent / "skills"
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +60,7 @@ class VulnTestingAgent:
         from anthropic import Anthropic
         from playwright.sync_api import sync_playwright
         from portal.models import DiscoveredField, VulnFinding
-        from portal.playwright_tools import PlaywrightSession, TESTING_TOOLS
+        from portal.playwright_tools import PlaywrightSession, AttackerTools, TESTING_TOOLS
         from portal.prompts import build_vuln_test_prompt, format_field_map
 
         if not report.fields:
@@ -79,6 +82,7 @@ class VulnTestingAgent:
 
         page = ctx.new_page()
         session = PlaywrightSession(page, ctx)
+        attacker_tools = AttackerTools(dut_ip=parsed.hostname or parsed.netloc)
 
         # Navigate to home before testing begins.
         try:
@@ -94,13 +98,27 @@ class VulnTestingAgent:
 
         # The field map is the most expensive part to re-process; cache it.
         system_text = build_vuln_test_prompt(vuln_type, fields, field_map_text)
-        system = [
-            {
+        system: list[dict] = []
+
+        skill_texts: list[str] = []
+        if _SKILLS_DIR.is_dir():
+            for skill_file in sorted(_SKILLS_DIR.glob("*.md")):
+                skill_texts.append(skill_file.read_text())
+                logger.debug("VulnTestingAgent: loaded skill %s", skill_file.name)
+        if skill_texts:
+            system.append({
                 "type": "text",
-                "text": system_text,
+                "text": "\n\n---\n\n".join(skill_texts),
                 "cache_control": {"type": "ephemeral"},
-            }
-        ]
+            })
+        else:
+            logger.warning("VulnTestingAgent: no skills found in %s", _SKILLS_DIR)
+
+        system.append({
+            "type": "text",
+            "text": system_text,
+            "cache_control": {"type": "ephemeral"},
+        })
 
         messages: list[dict] = [
             {
@@ -139,7 +157,8 @@ class VulnTestingAgent:
                         continue
 
                     result = self._dispatch(
-                        block.name, block.input, session, fields, findings, vuln_type, outcome=outcome
+                        block.name, block.input, session, fields, findings, vuln_type,
+                        outcome=outcome, attacker_tools=attacker_tools,
                     )
 
                     if block.name == "report_complete":
@@ -157,6 +176,7 @@ class VulnTestingAgent:
                     break
 
         finally:
+            attacker_tools.cleanup()
             browser.close()
             pw.stop()
 
@@ -174,6 +194,7 @@ class VulnTestingAgent:
                     response_excerpt=raw.get("response_excerpt", ""),
                     verdict=raw.get("verdict", "PASS"),
                     evidence=raw.get("evidence", ""),
+                    verification_method=raw.get("verification_method", ""),
                 )
             )
 
@@ -196,6 +217,7 @@ class VulnTestingAgent:
         findings: list[dict],
         vuln_type: str,
         outcome=None,
+        attacker_tools=None,
     ) -> dict:
         if name == "replay_click_path":
             idx = input_.get("field_index", 0)
@@ -225,18 +247,40 @@ class VulnTestingAgent:
                 "response_excerpt": input_.get("response_excerpt", "")[:500],
                 "verdict": input_.get("verdict", "PASS"),
                 "evidence": input_.get("evidence", ""),
+                "verification_method": input_.get("verification_method", ""),
             }
             findings.append(finding)
             logger.debug(
-                "VulnTestingAgent: finding recorded — field %d, verdict=%s",
-                finding["field_index"], finding["verdict"],
+                "VulnTestingAgent: finding recorded — field %d, verdict=%s, payload=%r, verification=%r",
+                finding["field_index"], finding["verdict"], finding["payload_used"],
+                finding["verification_method"],
             )
             return {"ok": True, "total_findings": len(findings)}
+
+        elif name in ("get_attacker_ip", "start_listener", "check_listener", "stop_listener"):
+            if attacker_tools is None:
+                return {"ok": False, "error": "attacker tools not initialised"}
+            if name == "get_attacker_ip":
+                return attacker_tools.get_attacker_ip()
+            elif name == "start_listener":
+                return attacker_tools.start_listener(
+                    mode=input_.get("mode", "icmp"),
+                    port=input_.get("port", 4444),
+                )
+            elif name == "check_listener":
+                return attacker_tools.check_listener(input_["listener_id"])
+            else:
+                return attacker_tools.stop_listener(input_["listener_id"])
 
         elif name == "report_complete":
             return {"ok": True, "message": "Testing marked complete"}
 
         else:
+            if name == "fill":
+                logger.debug(
+                    "VulnTestingAgent: injecting payload — selector=%r, value=%r",
+                    input_.get("selector", ""), input_.get("value", ""),
+                )
             result = session.dispatch(name, input_)
             if outcome is not None:
                 if name == "fill":

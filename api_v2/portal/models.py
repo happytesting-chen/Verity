@@ -128,3 +128,4 @@ class VulnFinding:
     response_excerpt: str
     verdict: Literal["FAIL", "PARTIAL", "PASS"]
     evidence: str
+    verification_method: str = ""
