@@ -39,6 +39,7 @@ class VulnTestingAgent:
         report,
         vuln_type: str,
         portal_url: str,
+        outcome=None,
     ) -> list:
         """
         Run vulnerability tests against an ExplorationReport.
@@ -138,7 +139,7 @@ class VulnTestingAgent:
                         continue
 
                     result = self._dispatch(
-                        block.name, block.input, session, fields, findings, vuln_type
+                        block.name, block.input, session, fields, findings, vuln_type, outcome=outcome
                     )
 
                     if block.name == "report_complete":
@@ -177,11 +178,11 @@ class VulnTestingAgent:
             )
 
         logger.info(
-            "VulnTestingAgent (%s): %d finding(s) — %d FAIL, %d SUSPICIOUS, %d PASS",
+            "VulnTestingAgent (%s): %d finding(s) — %d FAIL, %d PARTIAL, %d PASS",
             vuln_type,
             len(result_objects),
             sum(1 for f in result_objects if f.verdict == "FAIL"),
-            sum(1 for f in result_objects if f.verdict == "SUSPICIOUS"),
+            sum(1 for f in result_objects if f.verdict == "PARTIAL"),
             sum(1 for f in result_objects if f.verdict == "PASS"),
         )
         return result_objects
@@ -194,6 +195,7 @@ class VulnTestingAgent:
         fields: list,
         findings: list[dict],
         vuln_type: str,
+        outcome=None,
     ) -> dict:
         if name == "replay_click_path":
             idx = input_.get("field_index", 0)
@@ -206,6 +208,12 @@ class VulnTestingAgent:
                 "VulnTestingAgent: replayed click path for field %d (%r) — ok=%s",
                 idx, field.label, result.get("ok"),
             )
+            if outcome is not None:
+                outcome.add_test_step(
+                    f"Navigate to field {idx} ({field.label!r})",
+                    f"ok={result.get('ok')}, url={result.get('url', '')}",
+                    "OK" if result.get("ok") else "FAIL",
+                )
             return result
 
         elif name == "report_finding":
@@ -229,4 +237,18 @@ class VulnTestingAgent:
             return {"ok": True, "message": "Testing marked complete"}
 
         else:
-            return session.dispatch(name, input_)
+            result = session.dispatch(name, input_)
+            if outcome is not None:
+                if name == "fill":
+                    outcome.add_test_step(
+                        f"Inject into {input_.get('selector', '')} with {input_.get('value', '')!r}",
+                        f"ok={result.get('ok')}",
+                        "OK" if result.get("ok") else "FAIL",
+                    )
+                elif name == "submit_form":
+                    outcome.add_test_step(
+                        f"Submit form ({input_.get('form_selector', 'form')})",
+                        f"ok={result.get('ok')}, url_changed={result.get('url_changed', '')}, dialog={result.get('dialog')}",
+                        "OK" if result.get("ok") else "FAIL",
+                    )
+            return result

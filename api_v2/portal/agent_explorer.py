@@ -37,6 +37,7 @@ class ExplorationAgent:
         portal_url: str,
         password: str,
         username: str | None = None,
+        outcome=None,
     ):
         """
         Explore the portal and return an ExplorationReport.
@@ -46,25 +47,55 @@ class ExplorationAgent:
         """
         from anthropic import Anthropic
         from playwright.sync_api import sync_playwright
+        from urllib.parse import urlparse
         from checks.portal.portal_authenticator import PortalAuthenticator
         from portal.models import DiscoveredField, ExplorationReport, UIAction
         from portal.playwright_tools import PlaywrightSession, EXPLORATION_TOOLS
         from portal.prompts import EXPLORATION_SYSTEM_PROMPT
 
+        # Step 1: deterministic Playwright login — no AI involved.
+        # login() opens a browser, submits credentials, captures cookies, then
+        # closes the browser. The exploration agent will open its own fresh context.
         auth = PortalAuthenticator()
-        login_result, pw, browser, ctx, page = auth.login_keep_open(
-            portal_url, password, username
-        )
+        login_result = auth.login(portal_url, password, username)
 
-        if pw is None or not login_result or not login_result.get("success"):
+        if not login_result or not login_result.get("success"):
             logger.warning("ExplorationAgent: login failed for %s", portal_url)
-            if pw is not None:
-                browser.close()
-                pw.stop()
             return None
 
         home_url = login_result["current_url"]
         login_cookies = login_result["cookies"]
+
+        # Step 2: open a fresh browser, inject the session cookies, and navigate
+        # to the post-login landing page before handing control to the agent.
+        parsed = urlparse(portal_url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(ignore_https_errors=True)
+
+        for name, value in login_cookies.items():
+            try:
+                ctx.add_cookies([{"name": name, "value": value, "url": origin}])
+            except Exception:
+                pass
+
+        page = ctx.new_page()
+        try:
+            page.goto(home_url, timeout=15_000, wait_until="domcontentloaded")
+            # Allow JS-triggered redirects (meta-refresh, window.location) to settle.
+            try:
+                page.wait_for_load_state("networkidle", timeout=5_000)
+            except Exception:
+                pass
+        except Exception as exc:
+            logger.warning("ExplorationAgent: failed to navigate to home page — %s", exc)
+            browser.close()
+            pw.stop()
+            return None
+
+        home_url = page.url  # Final URL after any post-login redirects
         session = PlaywrightSession(page, ctx)
         session.visited_urls.append(home_url)
 
@@ -116,7 +147,7 @@ class ExplorationAgent:
                         continue
 
                     result = self._dispatch(
-                        block.name, block.input, session, collected_fields, notes
+                        block.name, block.input, session, collected_fields, notes, outcome=outcome
                     )
 
                     if block.name == "report_complete":
@@ -157,6 +188,7 @@ class ExplorationAgent:
         session,
         collected_fields: list[dict],
         notes: list[str],
+        outcome=None,
     ) -> dict:
         if name == "report_field":
             field = {
@@ -181,13 +213,39 @@ class ExplorationAgent:
                     "ExplorationAgent: field reported — %r in %r",
                     field["label"], field["context"],
                 )
+                if outcome is not None:
+                    outcome.add_test_step(
+                        f"Explore: discovered field {field['label']!r}",
+                        f"Context: {field['context']} @ {field['page_url']}",
+                        "FOUND",
+                    )
             return {"ok": True, "total_fields": len(collected_fields)}
 
         elif name == "report_complete":
             note = input_.get("notes", "")
             if note:
                 notes.append(note)
+            if outcome is not None:
+                outcome.add_test_step(
+                    "Explore: exploration complete",
+                    note or "All pages and tabs visited",
+                    "DONE",
+                )
             return {"ok": True, "message": "Exploration marked complete"}
 
         else:
-            return session.dispatch(name, input_)
+            result = session.dispatch(name, input_)
+            if outcome is not None:
+                if name == "navigate":
+                    outcome.add_test_step(
+                        f"Navigate to {input_.get('url', '')!r}",
+                        f"ok={result.get('ok')}, url={result.get('url', '')}",
+                        "OK" if result.get("ok") else "FAIL",
+                    )
+                elif name == "click":
+                    outcome.add_test_step(
+                        f"Click: {input_.get('description') or input_.get('selector', '')}",
+                        f"ok={result.get('ok')}, url_changed={result.get('url_changed', '')}",
+                        "OK" if result.get("ok") else "FAIL",
+                    )
+            return result

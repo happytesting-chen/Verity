@@ -486,7 +486,7 @@ TESTING_EXTRA_TOOLS: list[dict] = [
                 "payload_used": {"type": "string", "description": "The exact payload string submitted"},
                 "reasoning": {"type": "string", "description": "Why you chose this payload for this field"},
                 "response_excerpt": {"type": "string", "description": "Relevant portion of the response"},
-                "verdict": {"type": "string", "enum": ["FAIL", "SUSPICIOUS", "PASS"]},
+                "verdict": {"type": "string", "enum": ["FAIL", "PARTIAL", "PASS"]},
                 "evidence": {"type": "string", "description": "Specific evidence supporting the verdict"},
             },
             "required": ["field_index", "payload_used", "reasoning", "response_excerpt", "verdict", "evidence"],
@@ -503,5 +503,8 @@ TESTING_EXTRA_TOOLS: list[dict] = [
     },
 ]
 
-EXPLORATION_TOOLS = BASE_TOOLS + EXPLORATION_EXTRA_TOOLS
+# Exploration agent gets read-only tools only — no fill or submit_form so it
+# cannot accidentally modify any configuration or trigger a logout.
+_EXPLORATION_BASE = [t for t in BASE_TOOLS if t["name"] not in ("fill", "submit_form")]
+EXPLORATION_TOOLS = _EXPLORATION_BASE + EXPLORATION_EXTRA_TOOLS
 TESTING_TOOLS = BASE_TOOLS + TESTING_EXTRA_TOOLS

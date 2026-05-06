@@ -126,5 +126,5 @@ class VulnFinding:
     payload_used: str
     reasoning: str
     response_excerpt: str
-    verdict: Literal["FAIL", "SUSPICIOUS", "PASS"]
+    verdict: Literal["FAIL", "PARTIAL", "PASS"]
     evidence: str

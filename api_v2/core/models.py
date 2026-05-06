@@ -166,6 +166,7 @@ class CheckOutcome:
     notes: str = ""
     executed_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     resolved_inputs: dict[str, Any] = field(default_factory=dict)
+    outputs: dict[str, Any] = field(default_factory=dict)
 
     # ---- Convenience properties --------------------------------------------
 
@@ -202,6 +203,10 @@ class CheckOutcome:
     def add_remediation(self, remediation: str) -> None:
         """Append a remediation string. Prefer this over direct list mutation."""
         self.remediation.append(remediation)
+
+    def set_output(self, key: str, value: Any) -> None:
+        """Store a structured value for downstream DEPENDENCY checks to consume."""
+        self.outputs[key] = value
 
     def __repr__(self) -> str:
         return (
