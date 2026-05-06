@@ -21,15 +21,6 @@ from core.models import CheckOutcome, InputSpec
 from checks.portal._agent_helpers import _resolve_exploration_report, _run_agent_test
 
 
-XSS_PROBES = [
-    ("<celos-xss>", "basic angle bracket reflection"),
-    ('"><celos-xss>', "attribute escape probe"),
-    ("'><celos-xss>", "single-quote attribute escape"),
-    ('" onmouseover="alert(1)', "event handler injection"),
-    ("' onmouseover='alert(1)'", "single-quote event handler"),
-    ("<script>alert('celos-xss')</script>", "script tag with alert"),
-    ("<svg onload=alert('celos-xss')>", "SVG onload probe"),
-]
 
 CSP_REQUIRED_DIRECTIVES = {"default-src", "script-src"}
 CSP_WEAK_PATTERNS = [

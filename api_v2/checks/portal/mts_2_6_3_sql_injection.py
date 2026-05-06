@@ -22,28 +22,6 @@ from core.models import CheckOutcome, InputSpec
 from checks.portal._agent_helpers import _resolve_exploration_report, _run_agent_test
 
 
-SQL_PAYLOADS = [
-    ("'", "single-quote"),
-    ("''", "double single-quote"),
-    ("'--", "comment terminator"),
-    ("' OR '1'='1", "always-true OR"),
-    ("' OR 1=1--", "always-true numeric"),
-    ("' OR 'x'='x", "string always-true"),
-    ("admin'--", "login bypass"),
-    ("' UNION SELECT NULL--", "UNION probe"),
-    ('" OR "1"="1', "double-quote always-true"),
-    ("' AND SLEEP(2)--", "MySQL sleep"),
-    ("'; SELECT pg_sleep(2)--", "Postgres sleep"),
-    ("' AND 1=1 WAITFOR DELAY '0:0:2'--", "MSSQL delay"),
-]
-
-SQL_ERROR_INDICATORS = [
-    "sql syntax", "mysql_fetch", "sqlite", "unclosed quotation",
-    "odbc driver", "ora-", "pg::", "you have an error in your sql",
-    "syntax error", "unterminated string", "supplied argument is not",
-    "division by zero", "invalid query", "sqlstate",
-]
-
 
 class SQLInjectionCheck(AuditCheck):
     check_id = "MTS-2-6-3"

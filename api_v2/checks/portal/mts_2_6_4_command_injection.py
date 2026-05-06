@@ -20,36 +20,6 @@ from core.models import CheckOutcome, InputSpec
 from checks.portal._agent_helpers import _resolve_exploration_report, _run_agent_test
 
 
-CMD_PAYLOADS = [
-    ("; id", "semicolon id"),
-    ("| id", "pipe id"),
-    ("|| id", "OR id"),
-    ("&& id", "AND id"),
-    ("`id`", "backtick id"),
-    ("$(id)", "dollar-paren id"),
-    ("\nid\n", "newline id"),
-    ("; echo verity_test_marker", "echo marker"),
-    ("| echo verity_test_marker", "pipe marker"),
-    ("; sleep 2", "sleep delay"),
-    ("| sleep 2", "pipe sleep"),
-    ("&& sleep 2", "AND sleep"),
-]
-
-CMD_SUCCESS_INDICATORS = [
-    "uid=", "gid=", "root", "www-data", "nobody",
-    "verity_test_marker", "/bin/sh", "/bin/bash", "linux",
-]
-
-FALLBACK_FORMS = [
-    ("/diagnostic.asp", ["target_addr", "ping_addr", "host", "ip"]),
-    ("/cgi-bin/diagnostic.cgi", ["target", "host", "addr", "ip"]),
-    ("/ping.cgi", ["host", "addr", "target"]),
-    ("/tools_ping.asp", ["ping_ip", "host"]),
-    ("/cgi-bin/ping.cgi", ["host", "ip", "target"]),
-    ("/traceroute.cgi", ["host", "target"]),
-    ("/diagnostics", ["host", "target", "address"]),
-]
-
 
 class CommandInjectionCheck(AuditCheck):
     check_id = "MTS-2-6-4"
