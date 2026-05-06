@@ -432,7 +432,7 @@ class OpenPortsCheck(AuditCheck):
         elif outcome.evidence:
             outcome.result = CheckResult.PASS
         else:
-            outcome.result = CheckResult.MANUAL
+            outcome.result = CheckResult.PARTIAL
 
         for rem in [
             "Disable Telnet (port 23/2323) — use SSH instead",
@@ -607,14 +607,14 @@ class ServiceCredentialsCheck(AuditCheck):
             outcome.add_test_step(
                 "Service credential check",
                 "No Telnet/FTP/SSH ports found in scan",
-                "MANUAL — no testable non-web service",
+                "PARTIAL — no testable non-web service",
             )
             outcome.add_evidence(
                 "no_testable_services",
                 "No Telnet/FTP/SSH service found — manual testing required for other management interfaces",
                 source=self.check_id,
             )
-            outcome.result = CheckResult.MANUAL
+            outcome.result = CheckResult.PARTIAL
         elif outcome.issues:
             outcome.result = CheckResult.FAIL
         else:

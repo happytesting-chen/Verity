@@ -10,7 +10,6 @@ Result : PASS | FAIL | MANUAL
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from core.base import AuditCheck
@@ -37,14 +36,6 @@ COMPLEXITY_REJECTION_INDICATORS = [
     "special character", "uppercase", "lowercase",
 ]
 
-PASSWORD_CHANGE_PATHS = [
-    "/admin/password", "/password", "/change_password",
-    "/admin/change_password", "/settings/password",
-    "/cgi-bin/password.cgi", "/management/password",
-    "/setup/password", "/user/password",
-]
-
-
 class PasswordComplexityCheck(AuditCheck):
     check_id = "MTS-2-10-3"
     title = "Password Complexity Requirements"
@@ -68,31 +59,17 @@ class PasswordComplexityCheck(AuditCheck):
             required=True,
         ),
         InputSpec(
-            name="username",
-            kind=InputKind.CONTEXT,
-            description="Admin username for login",
-            required=False,
-        ),
-        InputSpec(
-            name="password",
-            kind=InputKind.CONTEXT,
-            description="Current admin password",
-            required=False,
-        ),
-        InputSpec(
-            name="form_map",
-            kind=InputKind.CONTEXT,
-            description="Pre-crawled form map from endpoint discovery (MTS-2-6-1)",
-            required=False,
+            name="exploration_report",
+            kind=InputKind.TOOL_OUTPUT,
+            description="ExplorationReport from TOOL-PORTAL-EXPLORER; used to locate the password change form.",
+            required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        portal_url: str = inputs.get("portal_url", "")
-        username: str | None = inputs.get("username")
-        password: str | None = inputs.get("password")
-        form_map: dict | None = inputs.get("form_map")
+        portal_url: str = inputs["portal_url"]
+        report: dict = inputs["exploration_report"]
 
         try:
             import requests
@@ -103,30 +80,40 @@ class PasswordComplexityCheck(AuditCheck):
             outcome.result = CheckResult.MANUAL
             return outcome
 
-        if not password:
-            outcome.add_evidence("no_password", "No password provided — password complexity tests require a password", source=self.check_id)
+        # Find password change form: a page with 2+ password-type fields.
+        fields = report.get("fields", [])
+        by_page: dict[str, list[dict]] = {}
+        for f in fields:
+            if f.get("field_type") == "password":
+                by_page.setdefault(f["page_url"], []).append(f)
+
+        target_url: str | None = None
+        new_pw_field = "new_password"
+        confirm_pw_field = "confirm_password"
+        for page_url, pw_fields in by_page.items():
+            if len(pw_fields) >= 2:
+                target_url = page_url
+                new_pw_field = pw_fields[-2]["name"]
+                confirm_pw_field = pw_fields[-1]["name"]
+                break
+
+        if not target_url:
+            outcome.add_evidence(
+                "no_pw_change_form",
+                "Portal explorer found no page with two or more password fields — password change form not found",
+                source=self.check_id,
+            )
             outcome.result = CheckResult.MANUAL
             self._add_remediation(outcome)
             return outcome
 
-        base = portal_url.rstrip("/")
         session = requests.Session()
         session.verify = False
-        logged_in = self._login(session, base, username, password)
+        for name, value in report.get("login_cookies", {}).items():
+            session.cookies.set(name, value)
 
-        if not logged_in:
-            outcome.add_evidence("login_failed", "Authentication failed — password complexity tests skipped", source="http")
-            outcome.result = CheckResult.MANUAL
-            self._add_remediation(outcome)
-            return outcome
-
-        who = f"'{username}'" if username else "password-only"
-        outcome.add_evidence("auth_ok", f"Authenticated as {who} for password complexity tests", source="http")
-
-        if form_map is None:
-            form_map = {}
-
-        self._check_password_complexity(session, base, form_map, outcome)
+        outcome.add_evidence("session_reused", "Using portal explorer session cookies for password complexity test", source=self.check_id)
+        self._check_password_complexity(session, target_url, new_pw_field, confirm_pw_field, outcome)
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
@@ -138,83 +125,37 @@ class PasswordComplexityCheck(AuditCheck):
         self._add_remediation(outcome)
         return outcome
 
-    def _check_password_complexity(self, session, base: str, form_map: dict, outcome: CheckOutcome) -> None:
-        target_url: str | None = None
-        new_pw_field = "new_password"
-        confirm_pw_field = "confirm_password"
-
-        if form_map:
-            for url, forms in form_map.items():
-                for form in forms:
-                    pw_fields = [f for f in form.get("fields", []) if f.get("type") == "password"]
-                    if len(pw_fields) >= 2:
-                        target_url = url
-                        new_pw_field = pw_fields[-2]["name"] if len(pw_fields) >= 2 else pw_fields[0]["name"]
-                        confirm_pw_field = pw_fields[-1]["name"]
-                        break
-                if target_url:
-                    break
-
-        search_urls = [target_url] if target_url else [base + p for p in PASSWORD_CHANGE_PATHS]
-        tested = False
-
-        for url in search_urls:
-            try:
-                r = session.get(url, timeout=4)
-                outcome.add_test_step(f"GET {url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
-                if r.status_code != 200 or "password" not in r.text.lower():
-                    continue
-                tested = True
-
-                weak_accepted = []
-                for weak_pwd, label in WEAK_PASSWORD_TEST_CASES:
-                    post_data = {new_pw_field: weak_pwd, confirm_pw_field: weak_pwd}
-                    try:
-                        resp = session.post(url, data=post_data, timeout=5)
-                        outcome.add_test_step(f"POST {url}\nBody: {new_pw_field}={weak_pwd!r}", f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:200]}")
-                        body = resp.text.lower()
-                        rejected = any(ind in body for ind in COMPLEXITY_REJECTION_INDICATORS)
-                        if not rejected and resp.status_code == 200:
-                            weak_accepted.append((weak_pwd, label))
-                    except Exception as exc:
-                        outcome.add_test_step(f"POST {url}\nBody: {new_pw_field}={weak_pwd!r}", f"Exception: {exc}")
-
-                if weak_accepted:
-                    for pwd, label in weak_accepted:
-                        outcome.add_issue(f"Weak password accepted: '{pwd}' ({label}) — password complexity enforcement is insufficient")
-                        outcome.add_test_step(f"POST {url} [{new_pw_field}={pwd!r}]", "HTTP 200 — no rejection message", f"FAIL — weak password accepted ({label})")
-                else:
-                    outcome.add_test_step(f"Password complexity — {url}", f"Tested {len(WEAK_PASSWORD_TEST_CASES)} weak passwords", "PASS — all rejected")
-                    outcome.add_evidence("complexity_ok", "Password complexity enforcement: weak passwords rejected ✓", source="http")
-                break
-            except Exception:
-                pass
-
-        if not tested:
-            outcome.add_evidence("no_form", "Password change form not found — 2.10.3 complexity test requires manual testing", source=self.check_id)
-
-    def _login(self, session, base: str, username: str | None, password: str) -> bool:
+    def _check_password_complexity(self, session, target_url: str, new_pw_field: str, confirm_pw_field: str, outcome: CheckOutcome) -> None:
         try:
-            r = session.get(base, timeout=5)
-            if "password" not in r.text.lower():
-                return False
-            action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
-            action = action_match.group(1) if action_match else base
-            if not action.startswith("http"):
-                action = base.rstrip("/") + "/" + action.lstrip("/")
-            csrf_match = re.search(
-                r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                r.text, re.IGNORECASE,
-            )
-            data: dict = {"password": password}
-            if username:
-                data["username"] = username
-            if csrf_match:
-                data[csrf_match.group(1)] = csrf_match.group(2)
-            resp = session.post(action, data=data, timeout=5, allow_redirects=True)
-            return resp.status_code in (200, 302, 303)
-        except Exception:
-            return False
+            r = session.get(target_url, timeout=4)
+            outcome.add_test_step(f"GET {target_url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
+            if r.status_code != 200 or "password" not in r.text.lower():
+                outcome.add_evidence("no_form", "Password change form not reachable — complexity test requires manual testing", source=self.check_id)
+                return
+        except Exception as exc:
+            outcome.add_evidence("no_form", f"Could not reach password change form: {exc}", source=self.check_id)
+            return
+
+        weak_accepted = []
+        for weak_pwd, label in WEAK_PASSWORD_TEST_CASES:
+            post_data = {new_pw_field: weak_pwd, confirm_pw_field: weak_pwd}
+            try:
+                resp = session.post(target_url, data=post_data, timeout=5)
+                outcome.add_test_step(f"POST {target_url}\nBody: {new_pw_field}={weak_pwd!r}", f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:200]}")
+                body = resp.text.lower()
+                rejected = any(ind in body for ind in COMPLEXITY_REJECTION_INDICATORS)
+                if not rejected and resp.status_code == 200:
+                    weak_accepted.append((weak_pwd, label))
+            except Exception as exc:
+                outcome.add_test_step(f"POST {target_url}\nBody: {new_pw_field}={weak_pwd!r}", f"Exception: {exc}")
+
+        if weak_accepted:
+            for pwd, label in weak_accepted:
+                outcome.add_issue(f"Weak password accepted: '{pwd}' ({label}) — password complexity enforcement is insufficient")
+                outcome.add_test_step(f"POST {target_url} [{new_pw_field}={pwd!r}]", "HTTP 200 — no rejection message", f"FAIL — weak password accepted ({label})")
+        else:
+            outcome.add_test_step(f"Password complexity — {target_url}", f"Tested {len(WEAK_PASSWORD_TEST_CASES)} weak passwords", "PASS — all rejected")
+            outcome.add_evidence("complexity_ok", "Password complexity enforcement: weak passwords rejected ✓", source="http")
 
     @staticmethod
     def _add_remediation(outcome: CheckOutcome) -> None:

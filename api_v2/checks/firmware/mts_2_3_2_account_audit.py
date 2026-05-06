@@ -48,9 +48,10 @@ class AccountAuditCheck(AuditCheck):
     input_specs = [
         InputSpec(
             name="firmware_dir",
-            kind=InputKind.CONTEXT,
+            kind=InputKind.DEPENDENCY,
             description="Root of the extracted firmware filesystem",
             required=True,
+            dependency_check_id="MTS-2-3-1",
         ),
         InputSpec(
             name="declared_accounts",
@@ -62,13 +63,14 @@ class AccountAuditCheck(AuditCheck):
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        firmware_dir: str | None = inputs.get("firmware_dir")
+        _fw_raw = inputs.get("firmware_dir")
+        firmware_dir: str | None = _fw_raw.outputs.get("firmware_dir") if hasattr(_fw_raw, "outputs") else _fw_raw
         declared_accounts: list[str] | None = inputs.get("declared_accounts")
 
-        if not firmware_dir or not os.path.isdir(firmware_dir):
+        if not firmware_dir:
             outcome.add_evidence(
                 "no_dir",
-                "firmware_dir not provided or does not exist — manual review required",
+                "firmware_dir not available — MTS-2-3-1 did not produce an extracted filesystem",
                 source=self.check_id,
             )
             outcome.add_test_step("Account audit", "firmware_dir not available", "MANUAL")
@@ -132,10 +134,8 @@ class AccountAuditCheck(AuditCheck):
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
-        elif outcome.evidence:
-            outcome.result = CheckResult.PASS
         else:
-            outcome.result = CheckResult.MANUAL
+            outcome.result = CheckResult.PASS
 
         for rem in [
             "Remove all undeclared accounts from production firmware",

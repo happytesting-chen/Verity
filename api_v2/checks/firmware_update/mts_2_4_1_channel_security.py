@@ -48,29 +48,13 @@ class ChannelSecurityCheck(AuditCheck):
             name="update_url",
             kind=InputKind.CONTEXT,
             description="The URL used for firmware update checks or downloads",
-            required=False,
+            required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        update_url: str | None = inputs.get("update_url")
-
-        if not update_url:
-            outcome.add_evidence(
-                "no_url",
-                "update_url not provided — capture firmware update traffic or inspect update daemon config to locate the update server URL",
-                source=self.check_id,
-            )
-            outcome.add_test_step("Channel security", "No update_url provided", "MANUAL")
-            outcome.result = CheckResult.MANUAL
-            for rem in [
-                "Capture firmware update traffic with Wireshark or mitmproxy",
-                "Inspect update daemon binary / config for update server URL",
-                "Check vendor admin UI for firmware update URL",
-            ]:
-                outcome.add_remediation(rem)
-            return outcome
+        update_url: str = inputs["update_url"]
 
         if update_url.startswith("http://"):
             outcome.add_issue(
@@ -95,7 +79,7 @@ class ChannelSecurityCheck(AuditCheck):
             port = parsed.port or 443
         except Exception as exc:
             outcome.add_evidence("parse_error", f"Could not parse update_url: {exc}", source=self.check_id)
-            outcome.result = CheckResult.MANUAL
+            outcome.result = CheckResult.PARTIAL
             return outcome
 
         self._check_tls(host, port, outcome)

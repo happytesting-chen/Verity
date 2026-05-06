@@ -58,9 +58,10 @@ class FirmwareRetrievalCheck(AuditCheck):
     check_id = "MTS-2-3-1"
     title = "Firmware Retrieval and Credential Scan"
     description = (
-        "Retrieve the firmware image for subsequent static analysis. When an extracted "
-        "firmware directory is provided, scans the filesystem for credentials: password hashes "
-        "in /etc/shadow, hardcoded credentials in config files, and embedded private key material."
+        "Retrieve and extract the firmware image for subsequent static analysis. Runs binwalk "
+        "to unpack the firmware binary, then scans the extracted filesystem for credentials: "
+        "password hashes in /etc/shadow, hardcoded credentials in config files, and embedded "
+        "private key material. Sets firmware_dir output for downstream firmware checks."
     )
     section = "2.3"
     section_label = "Firmware Analysis"
@@ -74,26 +75,19 @@ class FirmwareRetrievalCheck(AuditCheck):
             name="firmware_path",
             kind=InputKind.FILE_UPLOAD,
             description="Path to a locally available firmware binary",
-            required=False,
-        ),
-        InputSpec(
-            name="firmware_dir",
-            kind=InputKind.CONTEXT,
-            description="Root of the extracted firmware filesystem for credential scanning",
-            required=False,
+            required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         firmware_path: str | None = inputs.get("firmware_path")
-        firmware_dir: str | None = inputs.get("firmware_dir")
 
+        firmware_dir: str | None = None
         if firmware_path:
             outcome.add_evidence("firmware_path", f"Firmware binary provided at: {firmware_path}", source=self.check_id)
             outcome.add_test_step("Firmware source", firmware_path)
-            if not firmware_dir:
-                firmware_dir = self._extract_with_binwalk(firmware_path, outcome)
+            firmware_dir = self._extract_with_binwalk(firmware_path, outcome)
         else:
             outcome.add_evidence(
                 "no_firmware",
@@ -112,9 +106,10 @@ class FirmwareRetrievalCheck(AuditCheck):
         )
 
         if firmware_dir and os.path.isdir(firmware_dir):
+            outcome.set_output("firmware_dir", firmware_dir)
             self._scan_credentials(firmware_dir, outcome)
-        elif not firmware_path:
-            outcome.result = CheckResult.MANUAL
+        else:
+            outcome.result = CheckResult.PARTIAL
             for rem in [
                 "Use UART or JTAG to extract firmware from device flash memory",
                 "Download firmware from vendor update server if publicly available",

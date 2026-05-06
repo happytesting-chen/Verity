@@ -110,9 +110,9 @@ class TelemetryCheck(AuditCheck):
         ),
         InputSpec(
             name="pcap_path",
-            kind=InputKind.CONTEXT,
+            kind=InputKind.FILE_UPLOAD,
             description="Path to PCAP/PCAPNG file for deep packet inspection",
-            required=False,
+            required=True,
         ),
     ]
 
@@ -296,9 +296,9 @@ class DataEncryptionCheck(AuditCheck):
         ),
         InputSpec(
             name="pcap_path",
-            kind=InputKind.CONTEXT,
+            kind=InputKind.FILE_UPLOAD,
             description="Path to PCAP file (parsed internally if external_connections not provided)",
-            required=False,
+            required=True,
         ),
     ]
 

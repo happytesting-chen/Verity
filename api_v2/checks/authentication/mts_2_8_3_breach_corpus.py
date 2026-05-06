@@ -42,7 +42,7 @@ class BreachCorpusCheck(AuditCheck):
             name="password",
             kind=InputKind.CONTEXT,
             description="The admin password to check against HIBP breach database",
-            required=False,
+            required=True,
         ),
     ]
 

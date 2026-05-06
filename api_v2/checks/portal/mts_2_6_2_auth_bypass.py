@@ -73,17 +73,19 @@ class AuthBypassCheck(AuditCheck):
             required=True,
         ),
         InputSpec(
-            name="protected_paths",
-            kind=InputKind.CONTEXT,
-            description="Paths known to require authentication (from MTS-2-6-1 discovery)",
-            required=False,
+            name="exploration_report",
+            kind=InputKind.TOOL_OUTPUT,
+            description="ExplorationReport from TOOL-PORTAL-EXPLORER; pages_visited are used as protected paths to probe.",
+            required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        portal_url: str = inputs.get("portal_url", "")
-        protected_paths: list[str] | None = inputs.get("protected_paths")
+        portal_url: str = inputs["portal_url"]
+        from urllib.parse import urlparse
+        _report: dict = inputs["exploration_report"]
+        protected_paths = [urlparse(u).path for u in _report.get("pages_visited", []) if urlparse(u).path not in ("/", "")]
 
         try:
             import requests
@@ -95,7 +97,7 @@ class AuthBypassCheck(AuditCheck):
             return outcome
 
         base = portal_url.rstrip("/")
-        paths = protected_paths or ["/status", "/config", "/setup", "/wireless", "/admin", "/management", "/advanced"]
+        paths = protected_paths
 
         for path in paths[:5]:
             url = base + path

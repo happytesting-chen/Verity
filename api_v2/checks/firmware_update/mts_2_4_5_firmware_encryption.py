@@ -52,7 +52,7 @@ class FirmwareEncryptionCheck(AuditCheck):
             name="firmware_path",
             kind=InputKind.FILE_UPLOAD,
             description="Path to the raw firmware file (e.g. firmware.bin)",
-            required=False,
+            required=True,
         ),
     ]
 
@@ -189,7 +189,7 @@ class KeyExtractionCheck(AuditCheck):
             name="firmware_path",
             kind=InputKind.FILE_UPLOAD,
             description="Path to the raw firmware binary",
-            required=False,
+            required=True,
         ),
     ]
 

@@ -79,14 +79,28 @@ class SignatureVerifyCheck(AuditCheck):
         InputSpec(
             name="firmware_dir",
             kind=InputKind.CONTEXT,
-            description="Root of the extracted firmware filesystem",
-            required=False,
+            description="Path to the unsigned firmware file",
+            required=True,
+        ),
+        InputSpec(
+            name="firmware_upload_url",
+            kind=InputKind.TOOL_OUTPUT,
+            description="URL of the firmware upload page, discovered by TOOL-PORTAL-EXPLORER.",
+            required=True,
+        ),
+        InputSpec(
+            name="firmware_upload_click_path",
+            kind=InputKind.TOOL_OUTPUT,
+            description="Click path to reach the firmware upload page, produced by TOOL-PORTAL-EXPLORER.",
+            required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         firmware_dir: str | None = inputs.get("firmware_dir")
+        firmware_upload_url: str | None = inputs.get("firmware_upload_url")
+        firmware_upload_click_path = inputs.get("firmware_upload_click_path")
 
         if not firmware_dir or not os.path.isdir(firmware_dir):
             outcome.add_evidence(
@@ -122,6 +136,21 @@ class SignatureVerifyCheck(AuditCheck):
                 )
             else:
                 outcome.add_evidence("sig_strong", "Cryptographic integrity verification appears present ✓", source="fs")
+
+            if firmware_upload_url:
+                steps = f" ({len(firmware_upload_click_path)} navigation steps recorded)" if firmware_upload_click_path else ""
+                outcome.add_evidence(
+                    "portal_confirm",
+                    f"Confirm by uploading a modified/unsigned firmware image via {firmware_upload_url}{steps}",
+                    source=self.check_id,
+                )
+            else:
+                outcome.add_evidence(
+                    "portal_confirm",
+                    "Confirm by uploading a modified/unsigned firmware image via the admin portal "
+                    "(provide firmware_upload_url to link directly to the upgrade page)",
+                    source=self.check_id,
+                )
 
         else:
             outcome.add_issue(

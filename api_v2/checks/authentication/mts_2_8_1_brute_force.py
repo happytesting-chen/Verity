@@ -10,7 +10,6 @@ Result : PASS | FAIL | MANUAL
 
 from __future__ import annotations
 
-import re
 import socket
 import time
 from typing import Any
@@ -18,6 +17,7 @@ from typing import Any
 from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
+from checks.portal.portal_authenticator import PortalAuthenticator
 
 
 LOCKOUT_ATTEMPT_THRESHOLD = 20
@@ -152,32 +152,37 @@ class BruteForceCheck(AuditCheck):
             outcome.add_evidence("no_requests", "requests library not available — install with: pip install requests", source=self.check_id)
             return
 
-        login_action = portal_url
-
-        try:
-            r = requests.get(portal_url, timeout=5, verify=False)
-            outcome.add_test_step(f"GET {portal_url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
-            if "password" not in r.text.lower():
-                outcome.add_evidence("no_login_form", "HTTP brute-force test: no login form found at portal URL", source="http")
-                return
-            action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
-            if action_match:
-                action = action_match.group(1)
-                login_action = action if action.startswith("http") else portal_url.rstrip("/") + "/" + action.lstrip("/")
-        except Exception as exc:
-            outcome.add_test_step(f"GET {portal_url}", f"Exception: {exc}")
-            outcome.add_evidence("load_error", f"HTTP brute-force test: could not load login page — {exc}", source="http")
+        field_info = PortalAuthenticator().detect_login_fields(portal_url)
+        if field_info is None:
+            outcome.add_evidence(
+                "no_login_form",
+                "HTTP brute-force test: Playwright could not detect a login form at the portal URL",
+                source="playwright",
+            )
             return
+
+        login_action: str = field_info["form_action"]
+        pw_field: str = field_info["password_field"]
+        has_username: bool = field_info["has_username"]
+        username_field: str | None = field_info["username_field"]
+        extra_fields: dict = {f["name"]: f["value"] for f in field_info.get("extra_fields", [])}
+
+        outcome.add_test_step(
+            f"detect_login_fields {portal_url}",
+            "form_action={} pw_field={} has_username={} username_field={}".format(
+                login_action, pw_field, has_username, username_field
+            ),
+        )
 
         wrong_passwords = [pwd for _, pwd in WRONG_CREDENTIALS]
         responses = []
         start = time.time()
         for i, pwd in enumerate(wrong_passwords):
-            cred_label = f"{username}:{pwd}" if username else pwd
+            cred_label = f"{username}:{pwd}" if (has_username and username) else pwd
             try:
-                data: dict = {"password": pwd}
-                if username:
-                    data["username"] = username
+                data: dict = {pw_field: pwd, **extra_fields}
+                if has_username and username and username_field:
+                    data[username_field] = username
                 r = requests.post(login_action, data=data, timeout=4, verify=False, allow_redirects=True)
                 responses.append((i + 1, r.status_code, r.text.lower(), r.headers))
                 outcome.add_test_step(f"POST {login_action} [attempt {i+1}: {cred_label}]", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:200]}")

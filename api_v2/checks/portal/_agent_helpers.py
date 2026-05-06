@@ -33,8 +33,20 @@ def _resolve_exploration_report(
     """
     from core.enums import CheckResult
 
-    # Case 1 & 2: caller already provided a report.
+    # Case 1, 2 & 3: caller already provided a report (or a CheckOutcome from MTS-2-6-1).
     if raw is not None:
+        # Unwrap CheckOutcome injected by the DEPENDENCY mechanism.
+        try:
+            from core.models import CheckOutcome
+            if isinstance(raw, CheckOutcome):
+                raw = raw.outputs.get("exploration_report")
+        except ImportError:
+            pass
+
+        if raw is None:
+            # Upstream check ran but produced no exploration_report (e.g. login failed).
+            return None
+
         try:
             from portal.models import ExplorationReport
             if isinstance(raw, ExplorationReport):
@@ -65,7 +77,7 @@ def _resolve_exploration_report(
             f"Running ExplorationAgent on {portal_url} — this may take up to 2 minutes",
             source="agent",
         )
-        report = ExplorationAgent().explore(portal_url, password, username)
+        report = ExplorationAgent().explore(portal_url, password, username, outcome=outcome)
         if report is None:
             outcome.add_evidence(
                 "agent_login_failed",
@@ -104,7 +116,7 @@ def _run_agent_test(
 
     try:
         from portal.agent_vuln_tester import VulnTestingAgent
-        findings = VulnTestingAgent().test(report, vuln_type=vuln_type, portal_url=portal_url)
+        findings = VulnTestingAgent().test(report, vuln_type=vuln_type, portal_url=portal_url, outcome=outcome)
     except Exception as exc:
         outcome.add_evidence(
             "agent_test_error",
@@ -122,11 +134,11 @@ def _run_agent_test(
                 f"{vuln_type.upper()} in {finding.field.label!r} ({finding.field.context}): {finding.evidence}"
             )
             outcome.add_test_step(step_label, finding.response_excerpt[:400], "FAIL")
-        elif finding.verdict == "SUSPICIOUS":
+        elif finding.verdict == "PARTIAL":
             outcome.add_issue(
-                f"{vuln_type.upper()} (suspicious) in {finding.field.label!r}: {finding.evidence} — manual verification required"
+                f"{vuln_type.upper()} (partial) in {finding.field.label!r}: {finding.evidence} — manual verification required"
             )
-            outcome.add_test_step(step_label, finding.response_excerpt[:400], "SUSPICIOUS — verify manually")
+            outcome.add_test_step(step_label, finding.response_excerpt[:400], "PARTIAL — verify manually")
         else:
             outcome.add_evidence(
                 f"{vuln_type}_pass_{finding.field.name}",

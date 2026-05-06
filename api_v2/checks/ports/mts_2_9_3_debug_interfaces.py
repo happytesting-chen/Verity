@@ -105,9 +105,9 @@ class DebugInterfacesCheck(AuditCheck):
         if outcome.issues:
             outcome.result = CheckResult.FAIL
         elif outcome.evidence:
-            outcome.result = CheckResult.PASS
+            outcome.result = CheckResult.PARTIAL
         else:
-            outcome.result = CheckResult.MANUAL
+            outcome.result = CheckResult.PARTIAL
 
         for rem in [
             "Disable ADB over network (port 5555) in production firmware",

@@ -3,11 +3,13 @@ checks.portal.mts_2_6_1_endpoint_discovery
 ==================================================
 MTS-2-6-1  ·  Web Management Interface Endpoint Discovery
 
-Input  : CONTEXT — portal_url (required), username (optional), password (optional)
+Input  : CONTEXT    — portal_url (required)
+         TOOL_OUTPUT — exploration_report from TOOL-PORTAL-EXPLORER (required)
 Result : PASS | FAIL | MANUAL
 
-Produces prior_crawl output consumed by MTS-2-6-3, 2-6-4, 2-6-6:
-    {"form_map": dict, "login_cookies": dict, "pages": list, "home_url": str, "classified": dict}
+Takes the set of pages already discovered by the portal explorer and brute-forces
+a curated wordlist with the explorer's authenticated session. Any path that responds
+but was not in the explorer's page list is reported as a hidden endpoint.
 """
 
 from __future__ import annotations
@@ -48,10 +50,10 @@ class EndpointDiscoveryCheck(AuditCheck):
     check_id = "MTS-2-6-1"
     title = "Web Management Interface Endpoint Discovery"
     description = (
-        "Discover hidden web management interface endpoints. Steps: (1) authenticate and crawl "
-        "the portal via Playwright PortalCrawler; (2) brute-force directory wordlist with the "
-        "authenticated session, reporting paths not found by the crawler as hidden endpoints. "
-        "Without credentials, performs an unauthenticated wordlist probe."
+        "Discover hidden web management interface endpoints not found by the portal explorer. "
+        "Uses the authenticated session and known page list from TOOL-PORTAL-EXPLORER, then "
+        "brute-forces a curated wordlist and reports any path that responds but was absent "
+        "from the explorer's page map."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"
@@ -68,24 +70,17 @@ class EndpointDiscoveryCheck(AuditCheck):
             required=True,
         ),
         InputSpec(
-            name="username",
-            kind=InputKind.CONTEXT,
-            description="Admin username for authenticated crawl",
-            required=False,
-        ),
-        InputSpec(
-            name="password",
-            kind=InputKind.CONTEXT,
-            description="Admin password for authenticated crawl",
-            required=False,
+            name="exploration_report",
+            kind=InputKind.TOOL_OUTPUT,
+            description="ExplorationReport from TOOL-PORTAL-EXPLORER providing known pages and session cookies.",
+            required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        portal_url: str = inputs.get("portal_url", "")
-        username: str | None = inputs.get("username")
-        password: str | None = inputs.get("password")
+        portal_url: str = inputs["portal_url"]
+        report: dict = inputs["exploration_report"]
 
         try:
             import requests
@@ -97,99 +92,37 @@ class EndpointDiscoveryCheck(AuditCheck):
             return outcome
 
         base = portal_url.rstrip("/")
-        playwright_crawl: dict = {}
-        crawled_pages: list[str] = []
+        login_cookies: dict = report.get("login_cookies", {})
+        pages_visited: list[str] = report.get("pages_visited", [])
+        known = {u.rstrip("/") for u in pages_visited}
 
-        if password is not None:
-            try:
-                from checks.portal.portal_crawler import PortalCrawler
-            except ImportError:
-                outcome.add_evidence(
-                    "no_playwright",
-                    "Playwright not available — install: pip install playwright && playwright install chromium",
-                    source=self.check_id,
-                )
-                outcome.result = CheckResult.MANUAL
-                return outcome
+        outcome.add_evidence(
+            "known_pages",
+            f"Portal explorer discovered {len(pages_visited)} pages — brute-forcing {len(COMMON_PATHS)} paths",
+            source="agent",
+        )
 
-            auth_crawl = PortalCrawler().crawl_authenticated(base, password, username)
-            login_result = auth_crawl.get("login")
+        brute_found = self._brute_force(base, requests, login_cookies)
+        hidden = [u for u in brute_found if u.rstrip("/") not in known]
 
-            if login_result is None:
-                outcome.add_evidence("playwright_unavailable", "Step 1: Playwright unavailable — skipping authenticated scan", source=self.check_id)
-            elif not login_result["success"]:
-                outcome.add_evidence("login_failed", "Step 1: Authentication failed — skipping authenticated scan", source=self.check_id)
-            else:
-                login_cookies = login_result["cookies"]
-                home_url = login_result["current_url"]
-                outcome.add_evidence(
-                    "auth_ok",
-                    f"Step 1: Authenticated as '{username or '(password-only)'}' via {login_result['login_method']} — landed at {home_url}",
-                    source="playwright",
-                )
-
-                crawled_pages = list(auth_crawl.get("pages", {}).keys())
-                form_map = auth_crawl.get("form_map", {})
-
-                if auth_crawl.get("tree_text"):
-                    outcome.add_evidence("portal_tree", "Step 2: Portal URL directory tree:\n" + auth_crawl["tree_text"], source="playwright")
-                outcome.add_evidence("crawl_done", f"Step 2: Crawler discovered {len(crawled_pages)} pages starting from {home_url}", source="playwright")
-
-                try:
-                    from api.core.checks.portal.field_classifier import classify_form_map
-                    classified = classify_form_map(form_map)
-                except ImportError:
-                    classified = {}
-
-                playwright_crawl = {
-                    "form_map": form_map,
-                    "login_cookies": login_cookies,
-                    "pages": crawled_pages,
-                    "home_url": home_url,
-                    "classified": classified,
-                }
-
-                brute_found = self._brute_force(base, requests, login_cookies)
-                crawled_norm = {u.rstrip("/") for u in crawled_pages}
-                hidden = [u for u in brute_found if u.rstrip("/") not in crawled_norm]
-
-                outcome.add_evidence(
-                    "brute_result",
-                    f"Step 3: Brute-forced {len(COMMON_PATHS)} paths — {len(brute_found)} responded, {len(hidden)} not found by crawler",
-                    source="http",
-                )
-
-                for url in hidden:
-                    outcome.add_issue(f"Hidden endpoint found by brute force (not linked from portal): {url}")
-                    outcome.add_test_step(f"GET {url} [authenticated]", "HTTP 200 — endpoint exists but was not discovered by crawler", "FAIL — hidden endpoint")
-
-                if not hidden:
-                    outcome.add_evidence("no_hidden", "Step 3: No hidden endpoints found — all brute-forced paths already discovered by crawler ✓", source="http")
-
-                if outcome.issues:
-                    outcome.result = CheckResult.FAIL
-                elif outcome.evidence:
-                    outcome.result = CheckResult.PASS
-                else:
-                    outcome.result = CheckResult.MANUAL
-
-                for rem in [
-                    "Remove or protect unlisted admin endpoints discovered by brute force",
-                    "Require authentication on all management interface paths",
-                    "Disable debug/diagnostic pages (/debug, /shell) in production firmware",
-                ]:
-                    outcome.add_remediation(rem)
-                return outcome
-        else:
-            outcome.add_evidence("no_creds", "No credentials provided — running unauthenticated wordlist probe", source=self.check_id)
-
-        unauth_found = self._brute_force(base, requests, cookies={})
-        if unauth_found:
-            outcome.add_evidence("unauth_found", f"Unauthenticated probe: {len(unauth_found)} paths responded", source="http")
-            for url in unauth_found:
-                outcome.add_evidence("path_found", f"  {url}", source="http")
-        else:
-            outcome.add_evidence("unauth_none", "Unauthenticated probe: no paths responded", source="http")
+        outcome.add_evidence(
+            "brute_result",
+            f"Brute-forced {len(COMMON_PATHS)} paths — {len(brute_found)} responded, {len(hidden)} not in explorer report",
+            source="http",
+        )
+        for url in hidden:
+            outcome.add_issue(f"Hidden endpoint found by brute force (not discovered by portal explorer): {url}")
+            outcome.add_test_step(
+                f"GET {url} [authenticated]",
+                "Endpoint responds but was absent from portal explorer page map",
+                "FAIL — hidden endpoint",
+            )
+        if not hidden:
+            outcome.add_evidence(
+                "no_hidden",
+                "No hidden endpoints found — all brute-forced paths already known to portal explorer ✓",
+                source="http",
+            )
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
@@ -204,7 +137,6 @@ class EndpointDiscoveryCheck(AuditCheck):
             "Disable debug/diagnostic pages (/debug, /shell) in production firmware",
         ]:
             outcome.add_remediation(rem)
-
         return outcome
 
     @staticmethod

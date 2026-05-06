@@ -55,10 +55,16 @@ class TamperedFirmwareCheck(AuditCheck):
 
     input_specs = [
         InputSpec(
-            name="portal_url",
-            kind=InputKind.CONTEXT,
-            description="Base URL of the device admin portal (e.g. http://192.168.1.1)",
-            required=False,
+            name="firmware_upload_url",
+            kind=InputKind.TOOL_OUTPUT,
+            description="URL of the firmware upload page, discovered by TOOL-PORTAL-EXPLORER.",
+            required=True,
+        ),
+        InputSpec(
+            name="firmware_upload_click_path",
+            kind=InputKind.TOOL_OUTPUT,
+            description="Click path to reach the firmware upload page, produced by TOOL-PORTAL-EXPLORER.",
+            required=True,
         ),
         InputSpec(
             name="username",
@@ -72,27 +78,24 @@ class TamperedFirmwareCheck(AuditCheck):
             description="Admin password for authenticated rejection test",
             required=False,
         ),
+        InputSpec(
+            name="tampered_firmware",
+            kind=InputKind.FILE_UPLOAD,
+            description=(
+                "A tampered or invalid firmware binary supplied by the tester. "
+                "The check uploads this file to verify the device rejects it."
+            ),
+            required=True,
+        ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        portal_url: str | None = inputs.get("portal_url")
+        firmware_upload_url: str = inputs["firmware_upload_url"]
+        firmware_upload_click_path = inputs.get("firmware_upload_click_path")
         username: str | None = inputs.get("username")
         password: str | None = inputs.get("password")
-
-        if not portal_url:
-            outcome.add_evidence(
-                "no_url",
-                "portal_url not provided — provide the device admin portal URL",
-                source=self.check_id,
-            )
-            outcome.result = CheckResult.MANUAL
-            for rem in [
-                "Provide portal_url of the device admin interface",
-                "Optionally provide username/password for authenticated rejection testing",
-            ]:
-                outcome.add_remediation(rem)
-            return outcome
+        tampered_firmware_path: str | None = inputs.get("tampered_firmware")
 
         try:
             import requests
@@ -103,28 +106,33 @@ class TamperedFirmwareCheck(AuditCheck):
             outcome.result = CheckResult.MANUAL
             return outcome
 
-        base = portal_url.rstrip("/")
-        upload_url = self._find_upload_endpoint(base, "/upgrade", requests, outcome)
-
-        if not upload_url:
-            outcome.add_evidence("no_endpoint", "Could not locate firmware upload endpoint — manual testing required", source=self.check_id)
-            outcome.result = CheckResult.MANUAL
-            self._add_remediation(outcome)
-            return outcome
-
-        outcome.add_evidence("endpoint_found", f"Firmware upload endpoint: {upload_url}", source="http")
+        upload_url = firmware_upload_url.rstrip("/")
+        outcome.add_evidence(
+            "endpoint_provided",
+            f"Firmware upload endpoint (from portal explorer): {upload_url}",
+            source=self.check_id,
+        )
+        if firmware_upload_click_path:
+            outcome.add_evidence(
+                "click_path_provided",
+                f"Click path to firmware upload page: {len(firmware_upload_click_path)} step(s)",
+                source=self.check_id,
+            )
 
         self._test_unauthenticated_upload(upload_url, requests, outcome)
         self._check_csrf(upload_url, requests, outcome)
         self._check_http_methods(upload_url, requests, outcome)
 
         if username and password:
-            self._test_authenticated_rejection(base, upload_url, username, password, requests, outcome)
+            self._test_authenticated_rejection(
+                upload_url, upload_url, username, password,
+                tampered_firmware_path, requests, outcome,
+            )
         else:
             outcome.add_evidence(
                 "no_creds",
                 "Skipping authenticated firmware rejection test — no credentials provided. "
-                "Provide username/password to test that the device rejects invalid firmware.",
+                "Provide username/password and tampered_firmware to test device rejection.",
                 source=self.check_id,
             )
 
@@ -137,34 +145,6 @@ class TamperedFirmwareCheck(AuditCheck):
 
         self._add_remediation(outcome)
         return outcome
-
-    def _find_upload_endpoint(self, base: str, hint: str, requests, outcome: CheckOutcome) -> str | None:
-        candidates = list(dict.fromkeys([
-            hint,
-            "/upgrade",
-            "/firmware/upgrade",
-            "/admin/upgrade",
-            "/cgi-bin/upgrade.cgi",
-            "/cgi-bin/firmwareupgrade.cgi",
-            "/setup/firmware",
-            "/advanced/firmware",
-            "/HNAP1/",
-        ]))
-
-        for path in candidates:
-            url = base + path
-            try:
-                r = requests.get(url, timeout=5, verify=False, allow_redirects=True)
-                outcome.add_test_step(f"GET {url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
-                if r.status_code in (200, 401, 403):
-                    outcome.add_evidence("endpoint_candidate", f"Upload endpoint candidate: {url} (HTTP {r.status_code})", source="http")
-                    body = r.text.lower()
-                    if any(kw in body for kw in ["firmware", "upgrade", "flash", "upload"]):
-                        return url
-            except Exception as exc:
-                outcome.add_test_step(f"GET {url}", f"Exception: {exc}")
-
-        return None
 
     def _test_unauthenticated_upload(self, upload_url: str, requests, outcome: CheckOutcome) -> None:
         payload = DUMMY_FIRMWARE_PAYLOADS[0]
@@ -226,7 +206,14 @@ class TamperedFirmwareCheck(AuditCheck):
         outcome.add_evidence("methods_checked", "HTTP method restriction check complete", source="http")
 
     def _test_authenticated_rejection(
-        self, base: str, upload_url: str, username: str, password: str, requests, outcome: CheckOutcome
+        self,
+        base: str,
+        upload_url: str,
+        username: str,
+        password: str,
+        tampered_firmware_path: str | None,
+        requests,
+        outcome: CheckOutcome,
     ) -> None:
         session = requests.Session()
         session.verify = False
@@ -241,23 +228,46 @@ class TamperedFirmwareCheck(AuditCheck):
 
         outcome.add_evidence("auth_ok", f"Authenticated as '{username}' for tampered firmware rejection test", source="http")
 
-        for i, payload in enumerate(DUMMY_FIRMWARE_PAYLOADS):
+        # Use the user-supplied tampered firmware if available; fall back to dummy payloads.
+        if tampered_firmware_path:
+            try:
+                with open(tampered_firmware_path, "rb") as fh:
+                    payloads = [(fh.read(), "user-supplied tampered firmware")]
+                outcome.add_evidence(
+                    "tampered_fw_loaded",
+                    f"Using user-supplied tampered firmware: {tampered_firmware_path}",
+                    source=self.check_id,
+                )
+            except Exception as exc:
+                outcome.add_evidence("tampered_fw_error", f"Could not read tampered_firmware file: {exc} — falling back to dummy payloads", source=self.check_id)
+                payloads = [(p, f"dummy payload #{i}") for i, p in enumerate(DUMMY_FIRMWARE_PAYLOADS)]
+        else:
+            payloads = [(p, f"dummy payload #{i}") for i, p in enumerate(DUMMY_FIRMWARE_PAYLOADS)]
+
+        for payload, label in payloads:
             try:
                 r = session.post(
                     upload_url,
-                    files={"firmware": (f"test_{i}.bin", io.BytesIO(payload), "application/octet-stream")},
+                    files={"firmware": ("firmware.bin", io.BytesIO(payload), "application/octet-stream")},
                     timeout=8, allow_redirects=False,
                 )
                 body = r.text.lower()
+                outcome.add_test_step(
+                    f"POST {upload_url} [{label}]",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:300]}",
+                )
                 if r.status_code == 200 and any(ind in body for ind in ACCEPTED_INDICATORS):
                     outcome.add_issue(
-                        f"Device ACCEPTED invalid firmware payload #{i} (HTTP 200) — "
+                        f"Device ACCEPTED {label} (HTTP 200) — "
                         "firmware integrity verification is not enforced before upload acceptance"
                     )
-                    break
                 else:
-                    outcome.add_evidence("auth_rejected", f"Invalid firmware payload #{i} rejected (HTTP {r.status_code}) ✓", source="http")
-                    break
+                    outcome.add_evidence(
+                        "auth_rejected",
+                        f"{label.capitalize()} rejected (HTTP {r.status_code}) ✓",
+                        source="http",
+                    )
+                break
             except Exception as exc:
                 outcome.add_evidence("auth_error", f"Authenticated rejection test inconclusive: {exc}", source="http")
                 break
