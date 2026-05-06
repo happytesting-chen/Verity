@@ -30,7 +30,6 @@ export const GET_TOOL_API = TOOLS_ENDPOINT + '/{TOOL_ID}'
 
 const AGENT_ENDPOINT = API_ENDPOINT_PREFIX + '/agent'
 export const GET_AGENT_STATUS_API = AGENT_ENDPOINT + '/status'
-export const POST_AGENT_ANALYSE_API = AGENT_ENDPOINT + '/analyse'
 export const POST_AGENT_QUERY_API = AGENT_ENDPOINT + '/query'
 
 const DISCOVER_ENDPOINT = API_ENDPOINT_PREFIX + '/discover'

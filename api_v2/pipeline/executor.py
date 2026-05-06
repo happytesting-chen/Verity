@@ -85,6 +85,6 @@ def run_pipeline(
         inputs=audit_inputs,
     )
     audit_report = check_orchestrator.run()
-    _emit("checks", "Check layer complete", 95)
+    _emit("checks", "Check layer complete", 90)
 
     return tool_report, audit_report

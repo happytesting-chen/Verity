@@ -252,6 +252,14 @@ export interface AuditReport {
   outcomes: CheckOutcome[]
 }
 
+export interface AnalysisResult {
+  provider: string
+  model: string
+  response: string
+  error: string
+  executed_at: string /** ISO-8601 UTC */
+}
+
 export type AuditRunStatus = 'queued' | 'running' | 'completed' | 'failed'
 
 export interface AuditRunCreated {
@@ -288,6 +296,7 @@ export interface AuditRunList {
 export interface AuditRun extends AuditRunBase {
   tool_report?: ToolReport
   audit_report?: AuditReport
+  analysis_result?: AnalysisResult
   error?: string
 }
 

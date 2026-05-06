@@ -32,6 +32,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
+from core.models import AnalysisResult
 from core.requests import AuditRunRequest
 from core.responses import (
     AuditRunCreatedResponse,
@@ -41,6 +42,7 @@ from core.responses import (
     FullRunResponse,
     ToolReportResponse,
 )
+from ai_services import ServiceManager
 from store.models import RunRecord
 from store.base import RunStore
 from core.enums import RunStatus as RS
@@ -48,6 +50,7 @@ from pipeline.executor import run_pipeline
 from serialisers.reports import serialise_audit_report, serialise_tool_report
 from serialisers.run import serialise_full_run, serialise_run_summary
 from sio import emit_from_thread
+from prompts import AI_ANALYSIS_PROMPT
 
 router = APIRouter(prefix="/runs", tags=["Audit Runs"])
 
@@ -69,6 +72,24 @@ def get_store() -> RunStore:
     if _store is None:
         raise RuntimeError("Run store has not been initialised.")
     return _store
+
+
+# ---------------------------------------------------------------------------
+# Agent Manager — injected by api.py at startup via set_manager()
+# ---------------------------------------------------------------------------
+
+_manager: ServiceManager | None = None
+
+
+def set_manager(manager: ServiceManager) -> None:
+    global _manager
+    _manager = manager
+
+
+def get_manager() -> ServiceManager:
+    if _manager is None:
+        raise RuntimeError("Agent Manager has not been initialised.")
+    return _manager
 
 
 # ---------------------------------------------------------------------------
@@ -119,6 +140,25 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
         tool_report, audit_report = run_pipeline(context, on_progress=_on_progress)
         record.tool_report = tool_report
         record.audit_report = audit_report
+
+        _on_progress("analysis", "Running AI analysis on the audit report…", 92)
+        ai_manager = get_manager()
+        if ai_manager.is_available:
+            prompt = AI_ANALYSIS_PROMPT.format(
+                audit_summary=audit_report.summary(),
+            )
+            ai_response = ai_manager.chat(prompt)
+            record.analysis_result = AnalysisResult(
+                provider=ai_response.provider,
+                model=ai_response.model,
+                response=ai_response.content,
+            )
+        else:
+            record.analysis_result = AnalysisResult(
+                error="AI Agent is not available.",
+            )
+        _on_progress("analysis", "AI analysis complete", 95)
+
         record.status = RS.COMPLETED
         record.completed_at = datetime.now(timezone.utc)
         store.update(record)
@@ -148,7 +188,7 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
         record.completed_at = datetime.now(timezone.utc)
         record.error = f"{type(exc).__name__}: {exc}"
         store.update(record)
-
+        # TODO log error
         emit_from_thread(
             "run_error",
             {

@@ -18,7 +18,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from core.enums import Severity
-from core.models import TestStep
+from core.models import AnalysisResult, TestStep
 
 # ---------------------------------------------------------------------------
 # Atomic / leaf response models
@@ -155,6 +155,7 @@ class FullRunResponse(BaseModel):
     context_snapshot: dict[str, Any]
     tool_report: ToolReportResponse | None
     audit_report: AuditReportResponse | None
+    analysis_result: AnalysisResult | None
     error: str | None = Field(
         default=None,
         description="Top-level error message if the run itself failed (not a check failure).",

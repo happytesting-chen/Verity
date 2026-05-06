@@ -263,6 +263,8 @@ class AuditReport:
                 lines.append(f"  [{o.check_id}] {check.title}")
                 if o.notes:
                     lines.append(f"       Note: {o.notes}")
+                for issue in o.issues:
+                    lines.append(f"       Issue: {issue}")
                 for ev in o.evidence:
                     lines.append(f"       Evidence [{ev.label}]: {ev.source}")
 
