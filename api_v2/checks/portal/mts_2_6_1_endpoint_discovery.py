@@ -7,9 +7,11 @@ Input  : CONTEXT    — portal_url (required)
          TOOL_OUTPUT — exploration_report from TOOL-PORTAL-EXPLORER (required)
 Result : PASS | FAIL | MANUAL
 
-Takes the set of pages already discovered by the portal explorer and brute-forces
-a curated wordlist with the explorer's authenticated session. Any path that responds
-but was not in the explorer's page list is reported as a hidden endpoint.
+Uses EndpointDiscoveryAgent (Claude + ffuf) to brute-force the portal with the
+authenticated session from the exploration report. Any path that responds but
+was not in the explorer's page list is flagged as a hidden endpoint.
+
+Requires ffuf on PATH: go install github.com/ffuf/ffuf/v2@latest
 """
 
 from __future__ import annotations
@@ -21,39 +23,14 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
 
-COMMON_PATHS = [
-    "/", "/login", "/login.asp", "/login.html", "/login.cgi",
-    "/admin", "/admin/", "/admin/login", "/administrator",
-    "/setup", "/setup.asp", "/setup.cgi", "/setup.html",
-    "/index.asp", "/index.cgi", "/index.html", "/home.asp", "/home.cgi",
-    "/config", "/configuration", "/settings",
-    "/status", "/status.asp", "/status.cgi", "/status.html",
-    "/info", "/about", "/version", "/sysinfo",
-    "/cgi-bin/sysinfo.cgi", "/cgi-bin/status.cgi",
-    "/upgrade", "/upgrade.asp", "/upgrade.cgi", "/firmware",
-    "/cgi-bin/upgrade.cgi", "/cgi-bin/firmwareupgrade.cgi",
-    "/update", "/fwupgrade",
-    "/wireless", "/wifi", "/wlan", "/network",
-    "/wireless.asp", "/wlan.asp", "/network.asp", "/cgi-bin/wireless.cgi",
-    "/security", "/firewall", "/acl", "/access",
-    "/management", "/advanced", "/system", "/cgi-bin/management.cgi",
-    "/diagnostic", "/diagnostics", "/ping", "/traceroute", "/cgi-bin/diagnostic.cgi",
-    "/debug", "/debug.asp", "/shell",
-    "/api", "/api/v1", "/api/v2", "/api/status", "/api/device", "/api/config", "/api/login",
-    "/HNAP1/", "/cgi-bin/HNAP1.cgi", "/goform/", "/cgi-bin/goform/",
-    "/backup", "/restore", "/factory_reset",
-    "/log", "/logs", "/syslog", "/eventlog",
-]
-
-
 class EndpointDiscoveryCheck(AuditCheck):
     check_id = "MTS-2-6-1"
     title = "Web Management Interface Endpoint Discovery"
     description = (
         "Discover hidden web management interface endpoints not found by the portal explorer. "
-        "Uses the authenticated session and known page list from TOOL-PORTAL-EXPLORER, then "
-        "brute-forces a curated wordlist and reports any path that responds but was absent "
-        "from the explorer's page map."
+        "Uses EndpointDiscoveryAgent (Claude + ffuf) with the authenticated session and SecLists "
+        "wordlists to brute-force the portal. Any path that responds but was absent from the "
+        "explorer's page map is flagged as a hidden endpoint and the check result is FAIL."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"
@@ -80,48 +57,75 @@ class EndpointDiscoveryCheck(AuditCheck):
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         portal_url: str = inputs["portal_url"]
-        report: dict = inputs["exploration_report"]
+        raw = inputs["exploration_report"]
 
+        # Unwrap CheckOutcome injected by the dependency mechanism.
         try:
-            import requests
-            from urllib3.exceptions import InsecureRequestWarning
-            requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+            from core.models import CheckOutcome as CO
+            if isinstance(raw, CO):
+                raw = raw.outputs.get("exploration_report")
         except ImportError:
-            outcome.add_evidence("no_requests", "requests library not available", source=self.check_id)
+            pass
+
+        if raw is None:
+            outcome.add_evidence(
+                "no_report",
+                "No exploration_report available — cannot run endpoint discovery",
+                source=self.check_id,
+            )
             outcome.result = CheckResult.MANUAL
+            self._add_remediation(outcome)
             return outcome
 
-        base = portal_url.rstrip("/")
-        login_cookies: dict = report.get("login_cookies", {})
-        pages_visited: list[str] = report.get("pages_visited", [])
-        known = {u.rstrip("/") for u in pages_visited}
+        try:
+            from portal.models import ExplorationReport
+            report = raw if isinstance(raw, ExplorationReport) else ExplorationReport.from_dict(raw)
+        except Exception as exc:
+            outcome.add_evidence(
+                "deserialize_error",
+                f"Could not deserialise exploration_report: {exc}",
+                source=self.check_id,
+            )
+            outcome.result = CheckResult.MANUAL
+            self._add_remediation(outcome)
+            return outcome
 
         outcome.add_evidence(
             "known_pages",
-            f"Portal explorer discovered {len(pages_visited)} pages — brute-forcing {len(COMMON_PATHS)} paths",
+            f"Portal explorer discovered {len(report.pages_visited)} pages — running ffuf against authenticated session",
             source="agent",
         )
 
-        brute_found = self._brute_force(base, requests, login_cookies)
-        hidden = [u for u in brute_found if u.rstrip("/") not in known]
+        try:
+            from portal.agent_endpoint_discovery import EndpointDiscoveryAgent
+            hidden = EndpointDiscoveryAgent().discover(portal_url, report, outcome=outcome)
+        except Exception as exc:
+            outcome.add_evidence(
+                "agent_error",
+                f"EndpointDiscoveryAgent failed: {exc}",
+                source="agent",
+            )
+            outcome.result = CheckResult.MANUAL
+            self._add_remediation(outcome)
+            return outcome
 
         outcome.add_evidence(
-            "brute_result",
-            f"Brute-forced {len(COMMON_PATHS)} paths — {len(brute_found)} responded, {len(hidden)} not in explorer report",
-            source="http",
+            "ffuf_summary",
+            f"ffuf scan complete — {len(hidden)} hidden endpoint(s) found",
+            source="ffuf",
         )
-        for url in hidden:
-            outcome.add_issue(f"Hidden endpoint found by brute force (not discovered by portal explorer): {url}")
-            outcome.add_test_step(
-                f"GET {url} [authenticated]",
-                "Endpoint responds but was absent from portal explorer page map",
-                "FAIL — hidden endpoint",
+
+        for entry in hidden:
+            outcome.add_issue(
+                f"Hidden endpoint found by ffuf (not discovered by portal explorer): {entry['url']} "
+                f"[HTTP {entry['status']}, {entry['size']} bytes]"
             )
+
         if not hidden:
             outcome.add_evidence(
                 "no_hidden",
-                "No hidden endpoints found — all brute-forced paths already known to portal explorer ✓",
-                source="http",
+                "No hidden endpoints found — all ffuf results already known to portal explorer ✓",
+                source="ffuf",
             )
 
         if outcome.issues:
@@ -131,27 +135,15 @@ class EndpointDiscoveryCheck(AuditCheck):
         else:
             outcome.result = CheckResult.MANUAL
 
-        for rem in [
-            "Remove or protect unlisted admin endpoints discovered by brute force",
-            "Require authentication on all management interface paths",
-            "Disable debug/diagnostic pages (/debug, /shell) in production firmware",
-        ]:
-            outcome.add_remediation(rem)
+        self._add_remediation(outcome)
         return outcome
 
     @staticmethod
-    def _brute_force(base: str, requests, cookies: dict) -> list[str]:
-        found = []
-        session = requests.Session()
-        for name, value in cookies.items():
-            session.cookies.set(name, value)
-
-        for path in COMMON_PATHS:
-            url = base + path
-            try:
-                r = session.get(url, timeout=4, verify=False, allow_redirects=False)
-                if r.status_code in (200, 401, 403):
-                    found.append(url)
-            except Exception:
-                pass
-        return found
+    def _add_remediation(outcome: CheckOutcome) -> None:
+        for rem in [
+            "Remove or restrict access to admin endpoints not linked from the main UI",
+            "Require authentication on all management interface paths",
+            "Disable debug and diagnostic pages (/debug, /shell, /cgi-bin/debug.cgi) in production firmware",
+            "Apply a whitelist of permitted URL paths in the web server configuration",
+        ]:
+            outcome.add_remediation(rem)

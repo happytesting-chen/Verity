@@ -129,16 +129,17 @@ def _run_agent_test(
 
     for finding in findings:
         step_label = f"[{vuln_type.upper()}] {finding.field.label or finding.field.name}: {finding.payload_used!r}"
+        verification_note = f"\nVerification: {finding.verification_method}" if finding.verification_method else ""
         if finding.verdict == "FAIL":
             outcome.add_issue(
                 f"{vuln_type.upper()} in {finding.field.label!r} ({finding.field.context}): {finding.evidence}"
             )
-            outcome.add_test_step(step_label, finding.response_excerpt[:400], "FAIL")
+            outcome.add_test_step(step_label, finding.response_excerpt[:400] + verification_note, "FAIL")
         elif finding.verdict == "PARTIAL":
             outcome.add_issue(
                 f"{vuln_type.upper()} (partial) in {finding.field.label!r}: {finding.evidence} — manual verification required"
             )
-            outcome.add_test_step(step_label, finding.response_excerpt[:400], "PARTIAL — verify manually")
+            outcome.add_test_step(step_label, finding.response_excerpt[:400] + verification_note, "PARTIAL — verify manually")
         else:
             outcome.add_evidence(
                 f"{vuln_type}_pass_{finding.field.name}",
