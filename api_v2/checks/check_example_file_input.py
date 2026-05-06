@@ -20,7 +20,8 @@ from core.models import CheckOutcome, InputSpec
 from routers.upload import file_registry
 
 
-class FileInputTestCheck(AuditCheck):
+#class FileInputTestCheck(AuditCheck):
+class ContextTestCheck():
     check_id = "TEST-002"
     title = "Test if uploaded firmware file is accessible"
     description = "N.A."

@@ -7,7 +7,8 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
 
-class SampleCheck(AuditCheck):
+#class SampleCheck(AuditCheck):
+class SampleCheck():
     check_id = "TEST-004"
     title = "Test if check outcome is accessible"
     description = "N.A."
