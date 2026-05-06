@@ -185,6 +185,7 @@ def _record_from_dict(data: dict[str, Any]) -> RunRecord:
         context_snapshot=data.get("context_snapshot", {}),
         tool_report=tool_report,
         audit_report=audit_report,
+        analysis_result=data.get("analysis_result", None),
         error=data.get("error"),
     )
 

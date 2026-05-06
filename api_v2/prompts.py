@@ -12,14 +12,11 @@ For each finding, explain: WHY it's compliant or non-compliant, HOW it can be ex
 """
 
 AI_ANALYSIS_PROMPT = """
-## CLS(IoT) COMPLIANCE AUDIT RESULTS
-Target: {target}
-Total Checks: {total} | Passed: {passed} | Failed: {failed} | Partial: {warnings} | Manual Review: {manual}
+{audit_summary}
 
-## NON-PASSING FINDINGS
-{findings_text}
-
-## YOUR TASK
+============================================================
+YOUR TASK
+============================================================
 Provide a professional compliance audit analysis with:
 1. **Executive Summary** (3-4 sentences, overall compliance posture: COMPLIANT/PARTIALLY COMPLIANT/NON-COMPLIANT)
 2. **Critical Non-Compliance Issues** — top failures and their risk implications

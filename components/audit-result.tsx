@@ -55,11 +55,7 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
   const runId = audit.run_id
   const context = audit.context_snapshot
   const audit_report = audit.audit_report!
-  const ai = {
-    provider: 'None',
-    model: 'None',
-    raw_response: '',
-  }
+  const analysis_result = audit.analysis_result
 
   async function handleDelete() {
     if (!confirm(`Delete audit result for ${context.target}?`)) {
@@ -328,19 +324,21 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
         <div className={clsx(activeTab === TAB.AI ? 'block' : 'hidden')}>
           <div>
             <div className="text-accent mb-4 font-mono text-[0.84em]">
-              AI Generated Response (provider: {ai.provider || 'None'}, model:{' '}
-              {esc(ai.model || 'None')})
+              AI Generated Response (provider: {analysis_result?.provider || 'None'},
+              model: {esc(analysis_result?.model || 'None')})
             </div>
-            {ai.raw_response ? (
+            {analysis_result?.response ? (
               <div className="group relative">
                 <div className="from-accent to-accent2 absolute -inset-1 rounded-lg bg-linear-to-r opacity-25 blur transition duration-1000 group-hover:opacity-100 group-hover:duration-200" />
                 <div className="bg-bg border-border relative rounded-md border p-3.5 leading-[1.7] wrap-break-word whitespace-pre-wrap">
-                  <Streamdown plugins={{ code }}>{esc(ai.raw_response)}</Streamdown>
+                  <Streamdown plugins={{ code }}>
+                    {esc(analysis_result.response)}
+                  </Streamdown>
                 </div>
               </div>
             ) : (
               <div className="text-muted font-mono text-[0.84em]">
-                AI service provider is not configured or available.
+                {analysis_result?.error ?? 'AI analysis is not available'}
               </div>
             )}
           </div>

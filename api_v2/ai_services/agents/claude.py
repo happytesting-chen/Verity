@@ -207,13 +207,14 @@ class ClaudeService(BaseAIService):
         )
 
         try:
-            response = self._client.messages.create(
+            with self._client.messages.stream(
                 model=resolved_model,
                 max_tokens=resolved_max_tokens,
                 system=resolved_system,
                 messages=api_messages,
                 **create_kwargs,
-            )
+            ) as stream:
+                response = stream.get_final_message()
         except anthropic.APIError as exc:
             raise self._map_exception(exc) from exc
 
@@ -364,12 +365,12 @@ class ClaudeService(BaseAIService):
         """
         return [m.to_dict() for m in messages if m.role != Role.SYSTEM]
 
-    def _build_response(self, raw: anthropic.types.Message) -> AIResponse:
+    def _build_response(self, raw: anthropic.types.ParsedMessage) -> AIResponse:
         """
         Map a raw Anthropic SDK Message object to a provider-agnostic AIResponse.
 
         Args:
-            raw: The Message object returned by ``messages.create()``.
+            raw: The Message object returned by ``messages.stream().get_final_message()``.
 
         Returns:
             AIResponse populated with content, model, usage, and stop_reason.

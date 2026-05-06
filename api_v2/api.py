@@ -146,9 +146,10 @@ def create_app(store: RunStore | None = None) -> FastAPI:
     health.set_store(_store)
     # checks and tools routers are stateless (read-only catalogue)
 
-    # ---- Initialise AI engine and inject into AI router -------------------
+    # ---- Initialise AI engine and inject into routers that need it ---------
     _manager = ServiceManager()
     agent.set_manager(_manager)
+    runs.set_manager(_manager)
 
     # ---- Mount routers -----------------------------------------------------
     app.include_router(runs.router, prefix="/api")

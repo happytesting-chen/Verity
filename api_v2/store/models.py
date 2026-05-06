@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from core.enums import RunStatus
+from core.models import AnalysisResult
 from core.reports import ToolReport, AuditReport
 
 
@@ -46,6 +47,8 @@ class RunRecord:
         Populated on successful Layer-1 completion.
     audit_report : AuditReport | None
         Populated on successful Layer-2 completion.
+    analysis_result : AnalysisResult | None
+        AI analysis result.
     error : str | None
         Top-level error message if the run itself raised an unhandled exception.
     """
@@ -59,6 +62,7 @@ class RunRecord:
     context_snapshot: dict[str, Any] = field(default_factory=dict)
     tool_report: ToolReport | None = None
     audit_report: AuditReport | None = None
+    analysis_result: AnalysisResult | None = None
     error: str | None = None
 
     @property

@@ -52,5 +52,6 @@ def serialise_full_run(record: RunRecord) -> FullRunResponse:
         audit_report=(
             serialise_audit_report(record.audit_report) if record.audit_report else None
         ),
+        analysis_result=record.analysis_result,
         error=record.error,
     )
