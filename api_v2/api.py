@@ -28,6 +28,7 @@ pass an instance of it to create_app(store=...). No other file needs changing.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import traceback
 
@@ -47,6 +48,25 @@ from constants import (
     VERSION,
 )
 from store.base import RunStore
+
+# ---------------------------------------------------------------------------
+# Agent logging — route portal agent output to the terminal
+# ---------------------------------------------------------------------------
+
+def _configure_agent_logging() -> None:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s [%(levelname)-8s] %(name)s — %(message)s",
+        datefmt="%H:%M:%S",
+    ))
+    for name in ("portal.agent_explorer", "portal.agent_vuln_tester"):
+        log = logging.getLogger(name)
+        log.setLevel(logging.DEBUG)
+        log.addHandler(handler)
+        log.propagate = False
+
+
+_configure_agent_logging()
 from store.file import FileRunStore
 from routers import runs, checks, tools, health, upload, agent, discover
 from ai_services import ServiceManager
