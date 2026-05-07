@@ -122,7 +122,7 @@ class AuditRunRequest(BaseModel):
         default=None,
         description="File ID of the uploaded network traffic capture (.pcap).",
     )
-    questionaire: Questionnaire | None = Field(
+    questionnaire: Questionnaire | None = Field(
         default=None,
         description="Developer-declaration questionnaire responses.",
     )
@@ -171,8 +171,8 @@ class AuditRunRequest(BaseModel):
             value = getattr(self, field)
             if value is not None:
                 ctx[field] = value
-        if self.questionaire is not None:
-            ctx["questionaire"] = self.questionaire.model_dump(exclude_none=True)
+        if self.questionnaire is not None:
+            ctx["questionnaire"] = self.questionnaire.model_dump(exclude_none=True)
         ctx.update(self.extra_context)
         # Alias portal credentials to the unprefixed names that checks expect
         if self.portal_username is not None:
@@ -207,8 +207,8 @@ class AuditRunRequest(BaseModel):
                 ctx[field] = value
         if self.portal_password is not None:
             ctx["portal_password"] = "***"
-        if self.questionaire is not None:
-            ctx["questionaire"] = self.questionaire.model_dump(exclude_none=True)
+        if self.questionnaire is not None:
+            ctx["questionnaire"] = self.questionnaire.model_dump(exclude_none=True)
         ctx.update(
             {
                 k: (

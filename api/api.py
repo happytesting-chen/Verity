@@ -63,7 +63,6 @@ scanner = NetworkScanner()
 ai_engine = AIEngine()
 reporter = ReportGenerator(REPORT_DIR)
 cls_checker = CLSChecker()
-static_analyzer = StaticAnalyzer()
 
 # SP-151-5 modular checkers
 open_ports_checker = OpenPortsChecker()
@@ -450,33 +449,6 @@ def run_audit(job_id: str, target: str, options: dict):
         )
 
         # ── 8. Static / Evidence-Based Analysis (8 non-network provisions) ─
-        emit_progress(
-            job_id, "static", "Running static analysis & evidence checks...", 76
-        )
-        firmware_path = options.get("firmware_path", "") or None
-        questionnaire = options.get("questionnaire") or {}
-        logger.debug(
-            "[STAGE] Static analysis | firmware_path=%s questionnaire_keys=%s",
-            firmware_path or "(none)",
-            list(questionnaire.keys()) or "(none)",
-        )
-        static_data = static_analyzer.run_all(
-            firmware_path=firmware_path,
-            questionnaire=questionnaire,
-        )
-        results["static_analysis"] = static_data
-        for check in static_data.get("provisions", []):
-            if "result" in check:
-                summary.add(check.get("result"))
-        s_summary = static_data.get("summary", {})
-        emit_progress(
-            job_id,
-            "static",
-            f"Static analysis: {s_summary.get('passed',0)} passed, "
-            f"{s_summary.get('failed',0)} failed, "
-            f"{s_summary.get('manual',0)} require manual review",
-            78,
-        )
 
         # ── 9. SP-151-5 §2.3 / §2.4 Firmware Analysis ────────────────────
         firmware_dir = options.get("firmware_dir", "") or None

@@ -15,7 +15,7 @@ export type AuditFormData = {
   firmware_zip_file_id?: string
   update_url?: string
   pcap_file_id?: string
-  questionaire?: Questionnaire
+  questionnaire?: Questionnaire
 }
 
 type FileUploadState = {
@@ -51,7 +51,7 @@ interface AuditFormProps {
 export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps) => {
   const [formData, setFormData] = useState<AuditFormData>({})
 
-  const [showQuestionaire, setShowQuestionaire] = useState(false)
+  const [showQuestionnaire, setShowQuestionnaire] = useState(false)
   const [showVDPOptions, setShowVDPOptions] = useState(false)
   const [showPortalOptions, setShowPortalOptions] = useState(false)
   const [showFirmwareOptions, setShowFirmwareOptions] = useState(false)
@@ -81,10 +81,10 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
     }))
   }
 
-  const handleQuestionaireChange = (questionnaire: Questionnaire) => {
+  const handleQuestionnaireChange = (questionnaire: Questionnaire) => {
     setFormData((prevData) => ({
       ...prevData,
-      questionaire: { ...questionnaire },
+      questionnaire: { ...questionnaire },
     }))
   }
 
@@ -192,21 +192,21 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
       <div className="border-border2 mt-0.5 mb-1.5 flex flex-col gap-1.5 rounded-md border p-2.5">
         <button
           className="text-accent hover:text-text mb-0.5 flex w-full cursor-pointer items-center gap-1.5 border-none bg-transparent p-0 font-mono text-[0.72em] tracking-[1.5px] uppercase transition-colors"
-          onClick={() => setShowQuestionaire((_prevState) => !_prevState)}
+          onClick={() => setShowQuestionnaire((_prevState) => !_prevState)}
           type="button"
         >
-          <span>{showQuestionaire ? '▾' : '▸'}</span>
+          <span>{showQuestionnaire ? '▾' : '▸'}</span>
           <span>Developer Declaration Questionnaire</span>
         </button>
         <div
           className={clsx(
             'flex flex-col gap-1.5',
-            showQuestionaire ? 'block' : 'hidden'
+            showQuestionnaire ? 'block' : 'hidden'
           )}
         >
           <DeclarationForm
-            data={formData.questionaire ?? {}}
-            onChange={handleQuestionaireChange}
+            data={formData.questionnaire ?? {}}
+            onChange={handleQuestionnaireChange}
           />
         </div>
       </div>
