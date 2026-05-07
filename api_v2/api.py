@@ -62,7 +62,8 @@ def _configure_agent_logging() -> None:
     for name in ("portal.agent_explorer", "portal.agent_vuln_tester", "portal.agent_endpoint_discovery"):
         log = logging.getLogger(name)
         log.setLevel(logging.DEBUG)
-        log.addHandler(handler)
+        if not log.handlers:
+            log.addHandler(handler)
         log.propagate = False
 
 
