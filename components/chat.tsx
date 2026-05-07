@@ -4,7 +4,7 @@ import { code } from '@streamdown/code'
 import { POST_AGENT_QUERY_API } from '@/utils/constants'
 
 interface ChatProps {
-  jobId: string
+  runId: string
 }
 
 interface Message {
@@ -12,7 +12,7 @@ interface Message {
   text: string
 }
 
-export function Chat({ jobId }: ChatProps) {
+export function Chat({ runId }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
 
@@ -46,7 +46,7 @@ export function Chat({ jobId }: ChatProps) {
       const response = await fetch(POST_AGENT_QUERY_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, job_id: jobId }),
+        body: JSON.stringify({ question: q, run_id: runId }),
       })
 
       if (!response.body) {

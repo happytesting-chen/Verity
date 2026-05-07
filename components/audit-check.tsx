@@ -65,14 +65,14 @@ export const AuditCheck = ({ check }: { check: CheckOutcome }) => {
       </div>
       <div
         className={clsx(
-          'border-border bg-bg border-t p-[11px_15px]',
+          'border-border bg-bg flex flex-col gap-4 border-t p-[11px_15px]',
           expand ? 'block' : 'hidden'
         )}
       >
         {check.notes && (
           <div
             className={clsx(
-              'mb-3 rounded border-l-2 px-3 py-2 font-mono text-[0.8em]',
+              'rounded border-l-2 px-3 py-2 font-mono text-[0.8em]',
               check.result === 'fail'
                 ? 'border-red bg-red/8 text-red'
                 : check.result === 'partial'
@@ -83,49 +83,49 @@ export const AuditCheck = ({ check }: { check: CheckOutcome }) => {
             {esc(check.notes)}
           </div>
         )}
-        {check.issues && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+        {check.issues?.length > 0 && (
+          <div>
+            <div className="text-muted font-mono text-[0.67em] tracking-wide">
               ISSUES
             </div>
             {check.issues.map((issue, i) => (
               <CheckText key={i} text={issue} type="issue" />
             ))}
-          </>
+          </div>
         )}
-        {check.evidence && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+        {check.evidence?.length > 0 && (
+          <div>
+            <div className="text-muted font-mono text-[0.67em] tracking-wide">
               EVIDENCE
             </div>
             {check.evidence.map((ev, i) => (
               <CheckText key={i} text={ev.value} type="evidence" />
             ))}
-          </>
+          </div>
         )}
-        {check.remediation && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+        {check.remediation?.length > 0 && (
+          <div>
+            <div className="text-muted font-mono text-[0.67em] tracking-wide">
               REMEDIATION
             </div>
             {check.remediation.map((r, i) => (
               <CheckText key={i} text={r} type="remediation" />
             ))}
-          </>
+          </div>
         )}
-        {check.test_steps && (
-          <>
-            <div className="text-muted mt-2 mb-1 font-mono text-[0.67em] tracking-wide">
+        {check.test_steps?.length > 0 && (
+          <div>
+            <div className="text-muted font-mono text-[0.67em] tracking-wide">
               EVIDENCE STEPS
             </div>
             {check.test_steps.map((s: TestStep, i: number) => (
               <EvidenceStep key={i} step={s} />
             ))}
-          </>
+          </div>
         )}
         {check.references && (
-          <div className="text-muted mt-1.5 font-mono text-[0.73em] italic">
-            {esc(check.references.join(', '))}
+          <div className="text-muted font-mono text-[0.73em] italic">
+            References: {esc(check.references.join(', '))}
           </div>
         )}
       </div>

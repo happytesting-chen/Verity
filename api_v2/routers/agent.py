@@ -11,15 +11,37 @@ POST /agent/query               Ask a free-form question with optional audit con
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from store.base import RunStore
+from store.models import RunRecord
 from ai_services import ServiceManager
 
 router = APIRouter(prefix="/agent", tags=["AI Agent"])
+
+
+# ---------------------------------------------------------------------------
+# Store provider — injected by api.py at startup via set_store()
+# ---------------------------------------------------------------------------
+
+_store: RunStore | None = None
+
+
+def set_store(store: RunStore) -> None:
+    """Called once by create_app() to bind the store to this router."""
+    global _store
+    _store = store
+
+
+def get_store() -> RunStore:
+    if _store is None:
+        raise RuntimeError("Run store has not been initialised.")
+    return _store
+
 
 # ---------------------------------------------------------------------------
 # Agent Manager — injected by api.py at startup via set_manager()
@@ -50,12 +72,20 @@ class AIStatusResponse(BaseModel):
 
 
 class QueryRequest(BaseModel):
+    run_id: str
     question: str
-    context: dict[str, Any] | None = None
 
 
-class QueryResponse(BaseModel):
-    answer: str
+# ---------------------------------------------------------------------------
+# Shared helper
+# ---------------------------------------------------------------------------
+
+
+def _get_run_or_404(run_id: str, store: RunStore) -> RunRecord:
+    record = store.get(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
+    return record
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +121,10 @@ def get_status() -> AIStatusResponse:
         "Streams the response as plain text."
     ),
 )
-def query(request: QueryRequest) -> StreamingResponse:
+def query(
+    request: QueryRequest,
+    store: Annotated[RunStore, Depends(get_store)],
+) -> StreamingResponse:
     manager = get_manager()
     if not manager.is_available:
         raise HTTPException(
@@ -99,19 +132,15 @@ def query(request: QueryRequest) -> StreamingResponse:
             detail="AI Agent is not available. Configure an AI provider to enable AI chat.",
         )
 
-    # TODO FIXME update context (refer to old API)
-    ctx_str = ""
-    if request.context:
-        vulns = request.context.get("vulnerabilities", {})
-        ctx_str = (
-            f"\n\nContext — Target: {request.context.get('target')}, "
-            f"Findings: {vulns.get('total', 0)} "
-            f"(Critical: {vulns.get('critical', 0)})"
-        )
+    record = _get_run_or_404(request.run_id, store)
+    audit_report = record.audit_report
+    context = ""
+    if audit_report is not None:
+        context = "\n" + audit_report.summary()
 
     def generate():
         try:
-            yield from manager.stream(request.question + ctx_str)
+            yield from manager.stream(request.question + context)
         except Exception as exc:
             yield f"AI Agent ({manager.active_provider}) query failed: {exc}"
 

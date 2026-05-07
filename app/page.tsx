@@ -34,6 +34,7 @@ import {
   POST_DISCOVER_API,
   POST_RUNS_API,
 } from '@/utils/constants'
+import { MagnifyingGlassIcon } from '@heroicons/react/20/solid'
 
 export default function Home() {
   const [socket, setSocket] = useState<Socket | null>(null)
@@ -230,16 +231,13 @@ export default function Home() {
 
   return (
     <>
-      <div id="app" className="flex h-screen w-screen flex-col overflow-hidden">
+      <div className="flex h-screen w-screen flex-col overflow-hidden">
         <Header healthStatus={healthStatus} agentStatus={agentStatus} />
 
         {/* Main row */}
-        <div id="main" className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Sidebar */}
-          <div
-            id="sidebar"
-            className="bg-surface border-border flex min-h-0 w-75 flex-none flex-col overflow-x-hidden overflow-y-auto border-r"
-          >
+          <div className="bg-surface border-border flex min-h-0 w-75 flex-none flex-col overflow-x-hidden overflow-y-auto border-r">
             <div className="border-border border-b p-4">
               <Button
                 colorful
@@ -259,8 +257,13 @@ export default function Home() {
                 id="subnet-input"
                 placeholder="Auto-detect subnet…"
               />
-              <Button outline onClick={() => discoverHosts()}>
-                🔍 SCAN LOCAL NETWORK
+              <Button
+                outline
+                onClick={() => discoverHosts()}
+                className="flex items-center justify-center gap-1"
+              >
+                <MagnifyingGlassIcon className="h-5 w-5" />
+                SCAN LOCAL NETWORK
               </Button>
               <div className="mt-2.5">
                 <div
@@ -352,10 +355,7 @@ export default function Home() {
           </div>
 
           {/* Content area */}
-          <div
-            id="content"
-            className="bg-bg block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll p-6"
-          >
+          <div className="bg-bg block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll p-6">
             {activeAudit && (
               <AuditProgress target={activeAudit.target} progress={activeRunProgress} />
             )}

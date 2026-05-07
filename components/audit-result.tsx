@@ -11,6 +11,11 @@ import { Streamdown } from 'streamdown'
 import { code } from '@streamdown/code'
 import { DELETE_RUN_API, GET_RUN_REPORT_API } from '@/utils/constants'
 import { Badge } from '@/components/badge'
+import {
+  CheckBadgeIcon,
+  DocumentArrowDownIcon,
+  TrashIcon,
+} from '@heroicons/react/20/solid'
 
 interface AuditResultProps {
   audit: AuditRun
@@ -146,28 +151,27 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
   }
 
   return (
-    <div
-      id={`results-${runId}`}
-      className="bg-surface border-border mb-5 rounded-lg border"
-    >
+    <div className="bg-surface border-border mb-5 rounded-lg border">
       <div className="bg-surface2 border-border flex items-center gap-2.5 border-b px-5 py-3.25">
-        <span className="text-green">✅</span>
+        <CheckBadgeIcon className="text-green h-5 w-5" />
         <span className="text-base font-bold tracking-wide text-white">
-          RESULTS: {esc(context.target)}
+          Audit Results for {esc(context.target)}
         </span>
         <Link
-          href={`${GET_RUN_REPORT_API.replace('{RUN_ID}', runId)}?format=html`}
+          href={`${GET_RUN_REPORT_API.replace('{RUN_ID}', runId)}`}
           target="_blank"
-          className="text-accent ml-auto font-mono text-[0.79em] no-underline hover:underline"
+          className="text-accent ml-auto flex items-center gap-1 font-mono text-[0.79em] hover:text-white"
         >
-          📄 FULL REPORT
+          <DocumentArrowDownIcon className="h-4 w-4" />
+          DOWNLOAD
         </Link>
         <button
           onClick={handleDelete}
           disabled={deleting}
-          className="font-mono text-[0.79em] text-red-400 hover:underline disabled:opacity-50"
+          className="flex cursor-pointer items-center gap-1 font-mono text-[0.79em] text-red-400 hover:text-white disabled:opacity-50"
         >
-          🗑 DELETE
+          <TrashIcon className="h-4 w-4" />
+          DELETE
         </button>
       </div>
       <div className="p-5">
@@ -345,7 +349,7 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
         </div>
 
         <div className={clsx(activeTab === TAB.CHAT ? 'block' : 'hidden')}>
-          <Chat jobId={runId} />
+          <Chat runId={runId} />
         </div>
       </div>
     </div>
