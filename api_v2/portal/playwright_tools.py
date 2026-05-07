@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 _SKIP_INPUT_TYPES = frozenset({
     "password", "submit", "button", "hidden", "file",
-    "image", "reset", "checkbox", "radio", "color",
+    "image", "reset", "checkbox", "color",
 })
 
 _TAB_SELECTORS = (
@@ -94,6 +94,16 @@ _DANGER_CLASSES = frozenset({
     "danger", "warning",
 })
 
+# URL path substrings that indicate a destructive or session-ending action.
+# Checked against the lowercase path component of any URL before navigation.
+_DANGER_URL_FRAGMENTS = frozenset({
+    "logout", "logoff", "log-out", "log_out",
+    "signout", "sign-out", "sign_out",
+    "reboot", "restart", "relaunch",
+    "shutdown", "poweroff", "power-off", "power_off",
+    "factory_reset", "factory-reset", "factoryreset",
+})
+
 _MAX_HOVER_TARGETS = 12
 _MAX_JS_CLICK_TARGETS = 20
 
@@ -126,6 +136,9 @@ class PlaywrightSession:
     # ── Core browser operations ────────────────────────────────────────────────
 
     def navigate(self, url: str) -> dict:
+        if not _is_safe_url(url):
+            logger.warning("PlaywrightSession.navigate: blocked dangerous URL %s", url)
+            return {"ok": False, "blocked": True, "error": f"Refused: URL matches a danger pattern — {url}"}
         try:
             self.page.goto(url, timeout=12_000, wait_until="domcontentloaded")
             self._settle()
@@ -140,6 +153,10 @@ class PlaywrightSession:
             el = self.page.query_selector(selector)
             if el is None:
                 return {"ok": False, "error": f"Element not found: {selector!r}"}
+            if not _is_safe_element_to_click(el):
+                label = (el.text_content() or selector).strip()[:50]
+                logger.warning("PlaywrightSession.click: blocked dangerous element %r", label)
+                return {"ok": False, "blocked": True, "error": f"Refused: element matches a danger pattern — {label!r}"}
             prev_url = self.page.url
             el.click(timeout=5_000)
             self._settle()
@@ -163,6 +180,26 @@ class PlaywrightSession:
             el.hover(timeout=3_000)
             self.page.wait_for_timeout(600)
             return {"ok": True, "snapshot": self.get_snapshot()}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def select_option(self, selector: str, value: str) -> dict:
+        """Select an option in a <select> element or activate a radio button by value."""
+        try:
+            el = self.page.query_selector(selector)
+            if el is None:
+                return {"ok": False, "error": f"Element not found: {selector!r}"}
+            tag = el.evaluate("el => el.tagName.toLowerCase()")
+            if tag == "select":
+                self.page.select_option(selector, value=value)
+                return {"ok": True}
+            # Radio group — find the button with the matching value and click it.
+            radio_sel = f'{selector}[value="{value}"]'
+            radio = self.page.query_selector(radio_sel)
+            if radio is None:
+                return {"ok": False, "error": f"No radio with value {value!r} for {selector!r}"}
+            radio.click(timeout=3_000)
+            return {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -218,14 +255,21 @@ class PlaywrightSession:
 
     def get_snapshot(self) -> dict:
         try:
-            return {
+            all_inputs = self._collect_inputs()
+            cap = 50
+            truncated = len(all_inputs) > cap
+            result = {
                 "url": self.page.url,
                 "title": self._safe_title(),
-                "inputs": self._collect_inputs()[:50],
+                "inputs": all_inputs[:cap],
                 "tabs": self._collect_tabs()[:30],
                 "links": self._collect_links()[:20],
                 "dropdown_items": self._collect_dropdown_items()[:20],
             }
+            if truncated:
+                result["inputs_truncated"] = True
+                result["total_inputs"] = len(all_inputs)
+            return result
         except Exception as exc:
             return {"error": str(exc), "url": self.page.url}
 
@@ -238,24 +282,78 @@ class PlaywrightSession:
     def _collect_inputs(self) -> list[dict]:
         inputs: list[dict] = []
         seen: set[str] = set()
-        for el in self.page.query_selector_all("input, textarea, select"):
+        for el in self.page.query_selector_all(
+            "input, textarea, select, [contenteditable='true']"
+        ):
             try:
-                ftype = (el.get_attribute("type") or "text").lower()
+                tag = (el.evaluate("el => el.tagName.toLowerCase()") or "input")
+                if tag == "input":
+                    ftype = (el.get_attribute("type") or "text").lower()
+                elif tag == "select":
+                    ftype = "select"
+                elif tag == "textarea":
+                    ftype = "textarea"
+                else:
+                    ftype = "text"  # contenteditable
+
                 if ftype in _SKIP_INPUT_TYPES or not el.is_visible():
                     continue
+
                 name = el.get_attribute("name") or ""
                 fid = el.get_attribute("id") or ""
-                selector = self._build_selector(name, fid, ftype)
-                if selector in seen:
+
+                # Radio: group all same-name buttons into one entry with all options.
+                if ftype == "radio":
+                    group_sel = f'[name="{name}"]' if name else ""
+                    if not group_sel or group_sel in seen:
+                        continue
+                    seen.add(group_sel)
+                    options, current_value = [], ""
+                    for r in self.page.query_selector_all(f'input[type="radio"][name="{name}"]'):
+                        try:
+                            val = r.get_attribute("value") or ""
+                            lbl = self._find_label(r.get_attribute("id") or "", r)
+                            options.append({"value": val, "label": lbl or val})
+                            if r.is_checked():
+                                current_value = val
+                        except Exception:
+                            pass
+                    inputs.append({
+                        "name": name,
+                        "id": fid,
+                        "type": "radio",
+                        "label": self._find_label(fid, el),
+                        "placeholder": "",
+                        "selector": group_sel,
+                        "current_value": current_value,
+                        "options": options,
+                    })
+                    continue
+
+                selector = self._build_selector(el, name, fid, ftype)
+                if not selector or selector in seen:
                     continue
                 seen.add(selector)
-                val = ""
+
+                val, options = "", []
                 try:
-                    if ftype not in ("file", "checkbox", "radio"):
+                    if ftype == "select":
+                        val = (el.input_value() or "")[:80]
+                        for opt in el.query_selector_all("option"):
+                            try:
+                                ov = opt.get_attribute("value") or (opt.text_content() or "").strip()
+                                ol = (opt.text_content() or "").strip()
+                                options.append({"value": ov, "label": ol})
+                            except Exception:
+                                pass
+                    elif tag == "div" or el.get_attribute("contenteditable"):
+                        val = (el.text_content() or "")[:80]
+                    elif ftype not in ("file", "checkbox"):
                         val = (el.input_value() or "")[:80]
                 except Exception:
                     pass
-                inputs.append({
+
+                entry: dict = {
                     "name": name,
                     "id": fid,
                     "type": ftype,
@@ -263,7 +361,10 @@ class PlaywrightSession:
                     "placeholder": (el.get_attribute("placeholder") or "")[:60],
                     "selector": selector,
                     "current_value": val,
-                })
+                }
+                if options:
+                    entry["options"] = options
+                inputs.append(entry)
             except Exception:
                 pass
         return inputs
@@ -279,7 +380,7 @@ class PlaywrightSession:
                     text = (el.text_content() or "").strip()[:60]
                     name = el.get_attribute("name") or ""
                     fid = el.get_attribute("id") or ""
-                    css = self._build_selector(name, fid, "")
+                    css = self._build_selector(el, name, fid, "")
                     if not css or css in seen or not text:
                         continue
                     seen.add(css)
@@ -333,13 +434,28 @@ class PlaywrightSession:
                     pass
         return items
 
-    def _build_selector(self, name: str, fid: str, ftype: str) -> str:
+    def _build_selector(self, el, name: str, fid: str, ftype: str) -> str:
         if name:
             return f'[name="{name}"]'
         if fid:
             return f'#{fid}'
-        if ftype:
-            return f'input[type="{ftype}"]'
+        # No name or id — compute a positional :nth-match() selector so each
+        # anonymous input gets a unique, replayable CSS selector.
+        try:
+            tag = el.evaluate("el => el.tagName.toLowerCase()")
+            if tag == "input":
+                q = f'input[type="{ftype}"]'
+            elif tag in ("textarea", "select"):
+                q = tag
+            else:
+                q = "[contenteditable='true']"
+            idx = el.evaluate(
+                f"(el) => Array.from(document.querySelectorAll({json.dumps(q)})).indexOf(el)"
+            )
+            if idx >= 0:
+                return f"{q}:nth-match({idx + 1})"
+        except Exception:
+            pass
         return ""
 
     def _find_label(self, fid: str, el) -> str:
@@ -357,6 +473,35 @@ class PlaywrightSession:
                     return v
             except Exception:
                 pass
+        # DOM-walk fallbacks for firmware UIs that don't use for= attributes.
+        try:
+            text = el.evaluate("""
+                (el) => {
+                    // 1. Nearest <label> ancestor (no for= needed)
+                    const lbl = el.closest('label');
+                    if (lbl) {
+                        const t = lbl.textContent.trim();
+                        if (t) return t;
+                    }
+                    // 2. Previous sibling element with visible text
+                    let sib = el.previousElementSibling;
+                    if (sib) {
+                        const t = sib.textContent.trim();
+                        if (t) return t;
+                    }
+                    // 3. First <td> of the enclosing <tr> (table-layout portals)
+                    const tr = el.closest('tr');
+                    if (tr && tr.cells && tr.cells.length > 0) {
+                        const t = tr.cells[0].textContent.trim();
+                        if (t) return t;
+                    }
+                    return '';
+                }
+            """)
+            if text:
+                return text[:80]
+        except Exception:
+            pass
         return ""
 
     # ── Click-path replay ──────────────────────────────────────────────────────
@@ -372,6 +517,8 @@ class PlaywrightSession:
                 r = self.click(action.selector, action.description)
             elif action.type == "hover" and action.selector:
                 r = self.hover(action.selector)
+            elif action.type == "select" and action.selector and action.value:
+                r = self.select_option(action.selector, action.value)
             elif action.type == "wait":
                 self.page.wait_for_timeout(500)
                 r = {"ok": True}
@@ -412,6 +559,8 @@ class PlaywrightSession:
                 return self.get_response()
             elif name == "get_snapshot":
                 return self.get_snapshot()
+            elif name == "select_option":
+                return self.select_option(input_["selector"], input_["value"])
             elif name == "replay_click_path":
                 return self.replay_click_path(input_["click_path"])
             else:
@@ -524,6 +673,83 @@ class AttackerTools:
         lines = entry["lines"]
         return {"ok": True, "output": lines, "line_count": len(lines), "captured": len(lines) > 0}
 
+    def run_curl(
+        self,
+        url: str,
+        method: str = "GET",
+        headers: dict | None = None,
+        data: str | None = None,
+        cookies: dict | None = None,
+        timeout: int = 15,
+    ) -> dict:
+        """Send an arbitrary HTTP request via curl, bypassing the browser.
+
+        Useful for encoded payloads that Playwright normalises before submission,
+        header injection, and direct endpoint access with session cookies.
+        """
+        import shutil
+        curl = shutil.which("curl")
+        if not curl:
+            return {"ok": False, "error": "curl not found on PATH"}
+
+        cmd = [
+            curl, "-sk",
+            "-X", method.upper(),
+            "--max-time", str(timeout),
+            "-D", "-",
+        ]
+
+        if headers:
+            for k, v in headers.items():
+                cmd += ["-H", f"{k}: {v}"]
+
+        if cookies:
+            cmd += ["-b", "; ".join(f"{k}={v}" for k, v in cookies.items())]
+
+        if data is not None:
+            cmd += ["--data-raw", data]
+            if headers is None or not any(
+                k.lower() == "content-type" for k in (headers or {})
+            ):
+                cmd += ["-H", "Content-Type: application/x-www-form-urlencoded"]
+
+        cmd.append(url)
+
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout + 5,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"curl timed out after {timeout}s"}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+        raw = proc.stdout
+        # Split HTTP header block from body (handles redirects by taking the last block).
+        parts = raw.split("\r\n\r\n")
+        header_block = parts[-2] if len(parts) >= 2 else ""
+        body = parts[-1][:4000] if parts else raw[:4000]
+
+        status_code = None
+        for line in header_block.splitlines():
+            if line.startswith("HTTP/"):
+                try:
+                    status_code = int(line.split()[1])
+                except Exception:
+                    pass
+
+        return {
+            "ok": True,
+            "status_code": status_code,
+            "response_headers": header_block,
+            "body": body,
+            "body_length": len(raw),
+            "stderr": proc.stderr[:500] if proc.stderr else "",
+        }
+
     def cleanup(self) -> None:
         for entry in self._listeners.values():
             try:
@@ -560,6 +786,16 @@ def _is_crawlable_href(href: str) -> bool:
     return True
 
 
+def _is_safe_url(url: str) -> bool:
+    """Return False if the URL path contains a fragment that indicates a destructive action."""
+    try:
+        from urllib.parse import urlparse
+        path = urlparse(url).path.lower()
+        return not any(kw in path for kw in _DANGER_URL_FRAGMENTS)
+    except Exception:
+        return True
+
+
 def _is_safe_to_click(el) -> bool:
     """
     Return False if el looks like a destructive action button rather than a
@@ -584,7 +820,36 @@ def _is_safe_to_click(el) -> bool:
     return True
 
 
-def discover_portal_urls(page, start_url: str, netloc: str, max_pages: int = 60) -> list[str]:
+def _is_safe_element_to_click(el) -> bool:
+    """
+    Guard for LLM-driven clicks. Differs from _is_safe_to_click in two ways:
+      - Does NOT exclude form children (the LLM legitimately clicks tabs/dropdowns inside forms).
+      - Also checks the element's href against _DANGER_URL_FRAGMENTS.
+    """
+    try:
+        label = (
+            (el.text_content() or "") + " " + (el.get_attribute("aria-label") or "")
+        ).lower()
+        if any(kw in label for kw in _DANGER_KEYWORDS):
+            return False
+        href = (el.get_attribute("href") or "").strip()
+        if href and not _is_safe_url(href):
+            return False
+        classes = set((el.get_attribute("class") or "").split())
+        if classes & _DANGER_CLASSES:
+            return False
+    except Exception:
+        pass
+    return True
+
+
+def discover_portal_urls(
+    page,
+    start_url: str,
+    netloc: str,
+    max_pages: int = 60,
+    bfs_logger=None,
+) -> list[str]:
     """
     Deterministic BFS over the authenticated portal.
 
@@ -593,11 +858,15 @@ def discover_portal_urls(page, start_url: str, netloc: str, max_pages: int = 60)
       2. Hover-revealed links (nav/dropdown triggers from _NAV_HOVER_SELECTORS).
       3. JS-click navigation (javascript:void / href="#" / bare buttons).
 
+    bfs_logger: optional logger to use for BFS progress messages. Defaults to
+    this module's logger, but callers should pass their own so BFS output
+    appears under the caller's logger name in the log config.
+
     Returns an ordered list of discovered page URLs starting with start_url.
     The page object is left at an arbitrary URL after this call; the caller
     should navigate back to start_url if needed.
     """
-    from urllib.parse import urljoin, urlparse
+    _log = bfs_logger or logger
 
     queue: list[str] = [start_url]
     visited: set[str] = {start_url}
@@ -606,6 +875,8 @@ def discover_portal_urls(page, start_url: str, netloc: str, max_pages: int = 60)
     while queue and len(visited) < max_pages:
         url = queue.pop(0)
 
+        _log.info("BFS [%d/%d] visiting: %s", len(ordered), max_pages, url)
+
         try:
             page.goto(url, timeout=10_000, wait_until="domcontentloaded")
             try:
@@ -613,25 +884,28 @@ def discover_portal_urls(page, start_url: str, netloc: str, max_pages: int = 60)
             except Exception:
                 pass
         except Exception:
-            logger.debug("discover_portal_urls: failed to load %s — skipping", url)
+            _log.info("BFS: failed to load %s — skipping", url)
             continue
 
         for new_url in _bfs_collect_href_links(page, url, netloc, visited):
             visited.add(new_url)
             ordered.append(new_url)
             queue.append(new_url)
+            _log.info("BFS: found (href)     %s", new_url)
 
         for new_url in _bfs_collect_hover_urls(page, url, netloc, visited):
             visited.add(new_url)
             ordered.append(new_url)
             queue.append(new_url)
+            _log.info("BFS: found (hover)    %s", new_url)
 
         for new_url in _bfs_collect_js_click_urls(page, url, netloc, visited):
             visited.add(new_url)
             ordered.append(new_url)
             queue.append(new_url)
+            _log.info("BFS: found (js-click) %s", new_url)
 
-    logger.info(
+    _log.info(
         "discover_portal_urls: BFS complete — %d page(s) discovered from %s",
         len(ordered), start_url,
     )
@@ -648,6 +922,9 @@ def _bfs_collect_href_links(page, page_url: str, netloc: str, visited: set) -> l
             if not _is_crawlable_href(href):
                 continue
             abs_href = urljoin(page_url, href).split("#")[0]
+            if not _is_safe_url(abs_href):
+                logger.debug("BFS: skipping dangerous href %s", abs_href)
+                continue
             p = urlparse(abs_href)
             if (
                 p.scheme in ("http", "https")
@@ -704,6 +981,8 @@ def _bfs_collect_hover_urls(page, page_url: str, netloc: str, visited: set) -> l
                         if not _is_crawlable_href(href):
                             continue
                         abs_href = urljoin(page_url, href).split("#")[0]
+                        if not _is_safe_url(abs_href):
+                            continue
                         if abs_href in seen or abs_href in initially_visible or abs_href in visited:
                             continue
                         p = urlparse(abs_href)
@@ -860,6 +1139,22 @@ BASE_TOOLS: list[dict] = [
         "description": "Get the current page body and any JavaScript dialog (alert/confirm) that was triggered.",
         "input_schema": {"type": "object", "properties": {}, "required": []},
     },
+    {
+        "name": "select_option",
+        "description": (
+            "Choose a value in a <select> dropdown or activate a radio button. "
+            "Use the selector from the field map (e.g. [name='mode']) and the exact option value. "
+            "Call this instead of fill() for select and radio fields."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "selector": {"type": "string", "description": "CSS selector of the <select> or radio group"},
+                "value": {"type": "string", "description": "The option value to select"},
+            },
+            "required": ["selector", "value"],
+        },
+    },
 ]
 
 EXPLORATION_EXTRA_TOOLS: list[dict] = [
@@ -895,6 +1190,25 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
                 },
                 "current_value": {"type": "string", "description": "Pre-filled value if any"},
                 "form_action": {"type": "string", "description": "Form action URL"},
+                "form_id": {
+                    "type": "string",
+                    "description": (
+                        "Short identifier shared by every field in the same HTML form "
+                        "(e.g. 'wireless_security'). Assign the same form_id to all fields "
+                        "that must be submitted together. Leave empty for standalone fields."
+                    ),
+                },
+                "options": {
+                    "type": "array",
+                    "description": "Available choices for select or radio fields — copy from the snapshot.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "value": {"type": "string"},
+                            "label": {"type": "string"},
+                        },
+                    },
+                },
             },
             "required": ["page_url", "selector", "name", "field_type", "label", "context", "click_path"],
         },
@@ -1025,6 +1339,56 @@ ATTACKER_TOOLS: list[dict] = [
                 "listener_id": {"type": "string", "description": "ID returned by start_listener"},
             },
             "required": ["listener_id"],
+        },
+    },
+    {
+        "name": "run_curl",
+        "description": (
+            "Send a raw HTTP request via curl, bypassing the browser entirely. "
+            "Use this to:\n"
+            "• Send URL-encoded or double-encoded payloads the browser would normalise "
+            "(e.g. %27 for SQLi, %0a for cmdi newline injection, %3C for XSS)\n"
+            "• Inject into HTTP headers (User-Agent, Cookie, Referer, X-Forwarded-For)\n"
+            "• POST directly to a form action URL with session cookies, bypassing all "
+            "client-side validation (maxlength, pattern, JS guards)\n"
+            "• Test endpoints not reachable through the browser UI\n"
+            "Set the 'cookies' field using the login_cookies from the ExplorationReport "
+            "so the request arrives authenticated. "
+            "Returns status code, response headers, and up to 4 KB of the body."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "Full URL to request (e.g. the form's action URL)",
+                },
+                "method": {
+                    "type": "string",
+                    "enum": ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH"],
+                    "description": "HTTP method (default: GET)",
+                },
+                "headers": {
+                    "type": "object",
+                    "description": "Extra request headers as key/value pairs",
+                    "additionalProperties": {"type": "string"},
+                },
+                "data": {
+                    "type": "string",
+                    "description": (
+                        "Raw request body. For form submissions use "
+                        "application/x-www-form-urlencoded format "
+                        "(e.g. 'username=admin%27--&password=x'). "
+                        "Content-Type is set automatically unless overridden in headers."
+                    ),
+                },
+                "cookies": {
+                    "type": "object",
+                    "description": "Cookies to send as key/value pairs (use login_cookies from the exploration report)",
+                    "additionalProperties": {"type": "string"},
+                },
+            },
+            "required": ["url"],
         },
     },
 ]

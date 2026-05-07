@@ -45,7 +45,7 @@ class ExplorationAgent:
         """
         from anthropic import Anthropic
         from urllib.parse import urlparse
-        from checks.portal.portal_authenticator import PortalAuthenticator
+        from portal.portal_authenticator import PortalAuthenticator
         from portal.models import DiscoveredField, ExplorationReport, UIAction
         from portal.playwright_tools import PlaywrightSession, EXPLORATION_TOOLS, discover_portal_urls
         from portal.prompts import EXPLORATION_SYSTEM_PROMPT
@@ -54,13 +54,29 @@ class ExplorationAgent:
         # (cookies, localStorage, JS memory) is available for both BFS and LLM phases.
         # Using login() + fresh browser + cookie injection loses non-cookie session state
         # and causes sub-page authentication failures on many router portals.
+        try:
+            import playwright as _pw_check  # noqa: F401
+            _playwright_installed = True
+        except ImportError:
+            _playwright_installed = False
+
         auth = PortalAuthenticator()
         login_result, pw, browser, ctx, page = auth.login_keep_open(
             portal_url, password, username
         )
 
         if pw is None:
-            logger.warning("ExplorationAgent: Playwright unavailable for %s", portal_url)
+            if not _playwright_installed:
+                logger.warning(
+                    "ExplorationAgent: Playwright is not installed — "
+                    "run: pip install playwright && playwright install chromium"
+                )
+            else:
+                logger.warning(
+                    "ExplorationAgent: login_keep_open returned no session for %s — "
+                    "the authenticator could not complete login (see log above)",
+                    portal_url,
+                )
             return None
 
         if not login_result or not login_result.get("success"):
@@ -78,7 +94,7 @@ class ExplorationAgent:
         # page so all sub-page requests carry the real session state.
         netloc = urlparse(home_url).netloc
         logger.info("ExplorationAgent: starting deterministic BFS from %s", home_url)
-        discovered_urls = discover_portal_urls(page, home_url, netloc, max_pages=80)
+        discovered_urls = discover_portal_urls(page, home_url, netloc, max_pages=80, bfs_logger=logger)
         logger.info(
             "ExplorationAgent: BFS found %d page(s) — returning to home for LLM phase",
             len(discovered_urls),
@@ -95,6 +111,8 @@ class ExplorationAgent:
             pass
 
         session = PlaywrightSession(page, ctx)
+        if portal_url not in discovered_urls:
+            session.visited_urls.append(portal_url)
         session.visited_urls.extend(discovered_urls)
 
         client = Anthropic()
@@ -238,6 +256,8 @@ class ExplorationAgent:
                 "click_path": input_.get("click_path", []),
                 "current_value": input_.get("current_value", ""),
                 "form_action": input_.get("form_action", ""),
+                "form_id": input_.get("form_id", ""),
+                "options": input_.get("options", []),
             }
             # Deduplicate: same (page_url, selector) should not be reported twice.
             key = (field["page_url"], field["selector"])

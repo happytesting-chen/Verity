@@ -56,9 +56,11 @@ class DiscoveredField:
     click_path: list[UIAction]
     current_value: str = ""
     form_action: str = ""
+    form_id: str = ""
+    options: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "page_url": self.page_url,
             "selector": self.selector,
             "name": self.name,
@@ -69,7 +71,11 @@ class DiscoveredField:
             "click_path": [a.to_dict() for a in self.click_path],
             "current_value": self.current_value,
             "form_action": self.form_action,
+            "form_id": self.form_id,
         }
+        if self.options:
+            d["options"] = self.options
+        return d
 
     @staticmethod
     def from_dict(d: dict) -> DiscoveredField:
@@ -84,6 +90,8 @@ class DiscoveredField:
             click_path=[UIAction.from_dict(a) for a in d.get("click_path", [])],
             current_value=d.get("current_value", ""),
             form_action=d.get("form_action", ""),
+            form_id=d.get("form_id", ""),
+            options=d.get("options", []),
         )
 
 

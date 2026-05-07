@@ -1,5 +1,5 @@
 """
-checks/portal/portal_crawler.py — Playwright-based admin portal crawler
+portal/portal_crawler.py — Playwright-based admin portal crawler
 
 Provides PortalCrawler with:
 
@@ -152,7 +152,7 @@ class PortalCrawler:
                 "tree_text": str,
             }
         """
-        from checks.portal.portal_authenticator import PortalAuthenticator
+        from portal.portal_authenticator import PortalAuthenticator
 
         _empty: dict = {"pages": {}, "form_map": {}, "tree_text": ""}
 

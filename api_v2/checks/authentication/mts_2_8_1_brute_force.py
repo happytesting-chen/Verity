@@ -17,7 +17,7 @@ from typing import Any
 from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
-from checks.portal.portal_authenticator import PortalAuthenticator
+from portal.portal_authenticator import PortalAuthenticator
 
 
 LOCKOUT_ATTEMPT_THRESHOLD = 20

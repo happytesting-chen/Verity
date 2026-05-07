@@ -34,7 +34,7 @@ class VulnTestingAgent:
     fields to probe, with what payloads, and how to evaluate the results.
     """
 
-    def __init__(self, model: str = "claude-opus-4-7"):
+    def __init__(self, model: str = "claude-sonnet-4-6"):
         self.model = model
 
     def test(
@@ -136,6 +136,7 @@ class VulnTestingAgent:
                 response = client.messages.create(
                     model=self.model,
                     max_tokens=4096,
+                    temperature=0.3,
                     system=system,
                     tools=TESTING_TOOLS,
                     messages=messages,
@@ -257,7 +258,7 @@ class VulnTestingAgent:
             )
             return {"ok": True, "total_findings": len(findings)}
 
-        elif name in ("get_attacker_ip", "start_listener", "check_listener", "stop_listener"):
+        elif name in ("get_attacker_ip", "start_listener", "check_listener", "stop_listener", "run_curl"):
             if attacker_tools is None:
                 return {"ok": False, "error": "attacker tools not initialised"}
             if name == "get_attacker_ip":
@@ -269,8 +270,28 @@ class VulnTestingAgent:
                 )
             elif name == "check_listener":
                 return attacker_tools.check_listener(input_["listener_id"])
-            else:
+            elif name == "stop_listener":
                 return attacker_tools.stop_listener(input_["listener_id"])
+            else:
+                result = attacker_tools.run_curl(
+                    url=input_["url"],
+                    method=input_.get("method", "GET"),
+                    headers=input_.get("headers"),
+                    data=input_.get("data"),
+                    cookies=input_.get("cookies"),
+                )
+                logger.debug(
+                    "VulnTestingAgent: run_curl %s %s — status=%s",
+                    input_.get("method", "GET"), input_["url"],
+                    result.get("status_code"),
+                )
+                if outcome is not None:
+                    outcome.add_test_step(
+                        f"curl {input_.get('method', 'GET')} {input_['url']}",
+                        f"status={result.get('status_code')}, ok={result.get('ok')}",
+                        "OK" if result.get("ok") else "FAIL",
+                    )
+                return result
 
         elif name == "report_complete":
             return {"ok": True, "message": "Testing marked complete"}

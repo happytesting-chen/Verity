@@ -26,6 +26,17 @@ from core.models import PrerequisiteSpec
 
 logger = logging.getLogger(__name__)
 
+
+class _LoggingOutcome:
+    """Routes ExplorationAgent step/evidence callbacks to the tool logger."""
+
+    def add_test_step(self, action: str, response: str, verdict: str = "") -> None:
+        logger.debug("step [%s] %s — %s", verdict, action, response)
+
+    def add_evidence(self, label: str, value: object, source: str = "") -> None:
+        logger.debug("evidence [%s] %s: %s", source, label, value)
+
+
 _FIRMWARE_KEYWORDS = {
     "firmware", "upgrade", "update", "flash", "image", "rom",
 }
@@ -119,7 +130,7 @@ class PortalExplorationTool(AuditTool):
         password: str = context["password"]
         username: str | None = context.get("username")
 
-        report = ExplorationAgent().explore(portal_url, password, username)
+        report = ExplorationAgent().explore(portal_url, password, username, outcome=_LoggingOutcome())
         if report is None:
             logger.warning("PortalExplorationTool: login failed for %s — no outputs produced", portal_url)
             return {}

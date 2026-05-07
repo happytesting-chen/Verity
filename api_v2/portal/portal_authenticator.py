@@ -1,5 +1,5 @@
 """
-checks/portal/portal_authenticator.py — Playwright-based admin portal authenticator
+portal/portal_authenticator.py — Playwright-based admin portal authenticator
 
 Provides PortalAuthenticator with three public methods:
 

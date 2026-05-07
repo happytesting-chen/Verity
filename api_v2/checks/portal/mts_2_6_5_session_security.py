@@ -81,7 +81,7 @@ class SessionSecurityCheck(AuditCheck):
 
         try:
             from playwright.sync_api import sync_playwright
-            from checks.portal.portal_browser import PortalBrowser
+            from portal.portal_browser import PortalBrowser
         except ImportError:
             outcome.add_evidence(
                 "no_playwright",
