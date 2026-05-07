@@ -163,6 +163,7 @@ def create_app(store: RunStore | None = None) -> FastAPI:
 
     # ---- Inject store into every router that needs it ----------------------
     runs.set_store(_store)
+    agent.set_store(_store)
     health.set_store(_store)
     # checks and tools routers are stateless (read-only catalogue)
 

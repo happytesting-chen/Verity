@@ -345,7 +345,7 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
         </div>
 
         <div className={clsx(activeTab === TAB.CHAT ? 'block' : 'hidden')}>
-          <Chat jobId={runId} />
+          <Chat runId={runId} />
         </div>
       </div>
     </div>
