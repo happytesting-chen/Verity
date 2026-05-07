@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { esc } from '@/utils/helpers'
 import { RunProgressEvent } from '@/types/types'
+import { BoltIcon } from '@heroicons/react/20/solid'
 
 interface AuditProgressProps {
   target: string
@@ -29,7 +30,7 @@ export const AuditProgress = ({ target, progress }: AuditProgressProps) => {
   return (
     <div className="bg-surface border-border mb-5 rounded-lg border">
       <div className="bg-surface2 border-border flex items-center gap-2.5 border-b px-5 py-3.25">
-        <span className="text-accent">⚡</span>
+        <BoltIcon className="text-accent h-5 w-5" />
         <span className="text-base font-bold tracking-wide text-white">
           AUDITING: {esc(target)}
         </span>
