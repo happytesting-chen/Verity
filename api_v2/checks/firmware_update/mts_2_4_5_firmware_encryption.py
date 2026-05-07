@@ -49,7 +49,7 @@ class FirmwareEncryptionCheck(AuditCheck):
 
     input_specs = [
         InputSpec(
-            name="firmware_path",
+            name="firmware_bin_file_id",
             kind=InputKind.FILE_UPLOAD,
             description="Path to the raw firmware file (e.g. firmware.bin)",
             required=True,
@@ -58,7 +58,7 @@ class FirmwareEncryptionCheck(AuditCheck):
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        firmware_path: str | None = inputs.get("firmware_path")
+        firmware_path: str | None = inputs.get("firmware_bin_file_id")
 
         if not firmware_path or not os.path.isfile(firmware_path):
             outcome.add_evidence(
@@ -186,7 +186,7 @@ class KeyExtractionCheck(AuditCheck):
 
     input_specs = [
         InputSpec(
-            name="firmware_path",
+            name="firmware_bin_file_id",
             kind=InputKind.FILE_UPLOAD,
             description="Path to the raw firmware binary",
             required=True,
@@ -195,7 +195,7 @@ class KeyExtractionCheck(AuditCheck):
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        firmware_path: str | None = inputs.get("firmware_path")
+        firmware_path: str | None = inputs.get("firmware_bin_file_id")
 
         if not firmware_path or not os.path.isfile(firmware_path):
             outcome.add_evidence(

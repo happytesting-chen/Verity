@@ -72,7 +72,7 @@ class FirmwareRetrievalCheck(AuditCheck):
 
     input_specs = [
         InputSpec(
-            name="firmware_path",
+            name="firmware_bin_file_id",
             kind=InputKind.FILE_UPLOAD,
             description="Path to a locally available firmware binary",
             required=True,
@@ -81,7 +81,7 @@ class FirmwareRetrievalCheck(AuditCheck):
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        firmware_path: str | None = inputs.get("firmware_path")
+        firmware_path: str | None = inputs.get("firmware_bin_file_id")
 
         firmware_dir: str | None = None
         if firmware_path:
