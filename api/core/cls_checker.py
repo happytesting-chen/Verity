@@ -11,7 +11,6 @@ Provisions covered:
   5.1-1  No universal default passwords          → authentication §2.8.2
   5.1-3  Crypto on auth channels                 → communications §2.5.2
   5.1-5  Brute-force protection                  → authentication §2.8.1
-  5.2-1  Vulnerability Disclosure Policy (VDP)   → (inline, no SP-151-5 equivalent)
   5.3-7  Encrypted update channel                → firmware_update §2.4.1
   5.5-1  Secure comms (TLS 1.2+, WPA2)          → communications §2.5.2
   5.5-5  Auth before security-relevant changes   → portal §2.6.2
@@ -22,19 +21,9 @@ Provisions covered:
   5.13-1 Input validation (injection/fuzzing)    → portal §2.6.3
 """
 
-import urllib.request
 import logging
 from datetime import datetime
 
-from api.core.evidence import step_begin, step, step_end
-
-from .checks.ports.mts_2_10_2_disabled_services import DisabledServicesChecker
-from .checks.communications.mts_2_5_2_mgmt_encryption import MgmtEncryptionChecker
-from .checks.authentication.mts_2_10_3_password_complexity import PasswordComplexityChecker
-from .checks.authentication.mts_2_8_1_brute_force import BruteForceTester
-from .checks.firmware_update.mts_2_4_1_channel_security import ChannelSecurityChecker
-from .checks.portal.mts_2_6_2_auth_bypass import AuthBypassChecker
-from .checks.portal.mts_2_6_3_sql_injection import SQLInjectionChecker
 
 logger = logging.getLogger(__name__)
 
@@ -156,9 +145,6 @@ class CLSChecker:
                 )
             )
 
-        # Network-independent checks
-        vendor_url = (vendor_info or {}).get("vendor_url", "")
-        results.append(self._check_vdp(vendor_url))
 
         # Deduplicate by provision (take worst result per provision)
         merged = self._merge_by_provision(results)
@@ -180,127 +166,6 @@ class CLSChecker:
                 "warning": warning,
                 "compliance_pct": round(passed / max(len(merged), 1) * 100, 1),
             },
-        }
-
-    # ── 5.2-1  Vulnerability Disclosure Policy ────────────────────────────────
-    # No SP-151-5 penetration test equivalent — assessed against SP-151-4 only.
-
-    def _check_vdp(self, vendor_url: str) -> dict:
-        """Check for a published Vulnerability Disclosure Policy on the vendor website."""
-        step_begin()
-        issues = []
-        evidence = []
-
-        if not vendor_url:
-            return {
-                "provision": "5.2-1",
-                "title": "Vulnerability Disclosure Policy (VDP)",
-                "cls_level": 1,
-                "result": "MANUAL",
-                "issues": ["No vendor URL provided — cannot auto-check VDP"],
-                "evidence": [],
-                "test_steps": step_end(),
-                "remediation": [
-                    "Publish a VDP on the vendor website with: contact info, "
-                    "acknowledgement procedures (within 3 working days), "
-                    "and status update procedures",
-                ],
-                "reference": "CCC SP-151-4 §5.2-1 | ISO/IEC 29147:2018",
-            }
-
-        vdp_keywords = [
-            "vulnerability",
-            "disclosure",
-            "security",
-            "report",
-            "bug",
-            "responsible",
-            "cvd",
-            "cve",
-            "bounty",
-        ]
-        vdp_paths = [
-            "/security",
-            "/vulnerability-disclosure",
-            "/security-policy",
-            "/responsible-disclosure",
-            "/.well-known/security.txt",
-            "/security.txt",
-            "/vdp",
-        ]
-
-        found_vdp = False
-        for path in vdp_paths:
-            try:
-                url = vendor_url.rstrip("/") + path
-                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                resp = urllib.request.urlopen(req, timeout=5)
-                content = resp.read(4096).decode(errors="ignore").lower()
-                if any(kw in content for kw in vdp_keywords):
-                    found_vdp = True
-                    evidence.append(f"VDP page found at: {url}")
-                    has_contact = (
-                        "contact" in content or "@" in content or "email" in content
-                    )
-                    has_ack = (
-                        "acknowledg" in content
-                        or "respond" in content
-                        or "working day" in content
-                    )
-                    step(
-                        f"GET {url}",
-                        f"HTTP {resp.status} — VDP keywords found; contact={has_contact}, ack_timeline={has_ack}",
-                        "PASS" if has_contact and has_ack else "WARNING",
-                    )
-                    if has_contact:
-                        evidence.append("Contact mechanism present in VDP ✓")
-                    else:
-                        issues.append("VDP may lack contact mechanism")
-                    if has_ack:
-                        evidence.append("Acknowledgement procedure mentioned ✓")
-                    else:
-                        issues.append(
-                            "VDP lacks acknowledgement timeline (CSA requires within 3 working days)"
-                        )
-                    break
-                else:
-                    step(
-                        f"GET {url}",
-                        f"HTTP {resp.status} — no VDP keywords in content",
-                        "INFO",
-                    )
-            except Exception as exc:
-                step(f"GET {vendor_url.rstrip('/')}{path}", f"Error: {exc}", "SKIP")
-                continue
-
-        if not found_vdp:
-            issues.append(
-                "No VDP page found at common paths — manual verification required"
-            )
-            evidence.append(
-                f"Checked {len(vdp_paths)} standard VDP paths on {vendor_url}"
-            )
-            step(
-                f"VDP probe — {vendor_url}",
-                f"Checked {len(vdp_paths)} paths — none returned VDP content",
-                "FAIL",
-            )
-
-        result = "FAIL" if (not found_vdp) else ("PASS" if not issues else "WARNING")
-        return {
-            "provision": "5.2-1",
-            "title": "Vulnerability Disclosure Policy (VDP)",
-            "cls_level": 1,
-            "result": result,
-            "issues": issues,
-            "evidence": evidence,
-            "test_steps": step_end(),
-            "remediation": [
-                "Publish VDP at /.well-known/security.txt (RFC 9116)",
-                "Include: contact email/form, acknowledgement SLA (≤3 working days), "
-                "update procedures until resolution",
-            ],
-            "reference": "CCC SP-151-4 §5.2-1 | ISO/IEC 29147:2018",
         }
 
     @staticmethod
