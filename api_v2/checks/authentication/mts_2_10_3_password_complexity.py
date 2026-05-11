@@ -3,8 +3,9 @@ checks.authentication.mts_2_10_3_password_complexity
 ==================================================
 MTS-2-10-3  ·  Password Complexity Requirements
 
-Input  : CONTEXT — portal_url (required), username (optional),
-                   password (optional), form_map (optional)
+Input  : CONTEXT — portal_url (required)
+         TOOL_OUTPUT — password_change_url, password_change_click_path (from TOOL-PORTAL-EXPLORER)
+         TOOL_OUTPUT — exploration_report (for login_cookies used to seed the browser context)
 Result : PASS | FAIL | MANUAL
 """
 
@@ -36,6 +37,7 @@ COMPLEXITY_REJECTION_INDICATORS = [
     "special character", "uppercase", "lowercase",
 ]
 
+
 class PasswordComplexityCheck(AuditCheck):
     check_id = "MTS-2-10-3"
     title = "Password Complexity Requirements"
@@ -61,63 +63,45 @@ class PasswordComplexityCheck(AuditCheck):
         InputSpec(
             name="exploration_report",
             kind=InputKind.TOOL_OUTPUT,
-            description="ExplorationReport from TOOL-PORTAL-EXPLORER; used to locate the password change form.",
+            description="ExplorationReport from TOOL-PORTAL-EXPLORER; provides login_cookies to seed the browser session.",
+            required=True,
+        ),
+        InputSpec(
+            name="password_change_url",
+            kind=InputKind.TOOL_OUTPUT,
+            description="URL of the password change page, from TOOL-PORTAL-EXPLORER.",
+            required=True,
+        ),
+        InputSpec(
+            name="password_change_click_path",
+            kind=InputKind.TOOL_OUTPUT,
+            description="Click path to reach the password change form, from TOOL-PORTAL-EXPLORER.",
             required=True,
         ),
     ]
 
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
-        portal_url: str = inputs["portal_url"]
         report: dict = inputs["exploration_report"]
+        target_url: str = inputs["password_change_url"]
+        click_path: list = inputs["password_change_click_path"]
 
         try:
-            import requests
-            from urllib3.exceptions import InsecureRequestWarning
-            requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+            import playwright as _pw_check  # noqa: F401
         except ImportError:
-            outcome.add_evidence("no_requests", "requests library not available — install with: pip install requests", source=self.check_id)
-            outcome.result = CheckResult.MANUAL
-            return outcome
-
-        # Find password change form: a page with 2+ password-type fields.
-        fields = report.get("fields", [])
-        by_page: dict[str, list[dict]] = {}
-        for f in fields:
-            if f.get("field_type") == "password":
-                by_page.setdefault(f["page_url"], []).append(f)
-
-        target_url: str | None = None
-        new_pw_field = "new_password"
-        confirm_pw_field = "confirm_password"
-        for page_url, pw_fields in by_page.items():
-            if len(pw_fields) >= 2:
-                target_url = page_url
-                new_pw_field = pw_fields[-2]["name"]
-                confirm_pw_field = pw_fields[-1]["name"]
-                break
-
-        if not target_url:
             outcome.add_evidence(
-                "no_pw_change_form",
-                "Portal explorer found no page with two or more password fields — password change form not found",
+                "no_playwright",
+                "playwright not installed — run: pip install playwright && playwright install chromium",
                 source=self.check_id,
             )
             outcome.result = CheckResult.MANUAL
-            self._add_remediation(outcome)
             return outcome
 
-        session = requests.Session()
-        session.verify = False
-        for name, value in report.get("login_cookies", {}).items():
-            session.cookies.set(name, value)
-
-        outcome.add_evidence("session_reused", "Using portal explorer session cookies for password complexity test", source=self.check_id)
-        self._check_password_complexity(session, target_url, new_pw_field, confirm_pw_field, outcome)
+        self._run_playwright(report, target_url, click_path, outcome)
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
-        elif outcome.evidence:
+        elif any(e.label == "complexity_ok" for e in outcome.evidence):
             outcome.result = CheckResult.PASS
         else:
             outcome.result = CheckResult.MANUAL
@@ -125,37 +109,158 @@ class PasswordComplexityCheck(AuditCheck):
         self._add_remediation(outcome)
         return outcome
 
-    def _check_password_complexity(self, session, target_url: str, new_pw_field: str, confirm_pw_field: str, outcome: CheckOutcome) -> None:
-        try:
-            r = session.get(target_url, timeout=4)
-            outcome.add_test_step(f"GET {target_url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
-            if r.status_code != 200 or "password" not in r.text.lower():
-                outcome.add_evidence("no_form", "Password change form not reachable — complexity test requires manual testing", source=self.check_id)
-                return
-        except Exception as exc:
-            outcome.add_evidence("no_form", f"Could not reach password change form: {exc}", source=self.check_id)
-            return
+    def _run_playwright(
+        self,
+        report: dict,
+        target_url: str,
+        click_path: list,
+        outcome: CheckOutcome,
+    ) -> None:
+        from playwright.sync_api import sync_playwright
+        from portal.playwright_tools import PlaywrightSession
 
-        weak_accepted = []
-        for weak_pwd, label in WEAK_PASSWORD_TEST_CASES:
-            post_data = {new_pw_field: weak_pwd, confirm_pw_field: weak_pwd}
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            ctx = browser.new_context(ignore_https_errors=True)
+
+            # Seed the browser context with the cookies captured during exploration.
+            login_cookies = report.get("login_cookies", {})
+            if login_cookies:
+                from urllib.parse import urlparse
+                parsed = urlparse(target_url)
+                cookie_domain = parsed.hostname or parsed.netloc
+                ctx.add_cookies([
+                    {"name": k, "value": v, "domain": cookie_domain, "path": "/"}
+                    for k, v in login_cookies.items()
+                ])
+
+            page = ctx.new_page()
+            session = PlaywrightSession(page, ctx)
+
             try:
-                resp = session.post(target_url, data=post_data, timeout=5)
-                outcome.add_test_step(f"POST {target_url}\nBody: {new_pw_field}={weak_pwd!r}", f"HTTP {resp.status_code} ({len(resp.content)} bytes)\n{resp.text[:200]}")
-                body = resp.text.lower()
+                # Replay recorded click path to reach the password change form.
+                if click_path:
+                    replay = session.replay_click_path(click_path)
+                    outcome.add_test_step(
+                        "Replay click path to password change form",
+                        f"ok={replay.get('ok')}, url={replay.get('url', '')}",
+                        "OK" if replay.get("ok") else "FAIL",
+                    )
+                    if not replay.get("ok"):
+                        outcome.add_evidence(
+                            "nav_failed",
+                            f"Could not navigate to password change form via recorded click path: {replay.get('error', '')}",
+                            source=self.check_id,
+                        )
+                        return
+                else:
+                    # No click path — direct navigation.
+                    nav = session.navigate(target_url)
+                    outcome.add_test_step(
+                        f"Navigate to {target_url}",
+                        f"ok={nav.get('ok')}, url={nav.get('url', '')}",
+                        "OK" if nav.get("ok") else "FAIL",
+                    )
+                    if not nav.get("ok"):
+                        outcome.add_evidence(
+                            "nav_failed",
+                            f"Could not navigate to password change form: {nav.get('error', '')}",
+                            source=self.check_id,
+                        )
+                        return
+
+                # Locate password fields now visible in the DOM.
+                pw_fields = page.query_selector_all('input[type="password"]')
+                if len(pw_fields) < 1:
+                    outcome.add_evidence(
+                        "no_pw_fields",
+                        "No password fields found after navigation — manual testing required",
+                        source=self.check_id,
+                    )
+                    return
+
+                # Use the last two visible password fields as new-password / confirm.
+                visible = [f for f in pw_fields if f.is_visible()]
+                new_pw_el = visible[-2] if len(visible) >= 2 else visible[-1]
+                confirm_el = visible[-1] if len(visible) >= 2 else None
+
+                outcome.add_test_step(
+                    "Located password fields",
+                    f"{len(visible)} visible password field(s) found",
+                    "OK",
+                )
+
+                self._test_weak_passwords(session, page, new_pw_el, confirm_el, click_path, outcome)
+
+            finally:
+                browser.close()
+                pw.stop()
+
+    def _test_weak_passwords(
+        self,
+        session,
+        page,
+        new_pw_el,
+        confirm_el,
+        click_path: list,
+        outcome: CheckOutcome,
+    ) -> None:
+        weak_accepted: list[tuple[str, str]] = []
+
+        for weak_pwd, label in WEAK_PASSWORD_TEST_CASES:
+            # Re-navigate to the form for each attempt so the page is in a clean state.
+            if click_path:
+                session.replay_click_path(click_path)
+
+            try:
+                new_pw_el = page.query_selector_all('input[type="password"]')
+                visible = [f for f in new_pw_el if f.is_visible()]
+                if not visible:
+                    continue
+                target_el = visible[-2] if len(visible) >= 2 else visible[-1]
+                conf_el = visible[-1] if len(visible) >= 2 else None
+
+                target_el.fill(weak_pwd)
+                if conf_el:
+                    conf_el.fill(weak_pwd)
+
+                result = session.submit_form()
+                response = session.get_response()
+                body = (response.get("body_excerpt") or "").lower()
+
+                outcome.add_test_step(
+                    f"Submit weak password {weak_pwd!r} ({label})",
+                    f"HTTP dialog={response.get('dialog')}, url={response.get('url', '')}\n{body[:200]}",
+                )
+
                 rejected = any(ind in body for ind in COMPLEXITY_REJECTION_INDICATORS)
-                if not rejected and resp.status_code == 200:
+                dialog = response.get("dialog")
+                if dialog:
+                    rejected = rejected or any(
+                        ind in (dialog.get("message") or "").lower()
+                        for ind in COMPLEXITY_REJECTION_INDICATORS
+                    )
+
+                if not rejected:
                     weak_accepted.append((weak_pwd, label))
+
             except Exception as exc:
-                outcome.add_test_step(f"POST {target_url}\nBody: {new_pw_field}={weak_pwd!r}", f"Exception: {exc}")
+                outcome.add_test_step(
+                    f"Submit weak password {weak_pwd!r} ({label})",
+                    f"Exception: {exc}",
+                )
 
         if weak_accepted:
-            for pwd, label in weak_accepted:
-                outcome.add_issue(f"Weak password accepted: '{pwd}' ({label}) — password complexity enforcement is insufficient")
-                outcome.add_test_step(f"POST {target_url} [{new_pw_field}={pwd!r}]", "HTTP 200 — no rejection message", f"FAIL — weak password accepted ({label})")
+            for pwd, lbl in weak_accepted:
+                outcome.add_issue(
+                    f"Weak password accepted: '{pwd}' ({lbl}) — password complexity enforcement is insufficient"
+                )
         else:
-            outcome.add_test_step(f"Password complexity — {target_url}", f"Tested {len(WEAK_PASSWORD_TEST_CASES)} weak passwords", "PASS — all rejected")
-            outcome.add_evidence("complexity_ok", "Password complexity enforcement: weak passwords rejected ✓", source="http")
+            outcome.add_evidence(
+                "complexity_ok",
+                f"Password complexity enforcement: all {len(WEAK_PASSWORD_TEST_CASES)} weak passwords rejected ✓",
+                source="playwright",
+            )
 
     @staticmethod
     def _add_remediation(outcome: CheckOutcome) -> None:
