@@ -186,7 +186,6 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
           <ScoreCard score={overall_stats.partial} label="PARTIAL" color="orange" />
           <ScoreCard score={overall_stats.manual} label="MANUAL" color="muted" />
           <ScoreCard score={overall_stats.skipped} label="SKIPPED" color="muted" />
-          <ScoreCard score={overall_stats.pending} label="PENDING" color="muted" />
           <ScoreCard score={overall_total} label="TOTAL" color="accent" />
         </div>
 
@@ -289,11 +288,6 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
                   label="SKIPPED"
                   color="muted"
                 />
-                <ScoreCard
-                  score={visibleStats.pending || 0}
-                  label="PENDING"
-                  color="muted"
-                />
                 <ScoreCard score={visibleTotal} label="TOTAL" color="accent" />
               </div>
               <div className="bg-border my-2.75 h-1.75 overflow-hidden rounded">
@@ -308,9 +302,6 @@ export const AuditResult = ({ audit, onDelete }: AuditResultProps) => {
                   )}
                   style={{ width: `${visiblePct}%` }}
                 ></div>
-              </div>
-              <div className="text-muted mb-3.5 font-mono text-[0.77em]">
-                {'Standard: CLS(IoT) CCC SP-151-4 v1.2'}
               </div>
             </>
           )}
