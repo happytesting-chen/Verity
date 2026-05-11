@@ -68,36 +68,3 @@ body::before {
 select option {
   background: #0d1117;
 }
-
-/* Findings table complex selectors */
-tr.frow:hover td {
-  background: rgba(0, 212, 255, 0.03);
-  cursor: pointer;
-}
-
-tr.fdetail.hidden {
-  display: none;
-}
-
-/* Findings table th/td */
-.ftable {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82em;
-}
-
-.ftable th {
-  background: #060a12;
-  color: #00d4ff;
-  padding: 9px 11px;
-  text-align: left;
-  border-bottom: 2px solid #30363d;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 0.83em;
-}
-
-.ftable td {
-  padding: 8px 11px;
-  border-bottom: 1px solid #21262d;
-  vertical-align: top;
-}
