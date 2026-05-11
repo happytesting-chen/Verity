@@ -18,7 +18,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 HIBP_API_URL = "https://api.pwnedpasswords.com/range/"
 
 
@@ -75,7 +74,10 @@ class BreachCorpusCheck(AuditCheck):
             )
             resp = urllib.request.urlopen(req, timeout=5)
             body = resp.read().decode()
-            outcome.add_test_step(f"GET {HIBP_API_URL + prefix}", f"HTTP {resp.status} ({len(body)} bytes)")
+            outcome.add_test_step(
+                f"GET {HIBP_API_URL + prefix}",
+                f"HTTP {resp.status} ({len(body)} bytes)",
+            )
 
             for line in body.splitlines():
                 hash_suffix, count = line.strip().split(":")
@@ -99,17 +101,35 @@ class BreachCorpusCheck(AuditCheck):
                         outcome.add_remediation(rem)
                     return outcome
 
-            outcome.add_evidence("hibp_ok", "Admin password not found in HIBP breach database ✓", source="hibp")
-            outcome.add_test_step(f"HIBP k-anonymity check [SHA-1 prefix: {prefix}]", "No match found in breach database", "PASS")
+            outcome.add_evidence(
+                "hibp_ok",
+                "Admin password not found in HIBP breach database ✓",
+                source="hibp",
+            )
+            outcome.add_test_step(
+                f"HIBP k-anonymity check [SHA-1 prefix: {prefix}]",
+                "No match found in breach database",
+                "PASS",
+            )
             outcome.result = CheckResult.PASS
 
         except urllib.error.URLError as exc:
-            outcome.add_evidence("hibp_unreachable", f"HIBP API unreachable — breach check inconclusive: {exc}", source="hibp")
-            outcome.add_test_step("HIBP k-anonymity check", f"URL error: {exc}", "INCONCLUSIVE")
+            outcome.add_evidence(
+                "hibp_unreachable",
+                f"HIBP API unreachable — breach check inconclusive: {exc}",
+                source="hibp",
+            )
+            outcome.add_test_step(
+                "HIBP k-anonymity check", f"URL error: {exc}", "INCONCLUSIVE"
+            )
             outcome.result = CheckResult.MANUAL
         except Exception as exc:
-            outcome.add_evidence("hibp_error", f"HIBP check failed: {exc}", source="hibp")
-            outcome.add_test_step("HIBP k-anonymity check", f"Exception: {exc}", "INCONCLUSIVE")
+            outcome.add_evidence(
+                "hibp_error", f"HIBP check failed: {exc}", source="hibp"
+            )
+            outcome.add_test_step(
+                "HIBP k-anonymity check", f"Exception: {exc}", "INCONCLUSIVE"
+            )
             outcome.result = CheckResult.MANUAL
 
         for rem in [

@@ -36,9 +36,18 @@ MAX_CRAWL_DEPTH = 5
 _MAX_HOVER_TARGETS = 12
 _MAX_JS_CLICK_TARGETS = 20
 
-_NON_URL_KEYWORDS = frozenset({
-    "true", "false", "null", "undefined", "none", "void", "nan", "infinity",
-})
+_NON_URL_KEYWORDS = frozenset(
+    {
+        "true",
+        "false",
+        "null",
+        "undefined",
+        "none",
+        "void",
+        "nan",
+        "infinity",
+    }
+)
 
 
 def _is_crawlable_href(href: str) -> bool:
@@ -90,29 +99,61 @@ _JS_CLICK_SELECTORS = (
     'a[href="javascript:void(0)"]',
     'a[href^="javascript:"]',
     'a[href="#"]',
-    'a:not([href])',
+    "a:not([href])",
     'button:not([type="submit"]):not([type="reset"])',
     '[role="button"]:not([type="submit"])',
-    '[onclick]:not(input):not(form)',
+    "[onclick]:not(input):not(form)",
 )
 
-_DANGER_KEYWORDS = frozenset({
-    "apply", "save", "submit", "confirm", "ok",
-    "reset", "reboot", "restart", "relaunch",
-    "restore", "factory", "default",
-    "delete", "remove", "erase", "format", "clear", "flush",
-    "update", "upgrade", "flash", "install",
-    "logout", "log out", "sign out", "disconnect",
-    "enable", "disable",
-    "boot", "shutdown", "poweroff", "power off",
-})
+_DANGER_KEYWORDS = frozenset(
+    {
+        "apply",
+        "save",
+        "submit",
+        "confirm",
+        "ok",
+        "reset",
+        "reboot",
+        "restart",
+        "relaunch",
+        "restore",
+        "factory",
+        "default",
+        "delete",
+        "remove",
+        "erase",
+        "format",
+        "clear",
+        "flush",
+        "update",
+        "upgrade",
+        "flash",
+        "install",
+        "logout",
+        "log out",
+        "sign out",
+        "disconnect",
+        "enable",
+        "disable",
+        "boot",
+        "shutdown",
+        "poweroff",
+        "power off",
+    }
+)
 
-_DANGER_CLASSES = frozenset({
-    "btn-danger", "btn-warning",
-    "text-danger", "text-warning",
-    "is-danger", "is-warning",
-    "danger", "warning",
-})
+_DANGER_CLASSES = frozenset(
+    {
+        "btn-danger",
+        "btn-warning",
+        "text-danger",
+        "text-warning",
+        "is-danger",
+        "is-warning",
+        "danger",
+        "warning",
+    }
+)
 
 
 def _is_safe_to_click(el) -> bool:
@@ -210,9 +251,7 @@ class PortalCrawler:
 
         for name, value in cookies.items():
             try:
-                ctx.add_cookies(
-                    [{"name": name, "value": value, "url": base_origin}]
-                )
+                ctx.add_cookies([{"name": name, "value": value, "url": base_origin}])
             except Exception:
                 pass
 
@@ -248,7 +287,10 @@ class PortalCrawler:
 
             logger.debug(
                 "[CRAWL] Page %d/%d (depth=%d): %s",
-                len(visited) + 1, MAX_CRAWL_PAGES, depth, norm,
+                len(visited) + 1,
+                MAX_CRAWL_PAGES,
+                depth,
+                norm,
             )
 
             try:
@@ -314,7 +356,8 @@ class PortalCrawler:
                     if js_form_list:
                         logger.debug(
                             "[CRAWL]   Pass 3: %d new form(s) revealed at %s",
-                            len(js_form_list), js_page_url,
+                            len(js_form_list),
+                            js_page_url,
                         )
                         existing = form_map.setdefault(js_page_url, [])
                         seen_actions = {f["action"] for f in existing}
@@ -333,7 +376,8 @@ class PortalCrawler:
 
         logger.debug(
             "[CRAWL] Complete: %d page(s) visited, %d page(s) with forms",
-            len(visited), len(form_map),
+            len(visited),
+            len(form_map),
         )
         tree_text = self._build_tree_text(list(visited.keys()), base_origin)
         return {"pages": visited, "form_map": form_map, "tree_text": tree_text}
@@ -365,7 +409,9 @@ class PortalCrawler:
                     try:
                         if el.is_visible():
                             label = (
-                                el.text_content() or el.get_attribute("aria-label") or ""
+                                el.text_content()
+                                or el.get_attribute("aria-label")
+                                or ""
                             ).strip()[:80]
                             if label:
                                 initially_visible_js.add(label)
@@ -432,7 +478,10 @@ class PortalCrawler:
                                     ).strip()[:80]
                                     if not label:
                                         continue
-                                    if label in initially_visible_js or label in seen_js_labels:
+                                    if (
+                                        label in initially_visible_js
+                                        or label in seen_js_labels
+                                    ):
                                         continue
                                     if not _is_safe_to_click(js_el):
                                         continue
@@ -447,16 +496,17 @@ class PortalCrawler:
                         new_links.append(abs_href)
                         logger.debug(
                             "[CRAWL]   Hover-click (%d/%d): %s",
-                            click_idx + 1, len(newly_visible), abs_href,
+                            click_idx + 1,
+                            len(newly_visible),
+                            abs_href,
                         )
                         try:
                             fresh_trigger = None
                             for candidate in page.query_selector_all(selector):
                                 try:
                                     if (
-                                        (candidate.text_content() or "").strip() == trigger_text
-                                        and candidate.is_visible()
-                                    ):
+                                        candidate.text_content() or ""
+                                    ).strip() == trigger_text and candidate.is_visible():
                                         fresh_trigger = candidate
                                         break
                                 except Exception:
@@ -481,7 +531,9 @@ class PortalCrawler:
                         except Exception:
                             try:
                                 page.goto(
-                                    page_url, timeout=8_000, wait_until="domcontentloaded"
+                                    page_url,
+                                    timeout=8_000,
+                                    wait_until="domcontentloaded",
                                 )
                             except Exception:
                                 pass
@@ -493,9 +545,8 @@ class PortalCrawler:
                             for candidate in page.query_selector_all(selector):
                                 try:
                                     if (
-                                        (candidate.text_content() or "").strip() == trigger_text
-                                        and candidate.is_visible()
-                                    ):
+                                        candidate.text_content() or ""
+                                    ).strip() == trigger_text and candidate.is_visible():
                                         fresh_trigger = candidate
                                         break
                                 except Exception:
@@ -512,7 +563,10 @@ class PortalCrawler:
                                         or candidate.get_attribute("aria-label")
                                         or ""
                                     ).strip()[:80]
-                                    if candidate_label == js_label and candidate.is_visible():
+                                    if (
+                                        candidate_label == js_label
+                                        and candidate.is_visible()
+                                    ):
                                         js_el = candidate
                                         break
                                 except Exception:
@@ -529,7 +583,9 @@ class PortalCrawler:
                                     page.wait_for_timeout(500)
 
                                 post_url = page.url.split("#")[0]
-                                if post_url.rstrip("/") != pre_url.split("#")[0].rstrip("/"):
+                                if post_url.rstrip("/") != pre_url.split("#")[0].rstrip(
+                                    "/"
+                                ):
                                     p = urlparse(post_url)
                                     if (
                                         p.scheme in ("http", "https")
@@ -550,7 +606,9 @@ class PortalCrawler:
                         except Exception:
                             try:
                                 page.goto(
-                                    page_url, timeout=8_000, wait_until="domcontentloaded"
+                                    page_url,
+                                    timeout=8_000,
+                                    wait_until="domcontentloaded",
                                 )
                             except Exception:
                                 pass
@@ -582,7 +640,9 @@ class PortalCrawler:
                             if not el.is_visible():
                                 continue
                             label = (
-                                el.text_content() or el.get_attribute("aria-label") or ""
+                                el.text_content()
+                                or el.get_attribute("aria-label")
+                                or ""
                             ).strip()[:50]
                             if label in clicked_labels:
                                 continue
@@ -604,9 +664,7 @@ class PortalCrawler:
             clicked_labels.add(label_to_click)
             logger.debug("[CRAWL]   JS click: '%s'", label_to_click)
             pre_url = page.url
-            pre_form_actions = {
-                f["action"] for f in self._collect_forms(page, pre_url)
-            }
+            pre_form_actions = {f["action"] for f in self._collect_forms(page, pre_url)}
 
             try:
                 el_to_click.click(timeout=2_000)
@@ -625,7 +683,9 @@ class PortalCrawler:
                         if post_url not in visited and post_url not in new_urls:
                             new_urls.append(post_url)
                     try:
-                        page.goto(page_url, timeout=8_000, wait_until="domcontentloaded")
+                        page.goto(
+                            page_url, timeout=8_000, wait_until="domcontentloaded"
+                        )
                     except Exception:
                         pass
                 else:
@@ -642,7 +702,9 @@ class PortalCrawler:
             except Exception:
                 try:
                     if page.url.split("#")[0].rstrip("/") != page_url.rstrip("/"):
-                        page.goto(page_url, timeout=8_000, wait_until="domcontentloaded")
+                        page.goto(
+                            page_url, timeout=8_000, wait_until="domcontentloaded"
+                        )
                 except Exception:
                     pass
 

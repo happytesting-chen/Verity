@@ -17,8 +17,8 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
 
-#class ContextTestCheck(AuditCheck):
-class ContextTestCheck():
+# class ContextTestCheck(AuditCheck):
+class ContextTestCheck:
     check_id = "TEST-001"
     title = "Test if context value is accessible"
     description = "N.A."

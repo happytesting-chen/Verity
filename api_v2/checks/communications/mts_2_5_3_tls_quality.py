@@ -20,7 +20,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 _HB_HELLO = (
     b"\x16\x03\x01"
     b"\x00\xdc"
@@ -51,33 +50,72 @@ _HB_HELLO = (
     + b"\x00\x0f\x00\x01\x01"
 )
 
-_HB_REQUEST = (
-    b"\x18\x03\x02"
-    b"\x00\x03"
-    b"\x01"
-    b"\x40\x00"
-)
+_HB_REQUEST = b"\x18\x03\x02" b"\x00\x03" b"\x01" b"\x40\x00"
 
-_SSLv3_CLIENT_HELLO = bytes([
-    0x16, 0x03, 0x00, 0x00, 0x37,
-    0x01, 0x00, 0x00, 0x33,
-    0x03, 0x00,
-    0x53, 0x43, 0x5b, 0x90,
-    0x9d, 0x9b, 0x72, 0x0b, 0xbc, 0x0c, 0xbc, 0x2b,
-    0x92, 0xa8, 0x48, 0x97, 0xcf, 0xbd, 0x39, 0x04,
-    0xcc, 0x16, 0x0a, 0x85, 0x03, 0x90, 0x9f, 0x77,
-    0x04, 0x33, 0xd4, 0xde,
-    0x00,
-    0x00, 0x0c,
-    0x00, 0x0a,
-    0x00, 0x35,
-    0x00, 0x2f,
-    0x00, 0x09,
-    0x00, 0x05,
-    0x00, 0x04,
-    0x01,
-    0x00,
-])
+_SSLv3_CLIENT_HELLO = bytes(
+    [
+        0x16,
+        0x03,
+        0x00,
+        0x00,
+        0x37,
+        0x01,
+        0x00,
+        0x00,
+        0x33,
+        0x03,
+        0x00,
+        0x53,
+        0x43,
+        0x5B,
+        0x90,
+        0x9D,
+        0x9B,
+        0x72,
+        0x0B,
+        0xBC,
+        0x0C,
+        0xBC,
+        0x2B,
+        0x92,
+        0xA8,
+        0x48,
+        0x97,
+        0xCF,
+        0xBD,
+        0x39,
+        0x04,
+        0xCC,
+        0x16,
+        0x0A,
+        0x85,
+        0x03,
+        0x90,
+        0x9F,
+        0x77,
+        0x04,
+        0x33,
+        0xD4,
+        0xDE,
+        0x00,
+        0x00,
+        0x0C,
+        0x00,
+        0x0A,
+        0x00,
+        0x35,
+        0x00,
+        0x2F,
+        0x00,
+        0x09,
+        0x00,
+        0x05,
+        0x00,
+        0x04,
+        0x01,
+        0x00,
+    ]
+)
 
 _TLS_VERSIONS = {
     (0x03, 0x01): "TLS 1.0",
@@ -125,7 +163,9 @@ class HeartbleedCheck(AuditCheck):
             ]
 
             if not https_ports:
-                outcome.add_evidence("no_https", f"No HTTPS ports detected on {ip}", source="nmap")
+                outcome.add_evidence(
+                    "no_https", f"No HTTPS ports detected on {ip}", source="nmap"
+                )
                 continue
 
             for port in https_ports:
@@ -138,7 +178,9 @@ class HeartbleedCheck(AuditCheck):
         else:
             outcome.result = CheckResult.MANUAL
 
-        outcome.add_remediation("Update OpenSSL/mbedTLS to patch Heartbleed (CVE-2014-0160)")
+        outcome.add_remediation(
+            "Update OpenSSL/mbedTLS to patch Heartbleed (CVE-2014-0160)"
+        )
         return outcome
 
     def _check_heartbleed(self, ip: str, port: int, outcome: CheckOutcome) -> None:
@@ -191,7 +233,11 @@ class HeartbleedCheck(AuditCheck):
                         "FAIL — server leaked memory (CVE-2014-0160 confirmed)",
                     )
                 elif rec_type == 0x15:
-                    outcome.add_evidence("heartbleed_ok", f"Heartbleed probe rejected on {ip}:{port} ✓", source="tcp")
+                    outcome.add_evidence(
+                        "heartbleed_ok",
+                        f"Heartbleed probe rejected on {ip}:{port} ✓",
+                        source="tcp",
+                    )
                     outcome.add_test_step(
                         f"Heartbleed probe {ip}:{port} — malformed heartbeat (payload_len=16384)",
                         f"Record type 0x15 (Alert) — server rejected oversized heartbeat",
@@ -209,7 +255,11 @@ class HeartbleedCheck(AuditCheck):
                         "INCONCLUSIVE",
                     )
             else:
-                outcome.add_evidence("heartbleed_no_resp", f"Heartbleed probe: no response from {ip}:{port}", source="tcp")
+                outcome.add_evidence(
+                    "heartbleed_no_resp",
+                    f"Heartbleed probe: no response from {ip}:{port}",
+                    source="tcp",
+                )
                 outcome.add_test_step(
                     f"Heartbleed probe {ip}:{port} — malformed heartbeat",
                     "No response received",
@@ -219,7 +269,11 @@ class HeartbleedCheck(AuditCheck):
         except (socket.timeout, ConnectionRefusedError, OSError):
             pass
         except Exception as exc:
-            outcome.add_evidence("heartbleed_error", f"Heartbleed probe failed on {ip}:{port}: {exc}", source="tcp")
+            outcome.add_evidence(
+                "heartbleed_error",
+                f"Heartbleed probe failed on {ip}:{port}: {exc}",
+                source="tcp",
+            )
             outcome.add_test_step(f"Heartbleed probe {ip}:{port}", f"Exception: {exc}")
 
 
@@ -261,7 +315,9 @@ class POODLECheck(AuditCheck):
             ]
 
             if not https_ports:
-                outcome.add_evidence("no_https", f"No HTTPS ports detected on {ip}", source="nmap")
+                outcome.add_evidence(
+                    "no_https", f"No HTTPS ports detected on {ip}", source="nmap"
+                )
                 continue
 
             for port in https_ports:
@@ -324,7 +380,9 @@ class POODLECheck(AuditCheck):
                     "FAIL — SSLv3 accepted (CVE-2014-3566 confirmed)",
                 )
             elif rec_type == 0x16:
-                ver_label = _TLS_VERSIONS.get(rec_version, f"{rec_version[0]:#x},{rec_version[1]:#x}")
+                ver_label = _TLS_VERSIONS.get(
+                    rec_version, f"{rec_version[0]:#x},{rec_version[1]:#x}"
+                )
                 outcome.add_evidence(
                     "poodle_ok",
                     f"POODLE probe on {ip}:{port} — server responded at {ver_label}, SSLv3 not accepted ✓",
@@ -336,7 +394,9 @@ class POODLECheck(AuditCheck):
                     "PASS — not vulnerable to POODLE",
                 )
             elif rec_type == 0x15:
-                outcome.add_evidence("poodle_ok", f"POODLE probe rejected on {ip}:{port} ✓", source="tcp")
+                outcome.add_evidence(
+                    "poodle_ok", f"POODLE probe rejected on {ip}:{port} ✓", source="tcp"
+                )
                 outcome.add_test_step(
                     f"POODLE probe {ip}:{port} — SSLv3 ClientHello",
                     "Record type 0x15 (Alert) — server rejected SSLv3",
@@ -357,5 +417,9 @@ class POODLECheck(AuditCheck):
         except (socket.timeout, ConnectionRefusedError, OSError):
             pass
         except Exception as exc:
-            outcome.add_evidence("poodle_error", f"POODLE probe failed on {ip}:{port}: {exc}", source="tcp")
+            outcome.add_evidence(
+                "poodle_error",
+                f"POODLE probe failed on {ip}:{port}: {exc}",
+                source="tcp",
+            )
             outcome.add_test_step(f"POODLE probe {ip}:{port}", f"Exception: {exc}")

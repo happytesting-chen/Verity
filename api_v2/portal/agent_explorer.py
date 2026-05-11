@@ -47,7 +47,11 @@ class ExplorationAgent:
         from urllib.parse import urlparse
         from portal.portal_authenticator import PortalAuthenticator
         from portal.models import DiscoveredField, ExplorationReport, UIAction
-        from portal.playwright_tools import PlaywrightSession, EXPLORATION_TOOLS, discover_portal_urls
+        from portal.playwright_tools import (
+            PlaywrightSession,
+            EXPLORATION_TOOLS,
+            discover_portal_urls,
+        )
         from portal.prompts import EXPLORATION_SYSTEM_PROMPT
 
         # Step 1: login and keep the browser open so the full authenticated session
@@ -56,6 +60,7 @@ class ExplorationAgent:
         # and causes sub-page authentication failures on many router portals.
         try:
             import playwright as _pw_check  # noqa: F401
+
             _playwright_installed = True
         except ImportError:
             _playwright_installed = False
@@ -94,7 +99,9 @@ class ExplorationAgent:
         # page so all sub-page requests carry the real session state.
         netloc = urlparse(home_url).netloc
         logger.info("ExplorationAgent: starting deterministic BFS from %s", home_url)
-        discovered_urls = discover_portal_urls(page, home_url, netloc, max_pages=80, bfs_logger=logger)
+        discovered_urls = discover_portal_urls(
+            page, home_url, netloc, max_pages=80, bfs_logger=logger
+        )
         logger.info(
             "ExplorationAgent: BFS found %d page(s) — returning to home for LLM phase",
             len(discovered_urls),
@@ -160,7 +167,10 @@ class ExplorationAgent:
                 messages.append({"role": "assistant", "content": response.content})
 
                 if response.stop_reason != "tool_use":
-                    logger.debug("ExplorationAgent: agent finished after %d iterations", iteration + 1)
+                    logger.debug(
+                        "ExplorationAgent: agent finished after %d iterations",
+                        iteration + 1,
+                    )
                     break
 
                 tool_results: list[dict] = []
@@ -171,8 +181,13 @@ class ExplorationAgent:
                         continue
 
                     result = self._dispatch(
-                        block.name, block.input, session, collected_fields, notes,
-                        password_change_form=password_change_form, outcome=outcome,
+                        block.name,
+                        block.input,
+                        session,
+                        collected_fields,
+                        notes,
+                        password_change_form=password_change_form,
+                        outcome=outcome,
                     )
                     if block.name == "report_password_change_form" and result.get("ok"):
                         password_change_form = block.input
@@ -180,11 +195,13 @@ class ExplorationAgent:
                     if block.name == "report_complete":
                         done = True
 
-                    tool_results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": json.dumps(result),
-                    })
+                    tool_results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": json.dumps(result),
+                        }
+                    )
 
                 messages.append({"role": "user", "content": tool_results})
 
@@ -211,11 +228,17 @@ class ExplorationAgent:
         )
         if password_change_form:
             report.password_change_url = password_change_form.get("page_url", "")
-            report.password_change_form_selector = password_change_form.get("form_selector", "")
+            report.password_change_form_selector = password_change_form.get(
+                "form_selector", ""
+            )
             report.password_change_click_path = [
-                UIAction.from_dict(a) for a in password_change_form.get("click_path", [])
+                UIAction.from_dict(a)
+                for a in password_change_form.get("click_path", [])
             ]
-            logger.info("ExplorationAgent: password change form recorded at %s", report.password_change_url)
+            logger.info(
+                "ExplorationAgent: password change form recorded at %s",
+                report.password_change_url,
+            )
         return report
 
     @staticmethod
@@ -236,14 +259,20 @@ class ExplorationAgent:
 
             path = urlparse(page_url).path or "/"
             page_fields = fields_by_page.get(page_url, [])
-            count = f"  ({len(page_fields)} field{'s' if len(page_fields) != 1 else ''})" if page_fields else "  (no fields)"
+            count = (
+                f"  ({len(page_fields)} field{'s' if len(page_fields) != 1 else ''})"
+                if page_fields
+                else "  (no fields)"
+            )
             lines.append(f"{page_prefix}{path}{count}")
 
             for j, field in enumerate(page_fields):
                 is_last_field = j == len(page_fields) - 1
                 field_prefix = child_indent + ("└── " if is_last_field else "├── ")
                 label = field.label or field.name or "?"
-                lines.append(f"{field_prefix}[{field.field_type}] {label}  ·  {field.context}")
+                lines.append(
+                    f"{field_prefix}[{field.field_type}] {label}  ·  {field.context}"
+                )
 
         return "\n".join(lines)
 
@@ -274,13 +303,12 @@ class ExplorationAgent:
             }
             # Deduplicate: same (page_url, selector) should not be reported twice.
             key = (field["page_url"], field["selector"])
-            if not any(
-                (f["page_url"], f["selector"]) == key for f in collected_fields
-            ):
+            if not any((f["page_url"], f["selector"]) == key for f in collected_fields):
                 collected_fields.append(field)
                 logger.debug(
                     "ExplorationAgent: field reported — %r in %r",
-                    field["label"], field["context"],
+                    field["label"],
+                    field["context"],
                 )
                 if outcome is not None:
                     outcome.add_test_step(
@@ -300,7 +328,10 @@ class ExplorationAgent:
                     "SKIP" if already_recorded else "FOUND",
                 )
             if already_recorded:
-                return {"ok": True, "message": "Password change form already recorded — ignoring duplicate"}
+                return {
+                    "ok": True,
+                    "message": "Password change form already recorded — ignoring duplicate",
+                }
             return {"ok": True, "message": f"Password change form recorded at {url}"}
 
         elif name == "report_complete":

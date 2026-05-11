@@ -22,7 +22,6 @@ from core.models import CheckOutcome, InputSpec
 from checks.portal._agent_helpers import _resolve_exploration_report, _run_agent_test
 
 
-
 class SQLInjectionCheck(AuditCheck):
     check_id = "MTS-2-6-3"
     title = "SQL Injection"
@@ -57,12 +56,16 @@ class SQLInjectionCheck(AuditCheck):
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         portal_url: str = inputs["portal_url"]
-        agent_report = _resolve_exploration_report(inputs["exploration_report"], portal_url, None, None, outcome)
+        agent_report = _resolve_exploration_report(
+            inputs["exploration_report"], portal_url, None, None, outcome
+        )
         if agent_report is None:
             outcome.result = CheckResult.MANUAL
             self._add_remediation(outcome)
             return outcome
-        return _run_agent_test(agent_report, "sqli", portal_url, outcome, self._add_remediation)
+        return _run_agent_test(
+            agent_report, "sqli", portal_url, outcome, self._add_remediation
+        )
 
     @staticmethod
     def _add_remediation(outcome: CheckOutcome) -> None:
@@ -73,4 +76,3 @@ class SQLInjectionCheck(AuditCheck):
             "Implement a WAF rule to block SQL injection patterns",
         ]:
             outcome.add_remediation(rem)
-

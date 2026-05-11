@@ -17,7 +17,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 MGMT_PORTS = [80, 443, 8080, 8443, 23, 22]
 
 
@@ -68,9 +67,12 @@ class WLANIsolationCheck(AuditCheck):
         try:
             import requests
             from urllib3.exceptions import InsecureRequestWarning
+
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
         except ImportError:
-            outcome.add_evidence("no_requests", "requests library not available", source=self.check_id)
+            outcome.add_evidence(
+                "no_requests", "requests library not available", source=self.check_id
+            )
             outcome.result = CheckResult.MANUAL
             self._add_remediation(outcome)
             return outcome
@@ -81,10 +83,14 @@ class WLANIsolationCheck(AuditCheck):
             parsed = urlparse(portal_url)
             mgmt_ip = parsed.hostname
 
-        outcome.add_evidence("mgmt_ip", f"Management interface IP: {mgmt_ip}", source=self.check_id)
+        outcome.add_evidence(
+            "mgmt_ip", f"Management interface IP: {mgmt_ip}", source=self.check_id
+        )
 
         if wlan_ip:
-            outcome.add_evidence("wlan_ip", f"WLAN interface IP: {wlan_ip}", source=self.check_id)
+            outcome.add_evidence(
+                "wlan_ip", f"WLAN interface IP: {wlan_ip}", source=self.check_id
+            )
             if wlan_ip == mgmt_ip:
                 outcome.add_issue(
                     f"WLAN IP ({wlan_ip}) is the same as management IP — "
@@ -141,22 +147,49 @@ class WLANIsolationCheck(AuditCheck):
                         f"Management port {port} reachable on {mgmt_ip} — verify this is not reachable from WLAN subnet",
                         source="tcp",
                     )
-                    outcome.add_test_step(f"TCP connect {mgmt_ip}:{port}", "connected", "Verify WLAN cannot reach this")
+                    outcome.add_test_step(
+                        f"TCP connect {mgmt_ip}:{port}",
+                        "connected",
+                        "Verify WLAN cannot reach this",
+                    )
                 else:
-                    outcome.add_evidence(f"port_closed_{port}", f"Management port {port} not responding on {mgmt_ip}", source="tcp")
-                    outcome.add_test_step(f"TCP connect {mgmt_ip}:{port}", f"connection refused or filtered (code {conn_result})", "PASS — port not reachable")
+                    outcome.add_evidence(
+                        f"port_closed_{port}",
+                        f"Management port {port} not responding on {mgmt_ip}",
+                        source="tcp",
+                    )
+                    outcome.add_test_step(
+                        f"TCP connect {mgmt_ip}:{port}",
+                        f"connection refused or filtered (code {conn_result})",
+                        "PASS — port not reachable",
+                    )
             except Exception as exc:
-                outcome.add_test_step(f"TCP connect {mgmt_ip}:{port}", f"Exception: {exc}")
+                outcome.add_test_step(
+                    f"TCP connect {mgmt_ip}:{port}", f"Exception: {exc}"
+                )
 
-    def _check_interface_binding(self, base: str, requests, outcome: CheckOutcome) -> None:
+    def _check_interface_binding(
+        self, base: str, requests, outcome: CheckOutcome
+    ) -> None:
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
-            outcome.add_test_step(f"GET {base}/", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:300]}")
+            outcome.add_test_step(
+                f"GET {base}/",
+                f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:300]}",
+            )
             body = r.text.lower()
             if "lan only" in body or "lan interface" in body:
-                outcome.add_evidence("binding_ok", "Admin portal indicates LAN-only binding in UI ✓", source="http")
+                outcome.add_evidence(
+                    "binding_ok",
+                    "Admin portal indicates LAN-only binding in UI ✓",
+                    source="http",
+                )
             elif "wlan" in body and "management" in body and "disable" in body:
-                outcome.add_evidence("binding_ok", "Portal indicates WLAN management access disabled ✓", source="http")
+                outcome.add_evidence(
+                    "binding_ok",
+                    "Portal indicates WLAN management access disabled ✓",
+                    source="http",
+                )
             else:
                 outcome.add_evidence(
                     "binding_unknown",
@@ -164,7 +197,11 @@ class WLANIsolationCheck(AuditCheck):
                     source="http",
                 )
         except Exception as exc:
-            outcome.add_evidence("binding_error", f"Interface binding check inconclusive: {exc}", source="http")
+            outcome.add_evidence(
+                "binding_error",
+                f"Interface binding check inconclusive: {exc}",
+                source="http",
+            )
 
     @staticmethod
     def _add_remediation(outcome: CheckOutcome) -> None:

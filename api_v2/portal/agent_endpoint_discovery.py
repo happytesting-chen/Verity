@@ -43,43 +43,108 @@ IOT_EXTENSIONS = ".asp,.cgi,.html,.htm,.json"
 # Fallback wordlist when SecLists is not installed.
 BUILTIN_IOT_WORDLIST = [
     # Auth / login
-    "login", "login.asp", "login.cgi", "login.html", "signin",
+    "login",
+    "login.asp",
+    "login.cgi",
+    "login.html",
+    "signin",
     # Admin
-    "admin", "admin/", "administrator", "manage", "management",
+    "admin",
+    "admin/",
+    "administrator",
+    "manage",
+    "management",
     # Setup / config
-    "setup", "setup.asp", "setup.cgi", "setup.html",
-    "config", "configuration", "settings", "apply.cgi",
+    "setup",
+    "setup.asp",
+    "setup.cgi",
+    "setup.html",
+    "config",
+    "configuration",
+    "settings",
+    "apply.cgi",
     # Index variants
-    "index.asp", "index.cgi", "index.html", "home.asp", "home.cgi",
+    "index.asp",
+    "index.cgi",
+    "index.html",
+    "home.asp",
+    "home.cgi",
     # Status / info
-    "status", "status.asp", "status.cgi", "status.html",
-    "info", "sysinfo", "about", "version",
-    "cgi-bin/sysinfo.cgi", "cgi-bin/status.cgi", "cgi-bin/info.cgi",
+    "status",
+    "status.asp",
+    "status.cgi",
+    "status.html",
+    "info",
+    "sysinfo",
+    "about",
+    "version",
+    "cgi-bin/sysinfo.cgi",
+    "cgi-bin/status.cgi",
+    "cgi-bin/info.cgi",
     # Firmware / upgrade
-    "upgrade", "upgrade.asp", "upgrade.cgi", "firmware", "fwupgrade",
-    "update", "cgi-bin/upgrade.cgi", "cgi-bin/firmwareupgrade.cgi",
+    "upgrade",
+    "upgrade.asp",
+    "upgrade.cgi",
+    "firmware",
+    "fwupgrade",
+    "update",
+    "cgi-bin/upgrade.cgi",
+    "cgi-bin/firmwareupgrade.cgi",
     # Wireless / network
-    "wireless", "wireless.asp", "wifi", "wlan", "wlan.asp",
-    "network", "network.asp", "cgi-bin/wireless.cgi",
+    "wireless",
+    "wireless.asp",
+    "wifi",
+    "wlan",
+    "wlan.asp",
+    "network",
+    "network.asp",
+    "cgi-bin/wireless.cgi",
     # Security / firewall
-    "security", "firewall", "acl", "access",
+    "security",
+    "firewall",
+    "acl",
+    "access",
     # Advanced / system
-    "advanced", "system", "cgi-bin/management.cgi",
+    "advanced",
+    "system",
+    "cgi-bin/management.cgi",
     # Diagnostics
-    "diagnostic", "diagnostics", "ping", "traceroute",
-    "cgi-bin/diagnostic.cgi", "cgi-bin/ping.cgi",
+    "diagnostic",
+    "diagnostics",
+    "ping",
+    "traceroute",
+    "cgi-bin/diagnostic.cgi",
+    "cgi-bin/ping.cgi",
     # Debug
-    "debug", "debug.asp", "shell", "cgi-bin/debug.cgi",
+    "debug",
+    "debug.asp",
+    "shell",
+    "cgi-bin/debug.cgi",
     # API
-    "api", "api/v1", "api/v2", "api/status", "api/device",
-    "api/config", "api/login",
+    "api",
+    "api/v1",
+    "api/v2",
+    "api/status",
+    "api/device",
+    "api/config",
+    "api/login",
     # Vendor-specific
-    "HNAP1/", "cgi-bin/HNAP1.cgi", "goform/", "cgi-bin/goform/",
-    "userRpm/", "cgi-bin/luci/", "cgi-bin/cgi_main.cgi",
+    "HNAP1/",
+    "cgi-bin/HNAP1.cgi",
+    "goform/",
+    "cgi-bin/goform/",
+    "userRpm/",
+    "cgi-bin/luci/",
+    "cgi-bin/cgi_main.cgi",
     # Backup / restore
-    "backup", "restore", "factory_reset",
+    "backup",
+    "restore",
+    "factory_reset",
     # Logs
-    "log", "logs", "syslog", "eventlog",
+    "log",
+    "logs",
+    "syslog",
+    "eventlog",
 ]
 
 MAX_ITERATIONS = 20
@@ -139,7 +204,8 @@ class EndpointDiscoveryAgent:
 
                 if response.stop_reason != "tool_use":
                     logger.debug(
-                        "EndpointDiscoveryAgent: finished after %d iterations", iteration + 1
+                        "EndpointDiscoveryAgent: finished after %d iterations",
+                        iteration + 1,
                     )
                     break
 
@@ -150,15 +216,23 @@ class EndpointDiscoveryAgent:
                     if block.type != "tool_use":
                         continue
                     result = self._dispatch(
-                        block.name, block.input, base, cookie_str, known_paths, hidden, outcome
+                        block.name,
+                        block.input,
+                        base,
+                        cookie_str,
+                        known_paths,
+                        hidden,
+                        outcome,
                     )
                     if block.name == "report_complete":
                         done = True
-                    tool_results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": json.dumps(result),
-                    })
+                    tool_results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": json.dumps(result),
+                        }
+                    )
 
                 messages.append({"role": "user", "content": tool_results})
                 if done:
@@ -184,11 +258,13 @@ class EndpointDiscoveryAgent:
                 for f in sorted(resources.glob("*.md")):
                     skill_texts.append(f.read_text())
         if skill_texts:
-            blocks.append({
-                "type": "text",
-                "text": "\n\n---\n\n".join(skill_texts),
-                "cache_control": {"type": "ephemeral"},
-            })
+            blocks.append(
+                {
+                    "type": "text",
+                    "text": "\n\n---\n\n".join(skill_texts),
+                    "cache_control": {"type": "ephemeral"},
+                }
+            )
             logger.debug("EndpointDiscoveryAgent: loaded ffuf skill knowledge base")
 
         known_list = "\n".join(sorted(known_paths)) or "(none)"
@@ -216,11 +292,13 @@ YOUR TASK:
 IMPORTANT: Only report endpoints that are genuinely absent from the known pages list.
 Check the path carefully — strip trailing slashes before comparing.
 """
-        blocks.append({
-            "type": "text",
-            "text": task_prompt,
-            "cache_control": {"type": "ephemeral"},
-        })
+        blocks.append(
+            {
+                "type": "text",
+                "text": task_prompt,
+                "cache_control": {"type": "ephemeral"},
+            }
+        )
         return blocks
 
     # ── Tool dispatch ──────────────────────────────────────────────────────────
@@ -255,7 +333,11 @@ Check the path carefully — strip trailing slashes before comparing.
             url = input_.get("url", "")
             path = urlparse(url).path.rstrip("/") or "/"
             if path in known_paths:
-                return {"ok": True, "recorded": False, "reason": "path already in known pages"}
+                return {
+                    "ok": True,
+                    "recorded": False,
+                    "reason": "path already in known pages",
+                }
             entry = {
                 "url": url,
                 "status": input_.get("status_code", 0),
@@ -265,7 +347,9 @@ Check the path carefully — strip trailing slashes before comparing.
             hidden.append(entry)
             logger.debug(
                 "EndpointDiscoveryAgent: hidden endpoint — %s (HTTP %s, %s bytes)",
-                url, entry["status"], entry["size"],
+                url,
+                entry["status"],
+                entry["size"],
             )
             if outcome is not None:
                 outcome.add_test_step(
@@ -295,7 +379,9 @@ Check the path carefully — strip trailing slashes before comparing.
                         line_count = sum(1 for _ in p.open())
                     except Exception:
                         line_count = -1
-                    available.append({"path": str(p), "relative": rel, "lines": line_count})
+                    available.append(
+                        {"path": str(p), "relative": rel, "lines": line_count}
+                    )
 
         return {
             "ok": True,
@@ -331,14 +417,21 @@ Check the path carefully — strip trailing slashes before comparing.
 
             cmd = [
                 "ffuf",
-                "-w", f"{wordlist_path}:FUZZ",
-                "-u", f"{base}/FUZZ",
+                "-w",
+                f"{wordlist_path}:FUZZ",
+                "-u",
+                f"{base}/FUZZ",
                 "-ac",
-                "-rate", "10",
-                "-t", "10",
-                "-mc", "200,204,301,302,307,401,403",
-                "-o", str(output_file),
-                "-of", "json",
+                "-rate",
+                "10",
+                "-t",
+                "10",
+                "-mc",
+                "200,204,301,302,307,401,403",
+                "-o",
+                str(output_file),
+                "-of",
+                "json",
                 "-s",
                 "-k",
             ]
@@ -366,7 +459,10 @@ Check the path carefully — strip trailing slashes before comparing.
             try:
                 data = json.loads(output_file.read_text())
             except Exception as exc:
-                return {"ok": False, "error": f"Could not parse ffuf JSON output: {exc}"}
+                return {
+                    "ok": False,
+                    "error": f"Could not parse ffuf JSON output: {exc}",
+                }
 
             results = [
                 {
@@ -426,9 +522,18 @@ DISCOVERY_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "url": {"type": "string", "description": "Full URL of the hidden endpoint"},
-                "status_code": {"type": "integer", "description": "HTTP status code returned by ffuf"},
-                "size": {"type": "integer", "description": "Response body size in bytes"},
+                "url": {
+                    "type": "string",
+                    "description": "Full URL of the hidden endpoint",
+                },
+                "status_code": {
+                    "type": "integer",
+                    "description": "HTTP status code returned by ffuf",
+                },
+                "size": {
+                    "type": "integer",
+                    "description": "Response body size in bytes",
+                },
                 "notes": {
                     "type": "string",
                     "description": (

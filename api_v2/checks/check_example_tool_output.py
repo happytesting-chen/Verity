@@ -17,8 +17,8 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
 
-#class ToolOutputTestCheck(AuditCheck):
-class ToolOutputTestCheck():
+# class ToolOutputTestCheck(AuditCheck):
+class ToolOutputTestCheck:
     check_id = "TEST-003"
     title = "Test if network scanning result is accessible"
     description = "N.A."

@@ -17,16 +17,25 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 WPS_PATHS = [
-    "/wireless_wps.asp", "/wps.asp", "/wps.html",
-    "/cgi-bin/wps.cgi", "/setup/wps", "/wifi/wps",
-    "/wireless/wps", "/admin/wps",
+    "/wireless_wps.asp",
+    "/wps.asp",
+    "/wps.html",
+    "/cgi-bin/wps.cgi",
+    "/setup/wps",
+    "/wifi/wps",
+    "/wireless/wps",
+    "/admin/wps",
 ]
 
 WPS_V1_INDICATORS = ["wps 1.0", "wps version 1", "wps_version=1"]
 WPS_LOCK_INDICATORS = [
-    "wps lock", "wps locked", "pin locked", "lockout", "too many", "pin attempts",
+    "wps lock",
+    "wps locked",
+    "pin locked",
+    "lockout",
+    "too many",
+    "pin attempts",
 ]
 
 WPS_ENABLED_HTTP_INDICATORS = {
@@ -110,6 +119,7 @@ class WPSPinCheck(AuditCheck):
             try:
                 import requests
                 from urllib3.exceptions import InsecureRequestWarning
+
                 requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
 
                 base = portal_url.rstrip("/")
@@ -118,11 +128,19 @@ class WPSPinCheck(AuditCheck):
 
                 if username and password:
                     self._login(session, base, username, password)
-                    outcome.add_evidence("auth_ok", f"Authenticated as '{username}' for WPS page inspection", source="http")
+                    outcome.add_evidence(
+                        "auth_ok",
+                        f"Authenticated as '{username}' for WPS page inspection",
+                        source="http",
+                    )
 
                 self._inspect_wps_page(session, base, outcome)
             except ImportError:
-                outcome.add_evidence("no_requests", "requests library not available — install with: pip install requests", source=self.check_id)
+                outcome.add_evidence(
+                    "no_requests",
+                    "requests library not available — install with: pip install requests",
+                    source=self.check_id,
+                )
 
         outcome.add_evidence(
             "physical_test",
@@ -160,7 +178,10 @@ class WPSPinCheck(AuditCheck):
         for path in WPS_PATHS:
             try:
                 r = session.get(base + path, timeout=4)
-                outcome.add_test_step(f"GET {base + path}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
+                outcome.add_test_step(
+                    f"GET {base + path}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}",
+                )
                 if r.status_code not in (200, 401, 403):
                     continue
                 body = r.text.lower()
@@ -176,7 +197,11 @@ class WPSPinCheck(AuditCheck):
 
                     has_lockout = any(ind in body for ind in WPS_LOCK_INDICATORS)
                     if has_lockout:
-                        outcome.add_evidence("wps_lockout", f"WPS PIN lockout mechanism mentioned at {path} ✓", source="http")
+                        outcome.add_evidence(
+                            "wps_lockout",
+                            f"WPS PIN lockout mechanism mentioned at {path} ✓",
+                            source="http",
+                        )
                     else:
                         outcome.add_evidence(
                             "wps_no_lockout",
@@ -186,7 +211,9 @@ class WPSPinCheck(AuditCheck):
 
                     for key, val in WPS_ENABLED_HTTP_INDICATORS.items():
                         if key in body and val in body:
-                            outcome.add_issue(f"WPS appears enabled ('{key}={val}') at {path} — WPS must be disabled per 2.10.2 and 2.10.1")
+                            outcome.add_issue(
+                                f"WPS appears enabled ('{key}={val}') at {path} — WPS must be disabled per 2.10.2 and 2.10.1"
+                            )
                             break
 
                     return
@@ -208,13 +235,20 @@ class WPSPinCheck(AuditCheck):
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
-                    action = base + ("" if action.startswith("/") else "/") + action.lstrip("/")
+                    action = (
+                        base
+                        + ("" if action.startswith("/") else "/")
+                        + action.lstrip("/")
+                    )
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE,
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

@@ -17,12 +17,12 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
 DEBUG_PORTS = {
-    5555:  "ADB (Android Debug Bridge)",
-    4444:  "ADB alternate",
+    5555: "ADB (Android Debug Bridge)",
+    4444: "ADB alternate",
     22222: "SSH debug alternate",
-    4321:  "RealPort / debug",
+    4321: "RealPort / debug",
     10000: "Webmin / debug interface",
-    8888:  "HTTP debug / Jupyter",
+    8888: "HTTP debug / Jupyter",
     31337: "Back Orifice / backdoor",
 }
 
@@ -62,7 +62,9 @@ class DebugInterfacesCheck(AuditCheck):
 
             for port, name in DEBUG_PORTS.items():
                 if port in ports:
-                    outcome.add_issue(f"Potential debug interface on port {port}: {name} on {ip}")
+                    outcome.add_issue(
+                        f"Potential debug interface on port {port}: {name} on {ip}"
+                    )
                     outcome.add_test_step(
                         f"Port {port} open — {ip}",
                         f"Debug port associated with: {name}",

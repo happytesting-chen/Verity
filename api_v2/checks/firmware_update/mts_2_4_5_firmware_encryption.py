@@ -25,7 +25,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 _PLAINTEXT_FS_RE = re.compile(
     r"(SquashFS|CramFS|JFFS2|YAFFS|ext2|ext3|ext4 filesystem|FAT |NTFS|UBIFS|romfs)",
     re.IGNORECASE,
@@ -76,29 +75,56 @@ class FirmwareEncryptionCheck(AuditCheck):
             return outcome
 
         file_size = os.path.getsize(firmware_path)
-        outcome.add_test_step(f"Open firmware binary: {os.path.basename(firmware_path)}", f"File size: {file_size:,} bytes")
-        outcome.add_evidence("fw_file", f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)", source=self.check_id)
+        outcome.add_test_step(
+            f"Open firmware binary: {os.path.basename(firmware_path)}",
+            f"File size: {file_size:,} bytes",
+        )
+        outcome.add_evidence(
+            "fw_file",
+            f"Firmware file: {os.path.basename(firmware_path)} ({file_size:,} bytes)",
+            source=self.check_id,
+        )
 
         entropy_text, entropy_graph_png = self._run_binwalk3_entropy(firmware_path)
         if entropy_text:
-            outcome.add_evidence("entropy_output", f"binwalk3 entropy output:\n{entropy_text[:2000]}", source="binwalk3")
+            outcome.add_evidence(
+                "entropy_output",
+                f"binwalk3 entropy output:\n{entropy_text[:2000]}",
+                source="binwalk3",
+            )
         outcome.add_evidence(
             "entropy_graph",
-            "binwalk3 entropy graph captured (base64 PNG attached in report)" if entropy_graph_png else "binwalk3 entropy graph not available",
+            (
+                "binwalk3 entropy graph captured (base64 PNG attached in report)"
+                if entropy_graph_png
+                else "binwalk3 entropy graph not available"
+            ),
             source="binwalk3",
         )
 
         has_plaintext_regions = "Falling entropy edge" in (entropy_text or "")
         if has_plaintext_regions:
-            outcome.add_issue("binwalk3 entropy detected falling entropy edges — plaintext regions present in firmware")
+            outcome.add_issue(
+                "binwalk3 entropy detected falling entropy edges — plaintext regions present in firmware"
+            )
         else:
-            outcome.add_evidence("entropy_ok", "No falling entropy edges detected — firmware entropy is uniformly high ✓", source="binwalk3")
+            outcome.add_evidence(
+                "entropy_ok",
+                "No falling entropy edges detected — firmware entropy is uniformly high ✓",
+                source="binwalk3",
+            )
 
         scan_text = self._run_binwalk3_scan(firmware_path)
         if scan_text:
-            outcome.add_evidence("scan_output", f"binwalk3 signature scan:\n{scan_text[:2000]}", source="binwalk3")
+            outcome.add_evidence(
+                "scan_output",
+                f"binwalk3 signature scan:\n{scan_text[:2000]}",
+                source="binwalk3",
+            )
 
-        plaintext_fs_hits = list(dict.fromkeys(_PLAINTEXT_FS_RE.findall(scan_text or "")))
+        plaintext_fs_hits = list(
+            dict.fromkeys(_PLAINTEXT_FS_RE.findall(scan_text or ""))
+        )
         for hit in plaintext_fs_hits:
             outcome.add_issue(f"Plaintext filesystem detected by binwalk3 scan: {hit}")
 
@@ -131,13 +157,17 @@ class FirmwareEncryptionCheck(AuditCheck):
         out_dir = tempfile.mkdtemp(prefix="verity_ent_")
         cmd = ["binwalk3", "--entropy", firmware_path]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=out_dir)
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=120, cwd=out_dir
+            )
             text = (result.stdout or result.stderr or "").strip()
             png_b64: str | None = None
             expected_png = os.path.basename(firmware_path) + ".png"
             png_path = os.path.join(out_dir, expected_png)
             if not os.path.isfile(png_path):
-                png_path = os.path.join(os.path.dirname(os.path.abspath(firmware_path)), expected_png)
+                png_path = os.path.join(
+                    os.path.dirname(os.path.abspath(firmware_path)), expected_png
+                )
             if os.path.isfile(png_path):
                 with open(png_path, "rb") as fh:
                     png_b64 = base64.b64encode(fh.read()).decode()
@@ -217,8 +247,14 @@ class KeyExtractionCheck(AuditCheck):
             data = fh.read()
 
         file_name = os.path.basename(firmware_path)
-        outcome.add_test_step(f"Loaded firmware for key analysis: {file_name}", f"{len(data):,} bytes")
-        outcome.add_evidence("fw_file", f"Analysing {file_name} ({len(data):,} bytes)", source=self.check_id)
+        outcome.add_test_step(
+            f"Loaded firmware for key analysis: {file_name}", f"{len(data):,} bytes"
+        )
+        outcome.add_evidence(
+            "fw_file",
+            f"Analysing {file_name} ({len(data):,} bytes)",
+            source=self.check_id,
+        )
 
         dominant_byte, dominant_freq = self._dominant_byte_freq(data)
         if dominant_freq > 0.02:
@@ -226,11 +262,25 @@ class KeyExtractionCheck(AuditCheck):
                 f"Non-uniform byte distribution: byte 0x{dominant_byte:02x} appears {dominant_freq:.1%} — "
                 f"possible single-byte XOR key (candidate key: 0x{dominant_byte:02x})"
             )
-            outcome.add_evidence("byte_freq", f"Byte frequency: 0x{dominant_byte:02x} = {dominant_freq:.1%} (expected ~0.4% for AES output)", source="analysis")
-            outcome.add_test_step("Byte-frequency check", f"Dominant byte 0x{dominant_byte:02x} @ {dominant_freq:.1%}", "FAIL")
+            outcome.add_evidence(
+                "byte_freq",
+                f"Byte frequency: 0x{dominant_byte:02x} = {dominant_freq:.1%} (expected ~0.4% for AES output)",
+                source="analysis",
+            )
+            outcome.add_test_step(
+                "Byte-frequency check",
+                f"Dominant byte 0x{dominant_byte:02x} @ {dominant_freq:.1%}",
+                "FAIL",
+            )
         else:
-            outcome.add_evidence("byte_freq_ok", f"Byte-frequency distribution uniform (max {dominant_freq:.1%}) — no single-byte XOR key detected", source="analysis")
-            outcome.add_test_step("Byte-frequency check", f"Max {dominant_freq:.1%} — uniform", "PASS")
+            outcome.add_evidence(
+                "byte_freq_ok",
+                f"Byte-frequency distribution uniform (max {dominant_freq:.1%}) — no single-byte XOR key detected",
+                source="analysis",
+            )
+            outcome.add_test_step(
+                "Byte-frequency check", f"Max {dominant_freq:.1%} — uniform", "PASS"
+            )
 
         xor_hit = self._detect_xor_key(data)
         if xor_hit:
@@ -239,28 +289,56 @@ class KeyExtractionCheck(AuditCheck):
                 f"Repeating XOR key detected (length {key_len} byte(s)): "
                 f"0x{key_bytes.hex()} — firmware uses XOR obfuscation, not real encryption"
             )
-            outcome.add_evidence("xor_key", f"Autocorrelation peak at offset {key_len}: candidate key (assuming 0x00 plaintext) = 0x{key_bytes.hex()}", source="analysis")
-            outcome.add_test_step("XOR autocorrelation", f"Key length {key_len}: 0x{key_bytes.hex()}", "FAIL")
+            outcome.add_evidence(
+                "xor_key",
+                f"Autocorrelation peak at offset {key_len}: candidate key (assuming 0x00 plaintext) = 0x{key_bytes.hex()}",
+                source="analysis",
+            )
+            outcome.add_test_step(
+                "XOR autocorrelation",
+                f"Key length {key_len}: 0x{key_bytes.hex()}",
+                "FAIL",
+            )
         else:
-            outcome.add_evidence("xor_ok", "Autocorrelation analysis: no repeating XOR key pattern detected", source="analysis")
+            outcome.add_evidence(
+                "xor_ok",
+                "Autocorrelation analysis: no repeating XOR key pattern detected",
+                source="analysis",
+            )
             outcome.add_test_step("XOR autocorrelation", "No pattern detected", "PASS")
 
         xortool_out = self._run_xortool(firmware_path)
         if xortool_out:
-            outcome.add_evidence("xortool", f"xortool output:\n{xortool_out[:1000]}", source="xortool")
+            outcome.add_evidence(
+                "xortool", f"xortool output:\n{xortool_out[:1000]}", source="xortool"
+            )
             if re.search(r"key[\s:=-]", xortool_out, re.IGNORECASE):
                 outcome.add_issue("xortool independently confirmed a probable XOR key")
         else:
-            outcome.add_evidence("xortool_missing", "xortool not available — skipped (install with: pip install xortool)", source=self.check_id)
+            outcome.add_evidence(
+                "xortool_missing",
+                "xortool not available — skipped (install with: pip install xortool)",
+                source=self.check_id,
+            )
 
         string_hits = self._scan_key_material(data)
         if string_hits:
             for hit in string_hits:
                 outcome.add_issue(f"Embedded key material in binary: {hit}")
-            outcome.add_evidence("key_strings", f"String scan: {len(string_hits)} key material pattern(s) found", source="analysis")
-            outcome.add_test_step("Key material string scan", f"{len(string_hits)} hit(s)", "FAIL")
+            outcome.add_evidence(
+                "key_strings",
+                f"String scan: {len(string_hits)} key material pattern(s) found",
+                source="analysis",
+            )
+            outcome.add_test_step(
+                "Key material string scan", f"{len(string_hits)} hit(s)", "FAIL"
+            )
         else:
-            outcome.add_evidence("no_key_strings", "String scan: no PEM headers or key markers found in binary", source="analysis")
+            outcome.add_evidence(
+                "no_key_strings",
+                "String scan: no PEM headers or key markers found in binary",
+                source="analysis",
+            )
             outcome.add_test_step("Key material string scan", "No hits", "PASS")
 
         if outcome.issues:
@@ -297,7 +375,9 @@ class KeyExtractionCheck(AuditCheck):
 
         baseline_offset = max_key_len * 4
         if baseline_offset < n:
-            baseline = sum(1 for a, b in zip(sample, sample[baseline_offset:]) if a == b) / (n - baseline_offset)
+            baseline = sum(
+                1 for a, b in zip(sample, sample[baseline_offset:]) if a == b
+            ) / (n - baseline_offset)
         else:
             baseline = 1 / 256
 
@@ -307,7 +387,9 @@ class KeyExtractionCheck(AuditCheck):
             return None
 
         key_len = best_idx + 1
-        key = bytes(Counter(sample[i::key_len]).most_common(1)[0][0] for i in range(key_len))
+        key = bytes(
+            Counter(sample[i::key_len]).most_common(1)[0][0] for i in range(key_len)
+        )
         return key_len, key
 
     @staticmethod
@@ -315,7 +397,9 @@ class KeyExtractionCheck(AuditCheck):
         try:
             result = subprocess.run(
                 ["xortool", "-b", firmware_path],
-                capture_output=True, text=True, timeout=60,
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
             return (result.stdout or result.stderr or "").strip() or None
         except FileNotFoundError:

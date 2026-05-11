@@ -19,7 +19,6 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 from portal.portal_authenticator import PortalAuthenticator
 
-
 LOCKOUT_ATTEMPT_THRESHOLD = 20
 WRONG_CREDENTIALS = [
     ("admin", "wrongpassword1"),
@@ -45,12 +44,28 @@ WRONG_CREDENTIALS = [
 ]
 
 LOCKOUT_INDICATORS = [
-    "locked", "too many", "account locked", "temporarily disabled",
-    "rate limit", "try again", "exceeded", "blocked", "captcha", "wait", "throttle", "forbidden",
+    "locked",
+    "too many",
+    "account locked",
+    "temporarily disabled",
+    "rate limit",
+    "try again",
+    "exceeded",
+    "blocked",
+    "captcha",
+    "wait",
+    "throttle",
+    "forbidden",
 ]
 
 WRONG_PASSWORD_INDICATORS = [
-    "invalid", "incorrect", "wrong", "failed", "error", "try again", "bad credentials",
+    "invalid",
+    "incorrect",
+    "wrong",
+    "failed",
+    "error",
+    "try again",
+    "bad credentials",
 ]
 
 
@@ -143,13 +158,20 @@ class BruteForceCheck(AuditCheck):
 
         return outcome
 
-    def _test_http_lockout(self, portal_url: str, username: str | None, outcome: CheckOutcome) -> None:
+    def _test_http_lockout(
+        self, portal_url: str, username: str | None, outcome: CheckOutcome
+    ) -> None:
         try:
             import requests
             from urllib3.exceptions import InsecureRequestWarning
+
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
         except ImportError:
-            outcome.add_evidence("no_requests", "requests library not available — install with: pip install requests", source=self.check_id)
+            outcome.add_evidence(
+                "no_requests",
+                "requests library not available — install with: pip install requests",
+                source=self.check_id,
+            )
             return
 
         field_info = PortalAuthenticator().detect_login_fields(portal_url)
@@ -165,7 +187,9 @@ class BruteForceCheck(AuditCheck):
         pw_field: str = field_info["password_field"]
         has_username: bool = field_info["has_username"]
         username_field: str | None = field_info["username_field"]
-        extra_fields: dict = {f["name"]: f["value"] for f in field_info.get("extra_fields", [])}
+        extra_fields: dict = {
+            f["name"]: f["value"] for f in field_info.get("extra_fields", [])
+        }
 
         outcome.add_test_step(
             f"detect_login_fields {portal_url}",
@@ -183,16 +207,33 @@ class BruteForceCheck(AuditCheck):
                 data: dict = {pw_field: pwd, **extra_fields}
                 if has_username and username and username_field:
                     data[username_field] = username
-                r = requests.post(login_action, data=data, timeout=4, verify=False, allow_redirects=True)
+                r = requests.post(
+                    login_action,
+                    data=data,
+                    timeout=4,
+                    verify=False,
+                    allow_redirects=True,
+                )
                 responses.append((i + 1, r.status_code, r.text.lower(), r.headers))
-                outcome.add_test_step(f"POST {login_action} [attempt {i+1}: {cred_label}]", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:200]}")
+                outcome.add_test_step(
+                    f"POST {login_action} [attempt {i+1}: {cred_label}]",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:200]}",
+                )
             except Exception as exc:
-                outcome.add_evidence("attempt_error", f"HTTP lockout test attempt {i + 1} failed: {exc}", source="http")
+                outcome.add_evidence(
+                    "attempt_error",
+                    f"HTTP lockout test attempt {i + 1} failed: {exc}",
+                    source="http",
+                )
                 break
             time.sleep(4)
 
         elapsed = time.time() - start
-        outcome.add_evidence("attempts_made", f"Made {len(responses)} rapid login attempts in {elapsed:.1f}s", source="http")
+        outcome.add_evidence(
+            "attempts_made",
+            f"Made {len(responses)} rapid login attempts in {elapsed:.1f}s",
+            source="http",
+        )
 
         locked_at = None
         rate_limited = False
@@ -200,17 +241,34 @@ class BruteForceCheck(AuditCheck):
         for attempt, status, body, headers in responses:
             if "retry-after" in headers or "x-ratelimit" in str(headers).lower():
                 rate_limited = True
-                outcome.add_evidence("rate_limited", f"Rate limit header detected on attempt {attempt}: {headers.get('retry-after', 'present')} ✓", source="http")
+                outcome.add_evidence(
+                    "rate_limited",
+                    f"Rate limit header detected on attempt {attempt}: {headers.get('retry-after', 'present')} ✓",
+                    source="http",
+                )
 
             if status == 429:
                 rate_limited = True
-                outcome.add_evidence("http_429", f"HTTP 429 Too Many Requests on attempt {attempt} ✓", source="http")
+                outcome.add_evidence(
+                    "http_429",
+                    f"HTTP 429 Too Many Requests on attempt {attempt} ✓",
+                    source="http",
+                )
                 break
 
             if any(ind in body for ind in LOCKOUT_INDICATORS):
-                if "locked" in body or "disabled" in body or "too many" in body or "forbidden" in body:
+                if (
+                    "locked" in body
+                    or "disabled" in body
+                    or "too many" in body
+                    or "forbidden" in body
+                ):
                     locked_at = attempt
-                    outcome.add_evidence("lockout", f"Account lockout detected on attempt {attempt} ✓", source="http")
+                    outcome.add_evidence(
+                        "lockout",
+                        f"Account lockout detected on attempt {attempt} ✓",
+                        source="http",
+                    )
                     break
 
         if not locked_at and not rate_limited:
@@ -240,8 +298,12 @@ class BruteForceCheck(AuditCheck):
             banner = s.recv(256).decode(errors="ignore").strip()
             s.close()
             outcome.add_test_step(f"TCP connect {ip}:{port}", "connected")
-            outcome.add_test_step(f"Banner grab {ip}:{port}", banner[:500] or "(no banner)")
-            outcome.add_evidence("ssh_banner", f"SSH service on {ip}:{port}: {banner[:60]}", source="tcp")
+            outcome.add_test_step(
+                f"Banner grab {ip}:{port}", banner[:500] or "(no banner)"
+            )
+            outcome.add_evidence(
+                "ssh_banner", f"SSH service on {ip}:{port}: {banner[:60]}", source="tcp"
+            )
             outcome.add_evidence(
                 "ssh_manual",
                 "SSH brute-force lockout requires paramiko or manual testing — "
@@ -250,4 +312,6 @@ class BruteForceCheck(AuditCheck):
             )
         except Exception as exc:
             outcome.add_test_step(f"TCP connect {ip}:{port}", f"Exception: {exc}")
-            outcome.add_evidence("ssh_error", f"SSH not reachable on {ip}:{port}: {exc}", source="tcp")
+            outcome.add_evidence(
+                "ssh_error", f"SSH not reachable on {ip}:{port}: {exc}", source="tcp"
+            )

@@ -17,7 +17,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 CSRF_PATTERNS = [
     re.compile(
         r'name=["\'](_?csrf_?token|_?token|authenticity_token|__RequestVerificationToken)["\']',
@@ -28,8 +27,16 @@ CSRF_PATTERNS = [
 ]
 
 SESSION_COOKIE_NAMES = {
-    "session", "sessionid", "sess", "phpsessid", "jsessionid",
-    "sid", "auth", "token", "access_token", "admin_session",
+    "session",
+    "sessionid",
+    "sess",
+    "phpsessid",
+    "jsessionid",
+    "sid",
+    "auth",
+    "token",
+    "access_token",
+    "admin_session",
 }
 
 
@@ -107,7 +114,9 @@ class SessionSecurityCheck(AuditCheck):
 
         if password is not None:
             self._check_session_fixation(pb, base, username, password, origin, outcome)
-            self._check_session_invalidation(pb, base, username, password, origin, outcome)
+            self._check_session_invalidation(
+                pb, base, username, password, origin, outcome
+            )
             outcome.add_evidence(
                 "timeout_manual",
                 "Session timeout: automated test not performed (would require waiting for idle timeout). "
@@ -133,7 +142,9 @@ class SessionSecurityCheck(AuditCheck):
         self._add_remediation(outcome)
         return outcome
 
-    def _check_cookie_flags(self, ctx, page, base: str, origin: str, outcome: CheckOutcome) -> None:
+    def _check_cookie_flags(
+        self, ctx, page, base: str, origin: str, outcome: CheckOutcome
+    ) -> None:
         for path in ["/", "/login"]:
             try:
                 page.goto(base + path, timeout=10_000, wait_until="domcontentloaded")
@@ -148,11 +159,16 @@ class SessionSecurityCheck(AuditCheck):
                 f"{c['name']}(secure={c['secure']},httpOnly={c['httpOnly']},"
                 f"sameSite={c.get('sameSite', 'N/A')})"
                 for c in cookies
-            ) or "(none)",
+            )
+            or "(none)",
         )
 
         if not cookies:
-            outcome.add_evidence("no_cookies", "No cookies detected on initial page load", source="playwright")
+            outcome.add_evidence(
+                "no_cookies",
+                "No cookies detected on initial page load",
+                source="playwright",
+            )
             return
 
         for cookie in cookies:
@@ -161,13 +177,23 @@ class SessionSecurityCheck(AuditCheck):
 
             if not cookie.get("secure"):
                 if is_session:
-                    outcome.add_issue(f"Session cookie missing Secure flag: {name} — cookie can be transmitted over plain HTTP")
-                    outcome.add_test_step(f"Cookie — {name}", "secure=False", "FAIL — missing Secure flag")
+                    outcome.add_issue(
+                        f"Session cookie missing Secure flag: {name} — cookie can be transmitted over plain HTTP"
+                    )
+                    outcome.add_test_step(
+                        f"Cookie — {name}", "secure=False", "FAIL — missing Secure flag"
+                    )
                 else:
-                    outcome.add_evidence("non_session_insecure", f"Non-session cookie lacks Secure: {name}", source="playwright")
+                    outcome.add_evidence(
+                        "non_session_insecure",
+                        f"Non-session cookie lacks Secure: {name}",
+                        source="playwright",
+                    )
 
             if not cookie.get("httpOnly") and is_session:
-                outcome.add_issue(f"Session cookie missing HttpOnly flag: {name} — JavaScript can read the session cookie (XSS risk)")
+                outcome.add_issue(
+                    f"Session cookie missing HttpOnly flag: {name} — JavaScript can read the session cookie (XSS risk)"
+                )
 
             same_site = (cookie.get("sameSite") or "").lower()
             if not same_site or same_site == "none":
@@ -178,7 +204,11 @@ class SessionSecurityCheck(AuditCheck):
                         else f"Session cookie missing SameSite attribute: {name} — vulnerable to CSRF via cross-site requests"
                     )
                     outcome.add_issue(msg)
-                    outcome.add_test_step(f"Cookie flags — {name}", f"sameSite={same_site or 'unset'}", "FAIL")
+                    outcome.add_test_step(
+                        f"Cookie flags — {name}",
+                        f"sameSite={same_site or 'unset'}",
+                        "FAIL",
+                    )
             else:
                 outcome.add_evidence(
                     f"cookie_ok_{name}",
@@ -194,25 +224,48 @@ class SessionSecurityCheck(AuditCheck):
     def _check_csrf_tokens(self, pb, page, base: str, outcome: CheckOutcome) -> None:
         for path in ["/", "/login", "/setup", "/config"]:
             nav = pb.navigate_check(page, base + path)
-            outcome.add_test_step(f"GET {base + path}", f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n{nav['body'][:300]}")
+            outcome.add_test_step(
+                f"GET {base + path}",
+                f"HTTP {nav['status']} ({len(nav['body'])} bytes)\n{nav['body'][:300]}",
+            )
             if nav["status"] != 200:
                 continue
 
-            forms = re.findall(r"<form[^>]*>(.*?)</form>", nav["body"], re.DOTALL | re.IGNORECASE)
+            forms = re.findall(
+                r"<form[^>]*>(.*?)</form>", nav["body"], re.DOTALL | re.IGNORECASE
+            )
             for form in forms:
                 if not re.search(r'method=["\']post["\']', form, re.IGNORECASE):
                     continue
                 has_csrf = any(p.search(form) for p in CSRF_PATTERNS)
                 if not has_csrf:
-                    outcome.add_issue(f"POST form at {base + path} lacks CSRF token — form may be exploitable via cross-site request forgery")
+                    outcome.add_issue(
+                        f"POST form at {base + path} lacks CSRF token — form may be exploitable via cross-site request forgery"
+                    )
                 else:
-                    outcome.add_evidence(f"csrf_ok_{path}", f"CSRF token present in form at {base + path} ✓", source="playwright")
+                    outcome.add_evidence(
+                        f"csrf_ok_{path}",
+                        f"CSRF token present in form at {base + path} ✓",
+                        source="playwright",
+                    )
                 break
 
         if not outcome.issues and not any("csrf" in k for k in []):
-            outcome.add_evidence("csrf_checked", "CSRF token check: forms assessed across known paths", source="playwright")
+            outcome.add_evidence(
+                "csrf_checked",
+                "CSRF token check: forms assessed across known paths",
+                source="playwright",
+            )
 
-    def _check_session_fixation(self, pb, base: str, username: str | None, password: str, origin: str, outcome: CheckOutcome) -> None:
+    def _check_session_fixation(
+        self,
+        pb,
+        base: str,
+        username: str | None,
+        password: str,
+        origin: str,
+        outcome: CheckOutcome,
+    ) -> None:
         try:
             from playwright.sync_api import sync_playwright
 
@@ -221,7 +274,9 @@ class SessionSecurityCheck(AuditCheck):
                 ctx = browser.new_context(ignore_https_errors=True)
                 page = ctx.new_page()
                 try:
-                    page.goto(base + "/login", timeout=10_000, wait_until="domcontentloaded")
+                    page.goto(
+                        base + "/login", timeout=10_000, wait_until="domcontentloaded"
+                    )
                 except Exception:
                     pass
                 pre_cookies = {
@@ -249,7 +304,11 @@ class SessionSecurityCheck(AuditCheck):
                                 "session ID must be regenerated on authentication"
                             )
                         else:
-                            outcome.add_evidence(f"fixation_ok_{name}", f"Session ID '{name}' changed after login ✓", source="playwright")
+                            outcome.add_evidence(
+                                f"fixation_ok_{name}",
+                                f"Session ID '{name}' changed after login ✓",
+                                source="playwright",
+                            )
             else:
                 outcome.add_evidence(
                     "fixation_inconclusive",
@@ -257,15 +316,31 @@ class SessionSecurityCheck(AuditCheck):
                     source="playwright",
                 )
         except Exception as exc:
-            outcome.add_evidence("fixation_error", f"Session fixation check failed: {exc}", source="playwright")
+            outcome.add_evidence(
+                "fixation_error",
+                f"Session fixation check failed: {exc}",
+                source="playwright",
+            )
 
-    def _check_session_invalidation(self, pb, base: str, username: str | None, password: str, origin: str, outcome: CheckOutcome) -> None:
+    def _check_session_invalidation(
+        self,
+        pb,
+        base: str,
+        username: str | None,
+        password: str,
+        origin: str,
+        outcome: CheckOutcome,
+    ) -> None:
         try:
             from playwright.sync_api import sync_playwright
 
             login_result = pb.login(base, password, username)
             if not login_result or not login_result["success"]:
-                outcome.add_evidence("inval_skip", "Session invalidation check skipped — login failed", source="playwright")
+                outcome.add_evidence(
+                    "inval_skip",
+                    "Session invalidation check skipped — login failed",
+                    source="playwright",
+                )
                 return
 
             session_cookies = login_result["cookies"]
@@ -279,9 +354,18 @@ class SessionSecurityCheck(AuditCheck):
                     except Exception:
                         pass
                 page = ctx.new_page()
-                for logout_path in ["/logout", "/admin/logout", "/login?logout=1", "/signout"]:
+                for logout_path in [
+                    "/logout",
+                    "/admin/logout",
+                    "/login?logout=1",
+                    "/signout",
+                ]:
                     try:
-                        page.goto(base + logout_path, timeout=6_000, wait_until="domcontentloaded")
+                        page.goto(
+                            base + logout_path,
+                            timeout=6_000,
+                            wait_until="domcontentloaded",
+                        )
                         break
                     except Exception:
                         continue
@@ -292,28 +376,53 @@ class SessionSecurityCheck(AuditCheck):
                 replay_ctx = browser.new_context(ignore_https_errors=True)
                 for name, value in session_cookies.items():
                     try:
-                        replay_ctx.add_cookies([{"name": name, "value": value, "url": origin}])
+                        replay_ctx.add_cookies(
+                            [{"name": name, "value": value, "url": origin}]
+                        )
                     except Exception:
                         pass
                 page = replay_ctx.new_page()
                 try:
-                    page.goto(base + "/status", timeout=8_000, wait_until="domcontentloaded")
+                    page.goto(
+                        base + "/status", timeout=8_000, wait_until="domcontentloaded"
+                    )
                 except Exception:
                     pass
                 body = page.content().lower()
                 current_url = page.url
-                outcome.add_test_step(f"GET {base}/status [replayed old session]", f"URL: {current_url} ({len(body)} bytes)\n{body[:300]}")
-                if "login" not in body and "password" not in body and "sign in" not in body:
+                outcome.add_test_step(
+                    f"GET {base}/status [replayed old session]",
+                    f"URL: {current_url} ({len(body)} bytes)\n{body[:300]}",
+                )
+                if (
+                    "login" not in body
+                    and "password" not in body
+                    and "sign in" not in body
+                ):
                     if "login" not in current_url.lower():
-                        outcome.add_issue("Session token remains valid after logout — server must invalidate session on the backend upon logout")
+                        outcome.add_issue(
+                            "Session token remains valid after logout — server must invalidate session on the backend upon logout"
+                        )
                     else:
-                        outcome.add_evidence("inval_ok", "Session invalidated on logout (redirected) ✓", source="playwright")
+                        outcome.add_evidence(
+                            "inval_ok",
+                            "Session invalidated on logout (redirected) ✓",
+                            source="playwright",
+                        )
                 else:
-                    outcome.add_evidence("inval_ok", "Session invalidated on logout ✓", source="playwright")
+                    outcome.add_evidence(
+                        "inval_ok",
+                        "Session invalidated on logout ✓",
+                        source="playwright",
+                    )
                 browser.close()
 
         except Exception as exc:
-            outcome.add_evidence("inval_inconclusive", f"Session invalidation check inconclusive: {exc}", source="playwright")
+            outcome.add_evidence(
+                "inval_inconclusive",
+                f"Session invalidation check inconclusive: {exc}",
+                source="playwright",
+            )
 
     @staticmethod
     def _add_remediation(outcome: CheckOutcome) -> None:

@@ -63,7 +63,11 @@ class PrivacyInterfacesCheck(AuditCheck):
         )
 
         if external_connections:
-            count = len(external_connections) if isinstance(external_connections, list) else 0
+            count = (
+                len(external_connections)
+                if isinstance(external_connections, list)
+                else 0
+            )
             outcome.add_evidence(
                 "external_connections",
                 f"External connections detected by telemetry check: {count} connection(s) — "

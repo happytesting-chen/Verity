@@ -22,7 +22,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 PRIVATE_RANGES = [
     ipaddress.ip_network("10.0.0.0/8"),
     ipaddress.ip_network("172.16.0.0/12"),
@@ -34,9 +33,20 @@ PRIVATE_RANGES = [
 ]
 
 TELEMETRY_DOMAIN_KEYWORDS = [
-    "telemetry", "analytics", "metrics", "stats", "tracking", "beacon",
-    "ping", "report", "collect", "diagnos", "crashlog", "crashreport",
-    "feedback", "usage",
+    "telemetry",
+    "analytics",
+    "metrics",
+    "stats",
+    "tracking",
+    "beacon",
+    "ping",
+    "report",
+    "collect",
+    "diagnos",
+    "crashlog",
+    "crashreport",
+    "feedback",
+    "usage",
 ]
 
 KNOWN_TELEMETRY_HOSTS = {
@@ -55,14 +65,17 @@ KNOWN_TELEMETRY_HOSTS = {
 }
 
 SENSITIVE_PAYLOAD_PATTERNS = [
-    (re.compile(r"\b[A-Z0-9]{15}\b"),                                        "IMEI (15-digit)"),
-    (re.compile(r"([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}"),                 "MAC address"),
-    (re.compile(r'"serial":\s*"[^"]{4,}"',          re.IGNORECASE),          "Serial number"),
-    (re.compile(r'"email":\s*"[^@"]+@[^"]+\.[^"]+"', re.IGNORECASE),        "Email address"),
-    (re.compile(r'"location":|"lat(?:itude)?"|"lon(?:gitude)?"', re.IGNORECASE), "GPS location"),
-    (re.compile(r'"ssid":\s*"[^"]+"',               re.IGNORECASE),          "Wi-Fi SSID"),
-    (re.compile(r'"password":\s*"[^"]+"',            re.IGNORECASE),          "Password in payload"),
-    (re.compile(r'"token":\s*"[^"]+"',               re.IGNORECASE),          "Auth token in payload"),
+    (re.compile(r"\b[A-Z0-9]{15}\b"), "IMEI (15-digit)"),
+    (re.compile(r"([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}"), "MAC address"),
+    (re.compile(r'"serial":\s*"[^"]{4,}"', re.IGNORECASE), "Serial number"),
+    (re.compile(r'"email":\s*"[^@"]+@[^"]+\.[^"]+"', re.IGNORECASE), "Email address"),
+    (
+        re.compile(r'"location":|"lat(?:itude)?"|"lon(?:gitude)?"', re.IGNORECASE),
+        "GPS location",
+    ),
+    (re.compile(r'"ssid":\s*"[^"]+"', re.IGNORECASE), "Wi-Fi SSID"),
+    (re.compile(r'"password":\s*"[^"]+"', re.IGNORECASE), "Password in payload"),
+    (re.compile(r'"token":\s*"[^"]+"', re.IGNORECASE), "Auth token in payload"),
 ]
 
 
@@ -127,7 +140,9 @@ class TelemetryCheck(AuditCheck):
                 "No traffic data provided. Provide traffic_log or pcap_path.",
                 source=self.check_id,
             )
-            outcome.add_test_step("Telemetry check", "No traffic data available", "MANUAL")
+            outcome.add_test_step(
+                "Telemetry check", "No traffic data available", "MANUAL"
+            )
             outcome.result = CheckResult.MANUAL
             for rem in [
                 "Capture traffic with: tcpdump -i <iface> -w capture.pcap",
@@ -167,10 +182,18 @@ class TelemetryCheck(AuditCheck):
         external = [c for c in connections if _is_external(c.get("dst_ip", ""))]
 
         if not external:
-            outcome.add_evidence("no_external", "No external connections observed ✓", source=self.check_id)
+            outcome.add_evidence(
+                "no_external",
+                "No external connections observed ✓",
+                source=self.check_id,
+            )
             return
 
-        outcome.add_evidence("external_count", f"External connections observed: {len(external)}", source=self.check_id)
+        outcome.add_evidence(
+            "external_count",
+            f"External connections observed: {len(external)}",
+            source=self.check_id,
+        )
 
         for conn in external:
             dst = conn.get("dst_ip", "")
@@ -185,7 +208,9 @@ class TelemetryCheck(AuditCheck):
                         f"Connection to known telemetry host: {label}:{port} — "
                         "verify this is disclosed and consented to"
                     )
-                    outcome.add_test_step(f"Telemetry finding — {label}:{port}", tld, "FAIL")
+                    outcome.add_test_step(
+                        f"Telemetry finding — {label}:{port}", tld, "FAIL"
+                    )
                     break
             else:
                 for kw in TELEMETRY_DOMAIN_KEYWORDS:
@@ -194,10 +219,16 @@ class TelemetryCheck(AuditCheck):
                             f"Connection to potential telemetry host: {label}:{port} "
                             f"(keyword: '{kw}') — review necessity and disclosure"
                         )
-                        outcome.add_test_step(f"Telemetry keyword match — {label}:{port}", kw, "FAIL")
+                        outcome.add_test_step(
+                            f"Telemetry keyword match — {label}:{port}", kw, "FAIL"
+                        )
                         break
                 else:
-                    outcome.add_evidence("external_conn", f"External connection to {label}:{port}/{proto}", source=self.check_id)
+                    outcome.add_evidence(
+                        "external_conn",
+                        f"External connection to {label}:{port}/{proto}",
+                        source=self.check_id,
+                    )
 
     def _parse_pcap(self, pcap_path: str, outcome: CheckOutcome) -> list[dict]:
         connections: list[dict] = []
@@ -233,24 +264,38 @@ class TelemetryCheck(AuditCheck):
 
                         if isinstance(ip.data, dpkt.tcp.TCP):
                             tcp = ip.data
-                            payload = tcp.data.decode(errors="ignore") if tcp.data else ""
+                            payload = (
+                                tcp.data.decode(errors="ignore") if tcp.data else ""
+                            )
                             encrypted = tcp.dport in (443, 8443, 4443, 853)
-                            connections.append({
-                                "proto": "tcp",
-                                "src_ip": src, "src_port": tcp.sport,
-                                "dst_ip": dst, "dst_port": tcp.dport,
-                                "payload": payload[:512],
-                                "encrypted": encrypted,
-                            })
+                            connections.append(
+                                {
+                                    "proto": "tcp",
+                                    "src_ip": src,
+                                    "src_port": tcp.sport,
+                                    "dst_ip": dst,
+                                    "dst_port": tcp.dport,
+                                    "payload": payload[:512],
+                                    "encrypted": encrypted,
+                                }
+                            )
                         elif isinstance(ip.data, dpkt.udp.UDP):
                             udp = ip.data
-                            connections.append({
-                                "proto": "udp",
-                                "src_ip": src, "src_port": udp.sport,
-                                "dst_ip": dst, "dst_port": udp.dport,
-                                "payload": udp.data.decode(errors="ignore")[:256] if udp.data else "",
-                                "encrypted": udp.dport in (443, 853),
-                            })
+                            connections.append(
+                                {
+                                    "proto": "udp",
+                                    "src_ip": src,
+                                    "src_port": udp.sport,
+                                    "dst_ip": dst,
+                                    "dst_port": udp.dport,
+                                    "payload": (
+                                        udp.data.decode(errors="ignore")[:256]
+                                        if udp.data
+                                        else ""
+                                    ),
+                                    "encrypted": udp.dport in (443, 853),
+                                }
+                            )
                     except Exception:
                         continue
 
@@ -259,9 +304,14 @@ class TelemetryCheck(AuditCheck):
                 f"PCAP parsed: {pcap_path} — {pkt_count} packets, {len(connections)} IP connections extracted",
                 source="dpkt",
             )
-            outcome.add_test_step(f"Parse PCAP: {pcap_path}", f"{pkt_count} packets, {len(connections)} connections")
+            outcome.add_test_step(
+                f"Parse PCAP: {pcap_path}",
+                f"{pkt_count} packets, {len(connections)} connections",
+            )
         except Exception as exc:
-            outcome.add_evidence("pcap_error", f"Failed to parse PCAP {pcap_path}: {exc}", source="dpkt")
+            outcome.add_evidence(
+                "pcap_error", f"Failed to parse PCAP {pcap_path}: {exc}", source="dpkt"
+            )
 
         return connections
 
@@ -322,7 +372,11 @@ class DataEncryptionCheck(AuditCheck):
             return outcome
 
         if not connections:
-            outcome.add_evidence("no_external", "No external connections to inspect ✓", source=self.check_id)
+            outcome.add_evidence(
+                "no_external",
+                "No external connections to inspect ✓",
+                source=self.check_id,
+            )
             outcome.result = CheckResult.PASS
             return outcome
 
@@ -345,7 +399,9 @@ class DataEncryptionCheck(AuditCheck):
 
         return outcome
 
-    def _check_data_encryption(self, connections: list[dict], outcome: CheckOutcome) -> None:
+    def _check_data_encryption(
+        self, connections: list[dict], outcome: CheckOutcome
+    ) -> None:
         for conn in connections:
             dst = conn.get("hostname") or conn.get("dst_ip", "")
             port = conn.get("dst_port", 0)
@@ -356,14 +412,22 @@ class DataEncryptionCheck(AuditCheck):
                 outcome.add_issue(
                     f"Cleartext HTTP to external host {dst}:{port} — external communications must use TLS"
                 )
-                outcome.add_test_step(f"Cleartext HTTP — {dst}:{port}", payload[:200], "FAIL — unencrypted external HTTP")
+                outcome.add_test_step(
+                    f"Cleartext HTTP — {dst}:{port}",
+                    payload[:200],
+                    "FAIL — unencrypted external HTTP",
+                )
 
             if encrypted is False:
                 outcome.add_issue(
                     f"Unencrypted connection to external host {dst}:{port} — all external communications must use TLS"
                 )
             elif encrypted:
-                outcome.add_evidence("encrypted_conn", f"Encrypted connection to {dst}:{port} ✓", source="traffic")
+                outcome.add_evidence(
+                    "encrypted_conn",
+                    f"Encrypted connection to {dst}:{port} ✓",
+                    source="traffic",
+                )
 
             if payload:
                 for pattern, label in SENSITIVE_PAYLOAD_PATTERNS:

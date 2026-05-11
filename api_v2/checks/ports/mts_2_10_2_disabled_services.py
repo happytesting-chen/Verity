@@ -118,7 +118,11 @@ class DisabledServicesCheck(AuditCheck):
                         req, timeout=4, context=ctx if scheme == "https" else None
                     )
                     body = resp.read(512).decode(errors="ignore")
-                    if "hnap" in body.lower() or "soap" in body.lower() or resp.status in (200, 401):
+                    if (
+                        "hnap" in body.lower()
+                        or "soap" in body.lower()
+                        or resp.status in (200, 401)
+                    ):
                         outcome.add_issue(
                             f"HNAP endpoint active at {scheme}://{ip}:{port}{path} "
                             f"(HTTP {resp.status}) — Home Network Administration Protocol exposed"
@@ -155,8 +159,12 @@ class DisabledServicesCheck(AuditCheck):
                 break
 
         if not found:
-            outcome.add_test_step(f"HNAP probe — {ip}", "No HNAP endpoints found on HTTP ports", "PASS")
-            outcome.add_evidence("hnap", f"HNAP endpoint not found on {ip} ✓", source="http")
+            outcome.add_test_step(
+                f"HNAP probe — {ip}", "No HNAP endpoints found on HTTP ports", "PASS"
+            )
+            outcome.add_evidence(
+                "hnap", f"HNAP endpoint not found on {ip} ✓", source="http"
+            )
 
     def _check_upnp(self, ip: str, ports: list, outcome: CheckOutcome) -> None:
         if 1900 not in ports:
@@ -274,8 +282,12 @@ class DisabledServicesCheck(AuditCheck):
         wps_detected = False
         http_ports = [p for p in ports if p in (80, 8080, 8443, 443)]
         wps_paths = [
-            "/wireless_wps.asp", "/wps.asp", "/wps.html",
-            "/cgi-bin/wps.cgi", "/setup/wps", "/wifi/wps",
+            "/wireless_wps.asp",
+            "/wps.asp",
+            "/wps.html",
+            "/cgi-bin/wps.cgi",
+            "/setup/wps",
+            "/wifi/wps",
         ]
 
         for port in http_ports[:1]:
@@ -315,7 +327,9 @@ class DisabledServicesCheck(AuditCheck):
                             )
                         break
                 except Exception as exc:
-                    outcome.add_test_step(f"GET {scheme}://{ip}:{port}{path}", f"Exception: {exc}")
+                    outcome.add_test_step(
+                        f"GET {scheme}://{ip}:{port}{path}", f"Exception: {exc}"
+                    )
 
         if not wps_detected:
             outcome.add_evidence(

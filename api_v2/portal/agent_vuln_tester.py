@@ -60,11 +60,17 @@ class VulnTestingAgent:
         from anthropic import Anthropic
         from playwright.sync_api import sync_playwright
         from portal.models import DiscoveredField, VulnFinding
-        from portal.playwright_tools import PlaywrightSession, AttackerTools, TESTING_TOOLS
+        from portal.playwright_tools import (
+            PlaywrightSession,
+            AttackerTools,
+            TESTING_TOOLS,
+        )
         from portal.prompts import build_vuln_test_prompt, format_field_map
 
         if not report.fields:
-            logger.warning("VulnTestingAgent: no fields in ExplorationReport — nothing to test")
+            logger.warning(
+                "VulnTestingAgent: no fields in ExplorationReport — nothing to test"
+            )
             return []
 
         parsed = urlparse(portal_url)
@@ -106,19 +112,23 @@ class VulnTestingAgent:
                 skill_texts.append(skill_file.read_text())
                 logger.debug("VulnTestingAgent: loaded skill %s", skill_file.name)
         if skill_texts:
-            system.append({
-                "type": "text",
-                "text": "\n\n---\n\n".join(skill_texts),
-                "cache_control": {"type": "ephemeral"},
-            })
+            system.append(
+                {
+                    "type": "text",
+                    "text": "\n\n---\n\n".join(skill_texts),
+                    "cache_control": {"type": "ephemeral"},
+                }
+            )
         else:
             logger.warning("VulnTestingAgent: no skills found in %s", _SKILLS_DIR)
 
-        system.append({
-            "type": "text",
-            "text": system_text,
-            "cache_control": {"type": "ephemeral"},
-        })
+        system.append(
+            {
+                "type": "text",
+                "text": system_text,
+                "cache_control": {"type": "ephemeral"},
+            }
+        )
 
         messages: list[dict] = [
             {
@@ -146,7 +156,8 @@ class VulnTestingAgent:
 
                 if response.stop_reason != "tool_use":
                     logger.debug(
-                        "VulnTestingAgent: agent finished after %d iterations", iteration + 1
+                        "VulnTestingAgent: agent finished after %d iterations",
+                        iteration + 1,
                     )
                     break
 
@@ -158,18 +169,26 @@ class VulnTestingAgent:
                         continue
 
                     result = self._dispatch(
-                        block.name, block.input, session, fields, findings, vuln_type,
-                        outcome=outcome, attacker_tools=attacker_tools,
+                        block.name,
+                        block.input,
+                        session,
+                        fields,
+                        findings,
+                        vuln_type,
+                        outcome=outcome,
+                        attacker_tools=attacker_tools,
                     )
 
                     if block.name == "report_complete":
                         done = True
 
-                    tool_results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": json.dumps(result),
-                    })
+                    tool_results.append(
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": json.dumps(result),
+                        }
+                    )
 
                 messages.append({"role": "user", "content": tool_results})
 
@@ -223,13 +242,18 @@ class VulnTestingAgent:
         if name == "replay_click_path":
             idx = input_.get("field_index", 0)
             if not (0 <= idx < len(fields)):
-                return {"ok": False, "error": f"field_index {idx} out of range (0–{len(fields) - 1})"}
+                return {
+                    "ok": False,
+                    "error": f"field_index {idx} out of range (0–{len(fields) - 1})",
+                }
             field = fields[idx]
             click_path = [a.to_dict() for a in field.click_path]
             result = session.replay_click_path(click_path)
             logger.debug(
                 "VulnTestingAgent: replayed click path for field %d (%r) — ok=%s",
-                idx, field.label, result.get("ok"),
+                idx,
+                field.label,
+                result.get("ok"),
             )
             if outcome is not None:
                 outcome.add_test_step(
@@ -253,12 +277,20 @@ class VulnTestingAgent:
             findings.append(finding)
             logger.debug(
                 "VulnTestingAgent: finding recorded — field %d, verdict=%s, payload=%r, verification=%r",
-                finding["field_index"], finding["verdict"], finding["payload_used"],
+                finding["field_index"],
+                finding["verdict"],
+                finding["payload_used"],
                 finding["verification_method"],
             )
             return {"ok": True, "total_findings": len(findings)}
 
-        elif name in ("get_attacker_ip", "start_listener", "check_listener", "stop_listener", "run_curl"):
+        elif name in (
+            "get_attacker_ip",
+            "start_listener",
+            "check_listener",
+            "stop_listener",
+            "run_curl",
+        ):
             if attacker_tools is None:
                 return {"ok": False, "error": "attacker tools not initialised"}
             if name == "get_attacker_ip":
@@ -282,7 +314,8 @@ class VulnTestingAgent:
                 )
                 logger.debug(
                     "VulnTestingAgent: run_curl %s %s — status=%s",
-                    input_.get("method", "GET"), input_["url"],
+                    input_.get("method", "GET"),
+                    input_["url"],
                     result.get("status_code"),
                 )
                 if outcome is not None:
@@ -300,7 +333,8 @@ class VulnTestingAgent:
             if name == "fill":
                 logger.debug(
                     "VulnTestingAgent: injecting payload — selector=%r, value=%r",
-                    input_.get("selector", ""), input_.get("value", ""),
+                    input_.get("selector", ""),
+                    input_.get("value", ""),
                 )
             result = session.dispatch(name, input_)
             if outcome is not None:

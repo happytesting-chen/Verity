@@ -20,100 +20,188 @@ from portal.models import UIAction
 
 logger = logging.getLogger(__name__)
 
-_SKIP_INPUT_TYPES = frozenset({
-    "password", "submit", "button", "hidden", "file",
-    "image", "reset", "checkbox", "color",
-})
+_SKIP_INPUT_TYPES = frozenset(
+    {
+        "password",
+        "submit",
+        "button",
+        "hidden",
+        "file",
+        "image",
+        "reset",
+        "checkbox",
+        "color",
+    }
+)
 
 _TAB_SELECTORS = (
     # ARIA / Bootstrap tab patterns
     '[role="tab"]',
-    '[data-toggle="tab"]', '[data-toggle="collapse"]',
-    '[data-bs-toggle="tab"]', '[data-bs-toggle="collapse"]',
-    '[data-toggle="dropdown"]', '[data-bs-toggle="dropdown"]',
+    '[data-toggle="tab"]',
+    '[data-toggle="collapse"]',
+    '[data-bs-toggle="tab"]',
+    '[data-bs-toggle="collapse"]',
+    '[data-toggle="dropdown"]',
+    '[data-bs-toggle="dropdown"]',
     # Generic tab/nav class patterns
-    '.tab', '.tab-link', '.nav-link',
-    '.accordion-header', '.accordion-button',
+    ".tab",
+    ".tab-link",
+    ".nav-link",
+    ".accordion-header",
+    ".accordion-button",
     # Sidebar and menu link patterns (covers most router admin UI conventions)
-    '.sidebar-item > a', '.menu-link',
-    '.menu-item > a', '.nav-item > a',
-    'nav li > a', '#nav li > a', '#menu li > a', '#sidebar li > a',
-    '.sidebar li > a', '.sidebar-nav li > a', '.side-nav li > a',
-    '.left-nav li > a', '.left-menu li > a',
-    'ul.menu > li > a', 'ul.nav > li > a',
+    ".sidebar-item > a",
+    ".menu-link",
+    ".menu-item > a",
+    ".nav-item > a",
+    "nav li > a",
+    "#nav li > a",
+    "#menu li > a",
+    "#sidebar li > a",
+    ".sidebar li > a",
+    ".sidebar-nav li > a",
+    ".side-nav li > a",
+    ".left-nav li > a",
+    ".left-menu li > a",
+    "ul.menu > li > a",
+    "ul.nav > li > a",
     # Dropdown triggers
-    '.dropdown-toggle', 'li.dropdown > a', 'li.has-dropdown > a',
+    ".dropdown-toggle",
+    "li.dropdown > a",
+    "li.has-dropdown > a",
     # onclick-driven nav links common in older router firmware
     'a[onclick]:not([href^="javascript:void"])',
 )
 
 _DROPDOWN_ITEM_SELECTORS = (
-    '.dropdown-menu a',
-    '.sub-menu a',
-    '.submenu a',
-    'ul.dropdown a',
-    'li.open > ul a',
-    'li.show > ul a',
-    'li.active > ul > li a',
+    ".dropdown-menu a",
+    ".sub-menu a",
+    ".submenu a",
+    "ul.dropdown a",
+    "li.open > ul a",
+    "li.show > ul a",
+    "li.active > ul > li a",
 )
 
 _SUBMIT_SELECTOR = (
     'input[type="submit"], button[type="submit"], '
-    'button:not([type]):not([aria-haspopup]):not([data-toggle])'
+    "button:not([type]):not([aria-haspopup]):not([data-toggle])"
 )
 
 # ── BFS portal discovery constants ────────────────────────────────────────────
 
-_NON_URL_KEYWORDS = frozenset({
-    "true", "false", "null", "undefined", "none", "void", "nan", "infinity",
-})
+_NON_URL_KEYWORDS = frozenset(
+    {
+        "true",
+        "false",
+        "null",
+        "undefined",
+        "none",
+        "void",
+        "nan",
+        "infinity",
+    }
+)
 
 # Broader than _TAB_SELECTORS — used by the BFS hover pass, not the LLM snapshot.
 _NAV_HOVER_SELECTORS = (
-    "nav li", "nav > ul > li",
-    ".nav-item", ".menu-item", ".navbar-item",
-    "[data-toggle='dropdown']", "[aria-haspopup='true']", "[aria-haspopup='menu']",
-    ".dropdown > a", ".dropdown-toggle",
-    "li[onmouseover]", "a[onmouseover]",
+    "nav li",
+    "nav > ul > li",
+    ".nav-item",
+    ".menu-item",
+    ".navbar-item",
+    "[data-toggle='dropdown']",
+    "[aria-haspopup='true']",
+    "[aria-haspopup='menu']",
+    ".dropdown > a",
+    ".dropdown-toggle",
+    "li[onmouseover]",
+    "a[onmouseover]",
 )
 
 _BFS_JS_CLICK_SELECTORS = (
     'a[href="javascript:void(0)"]',
     'a[href^="javascript:"]',
     'a[href="#"]',
-    'a:not([href])',
+    "a:not([href])",
     'button:not([type="submit"]):not([type="reset"])',
     '[role="button"]:not([type="submit"])',
-    '[onclick]:not(input):not(form)',
+    "[onclick]:not(input):not(form)",
 )
 
-_DANGER_KEYWORDS = frozenset({
-    "apply", "save", "submit", "confirm", "ok",
-    "reset", "reboot", "restart", "relaunch",
-    "restore", "factory", "default",
-    "delete", "remove", "erase", "format", "clear", "flush",
-    "update", "upgrade", "flash", "install",
-    "logout", "log out", "sign out", "disconnect",
-    "enable", "disable",
-    "boot", "shutdown", "poweroff", "power off",
-})
+_DANGER_KEYWORDS = frozenset(
+    {
+        "apply",
+        "save",
+        "submit",
+        "confirm",
+        "ok",
+        "reset",
+        "reboot",
+        "restart",
+        "relaunch",
+        "restore",
+        "factory",
+        "default",
+        "delete",
+        "remove",
+        "erase",
+        "format",
+        "clear",
+        "flush",
+        "update",
+        "upgrade",
+        "flash",
+        "install",
+        "logout",
+        "log out",
+        "sign out",
+        "disconnect",
+        "enable",
+        "disable",
+        "boot",
+        "shutdown",
+        "poweroff",
+        "power off",
+    }
+)
 
-_DANGER_CLASSES = frozenset({
-    "btn-danger", "btn-warning",
-    "text-danger", "text-warning",
-    "is-danger", "is-warning",
-    "danger", "warning",
-})
+_DANGER_CLASSES = frozenset(
+    {
+        "btn-danger",
+        "btn-warning",
+        "text-danger",
+        "text-warning",
+        "is-danger",
+        "is-warning",
+        "danger",
+        "warning",
+    }
+)
 
 # URL path substrings that indicate a destructive or session-ending action.
 # Checked against the lowercase path component of any URL before navigation.
-_DANGER_URL_FRAGMENTS = frozenset({
-    "logout", "logoff", "log-out", "log_out",
-    "signout", "sign-out", "sign_out",
-    "reboot", "restart", "relaunch",
-    "shutdown", "poweroff", "power-off", "power_off",
-    "factory_reset", "factory-reset", "factoryreset",
-})
+_DANGER_URL_FRAGMENTS = frozenset(
+    {
+        "logout",
+        "logoff",
+        "log-out",
+        "log_out",
+        "signout",
+        "sign-out",
+        "sign_out",
+        "reboot",
+        "restart",
+        "relaunch",
+        "shutdown",
+        "poweroff",
+        "power-off",
+        "power_off",
+        "factory_reset",
+        "factory-reset",
+        "factoryreset",
+    }
+)
 
 _MAX_HOVER_TARGETS = 25
 _MAX_JS_CLICK_TARGETS = 40
@@ -149,7 +237,11 @@ class PlaywrightSession:
     def navigate(self, url: str) -> dict:
         if not _is_safe_url(url):
             logger.warning("PlaywrightSession.navigate: blocked dangerous URL %s", url)
-            return {"ok": False, "blocked": True, "error": f"Refused: URL matches a danger pattern — {url}"}
+            return {
+                "ok": False,
+                "blocked": True,
+                "error": f"Refused: URL matches a danger pattern — {url}",
+            }
         try:
             self.page.goto(url, timeout=12_000, wait_until="domcontentloaded")
             self._settle()
@@ -166,8 +258,14 @@ class PlaywrightSession:
                 return {"ok": False, "error": f"Element not found: {selector!r}"}
             if not _is_safe_element_to_click(el):
                 label = (el.text_content() or selector).strip()[:50]
-                logger.warning("PlaywrightSession.click: blocked dangerous element %r", label)
-                return {"ok": False, "blocked": True, "error": f"Refused: element matches a danger pattern — {label!r}"}
+                logger.warning(
+                    "PlaywrightSession.click: blocked dangerous element %r", label
+                )
+                return {
+                    "ok": False,
+                    "blocked": True,
+                    "error": f"Refused: element matches a danger pattern — {label!r}",
+                }
             prev_url = self.page.url
             el.click(timeout=5_000)
             self._settle()
@@ -208,7 +306,10 @@ class PlaywrightSession:
             radio_sel = f'{selector}[value="{value}"]'
             radio = self.page.query_selector(radio_sel)
             if radio is None:
-                return {"ok": False, "error": f"No radio with value {value!r} for {selector!r}"}
+                return {
+                    "ok": False,
+                    "error": f"No radio with value {value!r} for {selector!r}",
+                }
             radio.click(timeout=3_000)
             return {"ok": True}
         except Exception as exc:
@@ -235,7 +336,9 @@ class PlaywrightSession:
             if submit:
                 submit.click(timeout=5_000)
             else:
-                inp = self.page.query_selector('input[type="text"], input[type="number"]')
+                inp = self.page.query_selector(
+                    'input[type="text"], input[type="number"]'
+                )
                 if inp:
                     inp.press("Enter")
                 else:
@@ -297,7 +400,7 @@ class PlaywrightSession:
             "input, textarea, select, [contenteditable='true']"
         ):
             try:
-                tag = (el.evaluate("el => el.tagName.toLowerCase()") or "input")
+                tag = el.evaluate("el => el.tagName.toLowerCase()") or "input"
                 if tag == "input":
                     ftype = (el.get_attribute("type") or "text").lower()
                 elif tag == "select":
@@ -320,7 +423,9 @@ class PlaywrightSession:
                         continue
                     seen.add(group_sel)
                     options, current_value = [], ""
-                    for r in self.page.query_selector_all(f'input[type="radio"][name="{name}"]'):
+                    for r in self.page.query_selector_all(
+                        f'input[type="radio"][name="{name}"]'
+                    ):
                         try:
                             val = r.get_attribute("value") or ""
                             lbl = self._find_label(r.get_attribute("id") or "", r)
@@ -329,16 +434,18 @@ class PlaywrightSession:
                                 current_value = val
                         except Exception:
                             pass
-                    inputs.append({
-                        "name": name,
-                        "id": fid,
-                        "type": "radio",
-                        "label": self._find_label(fid, el),
-                        "placeholder": "",
-                        "selector": group_sel,
-                        "current_value": current_value,
-                        "options": options,
-                    })
+                    inputs.append(
+                        {
+                            "name": name,
+                            "id": fid,
+                            "type": "radio",
+                            "label": self._find_label(fid, el),
+                            "placeholder": "",
+                            "selector": group_sel,
+                            "current_value": current_value,
+                            "options": options,
+                        }
+                    )
                     continue
 
                 selector = self._build_selector(el, name, fid, ftype)
@@ -352,7 +459,10 @@ class PlaywrightSession:
                         val = (el.input_value() or "")[:80]
                         for opt in el.query_selector_all("option"):
                             try:
-                                ov = opt.get_attribute("value") or (opt.text_content() or "").strip()
+                                ov = (
+                                    opt.get_attribute("value")
+                                    or (opt.text_content() or "").strip()
+                                )
                                 ol = (opt.text_content() or "").strip()
                                 options.append({"value": ov, "label": ol})
                             except Exception:
@@ -402,6 +512,7 @@ class PlaywrightSession:
 
     def _collect_links(self) -> list[dict]:
         from urllib.parse import urlparse
+
         try:
             host = urlparse(self.page.url).netloc
         except Exception:
@@ -420,7 +531,9 @@ class PlaywrightSession:
                 if href in seen:
                     continue
                 seen.add(href)
-                links.append({"href": href, "text": (el.text_content() or "").strip()[:50]})
+                links.append(
+                    {"href": href, "text": (el.text_content() or "").strip()[:50]}
+                )
             except Exception:
                 pass
         return links
@@ -449,7 +562,7 @@ class PlaywrightSession:
         if name:
             return f'[name="{name}"]'
         if fid:
-            return f'#{fid}'
+            return f"#{fid}"
         # No name or id — compute a positional :nth-match() selector so each
         # anonymous input gets a unique, replayable CSS selector.
         try:
@@ -537,7 +650,12 @@ class PlaywrightSession:
                 r = {"ok": False, "error": f"Unknown action: {action.type}"}
             results.append({"action": action.type, "ok": r.get("ok", False)})
             if not r.get("ok", True):
-                return {"ok": False, "failed_at": action.type, "error": r.get("error"), "results": results}
+                return {
+                    "ok": False,
+                    "failed_at": action.type,
+                    "error": r.get("error"),
+                    "results": results,
+                }
         return {"ok": True, "url": self.page.url, "results": results}
 
     # ── Internal ───────────────────────────────────────────────────────────────
@@ -582,6 +700,7 @@ class PlaywrightSession:
 
 # ── Attacker-side out-of-band tools ───────────────────────────────────────────
 
+
 class AttackerTools:
     """
     Host-side tools for out-of-band payload verification.
@@ -595,6 +714,7 @@ class AttackerTools:
 
     def __init__(self, dut_ip: str) -> None:
         import socket
+
         try:
             self._dut_ip = socket.gethostbyname(dut_ip)
         except Exception:
@@ -605,6 +725,7 @@ class AttackerTools:
     def get_attacker_ip(self) -> dict:
         """Return the local IP on the interface facing the DUT."""
         import socket
+
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                 s.connect((self._dut_ip, 80))
@@ -616,6 +737,7 @@ class AttackerTools:
     def start_listener(self, mode: str, port: int = 4444) -> dict:
         """Start tcpdump (mode='icmp') or netcat (mode='tcp') in the background."""
         import shutil
+
         lid = str(self._next_id)
         self._next_id += 1
         lines: list[str] = []
@@ -623,23 +745,41 @@ class AttackerTools:
         if mode == "icmp":
             tcpdump = shutil.which("tcpdump")
             if not tcpdump:
-                return {"ok": False, "error": "tcpdump not found — install it or grant CAP_NET_RAW"}
-            cmd = [tcpdump, "-n", "-l", "-i", "any",
-                   f"icmp and src host {self._dut_ip}"]
+                return {
+                    "ok": False,
+                    "error": "tcpdump not found — install it or grant CAP_NET_RAW",
+                }
+            cmd = [
+                tcpdump,
+                "-n",
+                "-l",
+                "-i",
+                "any",
+                f"icmp and src host {self._dut_ip}",
+            ]
         elif mode == "tcp":
             nc = shutil.which("nc") or shutil.which("ncat") or shutil.which("netcat")
             if not nc:
                 return {"ok": False, "error": "nc/ncat/netcat not found"}
             cmd = [nc, "-lvnp", str(port)]
         else:
-            return {"ok": False, "error": f"unknown mode {mode!r} — use 'icmp' or 'tcp'"}
+            return {
+                "ok": False,
+                "error": f"unknown mode {mode!r} — use 'icmp' or 'tcp'",
+            }
 
         try:
             proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
             )
         except PermissionError:
-            return {"ok": False, "error": f"permission denied running {cmd[0]} — try sudo or grant CAP_NET_RAW"}
+            return {
+                "ok": False,
+                "error": f"permission denied running {cmd[0]} — try sudo or grant CAP_NET_RAW",
+            }
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -650,7 +790,12 @@ class AttackerTools:
         t = threading.Thread(target=_reader, daemon=True)
         t.start()
         self._listeners[lid] = {"proc": proc, "lines": lines, "thread": t}
-        result: dict = {"ok": True, "listener_id": lid, "mode": mode, "cmd": " ".join(cmd)}
+        result: dict = {
+            "ok": True,
+            "listener_id": lid,
+            "mode": mode,
+            "cmd": " ".join(cmd),
+        }
         if mode == "tcp":
             result["port"] = port
         return result
@@ -682,7 +827,12 @@ class AttackerTools:
             pass
         entry["thread"].join(timeout=1)
         lines = entry["lines"]
-        return {"ok": True, "output": lines, "line_count": len(lines), "captured": len(lines) > 0}
+        return {
+            "ok": True,
+            "output": lines,
+            "line_count": len(lines),
+            "captured": len(lines) > 0,
+        }
 
     def run_curl(
         self,
@@ -699,15 +849,20 @@ class AttackerTools:
         header injection, and direct endpoint access with session cookies.
         """
         import shutil
+
         curl = shutil.which("curl")
         if not curl:
             return {"ok": False, "error": "curl not found on PATH"}
 
         cmd = [
-            curl, "-sk",
-            "-X", method.upper(),
-            "--max-time", str(timeout),
-            "-D", "-",
+            curl,
+            "-sk",
+            "-X",
+            method.upper(),
+            "--max-time",
+            str(timeout),
+            "-D",
+            "-",
         ]
 
         if headers:
@@ -772,6 +927,7 @@ class AttackerTools:
 
 # ── BFS portal discovery functions ────────────────────────────────────────────
 
+
 def _is_crawlable_href(href: str) -> bool:
     """
     Return True only if href looks like a real navigable path.
@@ -801,6 +957,7 @@ def _is_safe_url(url: str) -> bool:
     """Return False if the URL path contains a fragment that indicates a destructive action."""
     try:
         from urllib.parse import urlparse
+
         path = urlparse(url).path.lower()
         return not any(kw in path for kw in _DANGER_URL_FRAGMENTS)
     except Exception:
@@ -923,13 +1080,17 @@ def discover_portal_urls(
 
     _log.info(
         "discover_portal_urls: BFS complete — %d page(s) discovered from %s",
-        len(ordered), start_url,
+        len(ordered),
+        start_url,
     )
     return ordered
 
 
-def _bfs_collect_href_links(page, page_url: str, netloc: str, visited: set) -> list[str]:
+def _bfs_collect_href_links(
+    page, page_url: str, netloc: str, visited: set
+) -> list[str]:
     from urllib.parse import urljoin, urlparse
+
     found: list[str] = []
     seen: set[str] = set()
     for a in page.query_selector_all("a[href]"):
@@ -955,7 +1116,9 @@ def _bfs_collect_href_links(page, page_url: str, netloc: str, visited: set) -> l
     return found
 
 
-def _bfs_collect_hover_urls(page, page_url: str, netloc: str, visited: set) -> list[str]:
+def _bfs_collect_hover_urls(
+    page, page_url: str, netloc: str, visited: set
+) -> list[str]:
     """Hover each nav trigger and collect hrefs revealed that weren't previously visible."""
     from urllib.parse import urljoin, urlparse
 
@@ -999,7 +1162,11 @@ def _bfs_collect_hover_urls(page, page_url: str, netloc: str, visited: set) -> l
                         abs_href = urljoin(page_url, href).split("#")[0]
                         if not _is_safe_url(abs_href):
                             continue
-                        if abs_href in seen or abs_href in initially_visible or abs_href in visited:
+                        if (
+                            abs_href in seen
+                            or abs_href in initially_visible
+                            or abs_href in visited
+                        ):
                             continue
                         p = urlparse(abs_href)
                         if (
@@ -1017,7 +1184,9 @@ def _bfs_collect_hover_urls(page, page_url: str, netloc: str, visited: set) -> l
     return new_urls
 
 
-def _bfs_collect_js_click_urls(page, page_url: str, netloc: str, visited: set) -> list[str]:
+def _bfs_collect_js_click_urls(
+    page, page_url: str, netloc: str, visited: set
+) -> list[str]:
     """Click JS-driven nav elements (href="#", javascript:void, bare buttons) and collect URL changes."""
     from urllib.parse import urlparse
 
@@ -1094,7 +1263,9 @@ BASE_TOOLS: list[dict] = [
         "description": "Navigate to a URL. Returns the new page snapshot with all visible inputs, tabs, and links.",
         "input_schema": {
             "type": "object",
-            "properties": {"url": {"type": "string", "description": "Absolute URL to navigate to"}},
+            "properties": {
+                "url": {"type": "string", "description": "Absolute URL to navigate to"}
+            },
             "required": ["url"],
         },
     },
@@ -1107,8 +1278,14 @@ BASE_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "selector": {"type": "string", "description": "CSS selector of the element to click"},
-                "description": {"type": "string", "description": "Human-readable label for this click (recorded in click_path)"},
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector of the element to click",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Human-readable label for this click (recorded in click_path)",
+                },
             },
             "required": ["selector", "description"],
         },
@@ -1118,7 +1295,12 @@ BASE_TOOLS: list[dict] = [
         "description": "Hover over an element to trigger dropdown or tooltip visibility.",
         "input_schema": {
             "type": "object",
-            "properties": {"selector": {"type": "string", "description": "CSS selector of element to hover"}},
+            "properties": {
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector of element to hover",
+                }
+            },
             "required": ["selector"],
         },
     },
@@ -1133,7 +1315,10 @@ BASE_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "selector": {"type": "string", "description": "CSS selector of the input field"},
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector of the input field",
+                },
                 "value": {"type": "string", "description": "Value to fill"},
             },
             "required": ["selector", "value"],
@@ -1145,7 +1330,10 @@ BASE_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "form_selector": {"type": "string", "description": "CSS selector of the form (default: 'form')"},
+                "form_selector": {
+                    "type": "string",
+                    "description": "CSS selector of the form (default: 'form')",
+                },
             },
             "required": [],
         },
@@ -1165,8 +1353,14 @@ BASE_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "selector": {"type": "string", "description": "CSS selector of the <select> or radio group"},
-                "value": {"type": "string", "description": "The option value to select"},
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector of the <select> or radio group",
+                },
+                "value": {
+                    "type": "string",
+                    "description": "The option value to select",
+                },
             },
             "required": ["selector", "value"],
         },
@@ -1183,20 +1377,38 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "page_url": {"type": "string", "description": "URL of the page this field belongs to"},
-                "selector": {"type": "string", "description": "CSS selector ([name='x'] or #id preferred)"},
+                "page_url": {
+                    "type": "string",
+                    "description": "URL of the page this field belongs to",
+                },
+                "selector": {
+                    "type": "string",
+                    "description": "CSS selector ([name='x'] or #id preferred)",
+                },
                 "name": {"type": "string", "description": "HTML name attribute"},
                 "field_id": {"type": "string", "description": "HTML id attribute"},
-                "field_type": {"type": "string", "description": "text, number, email, textarea, select, etc."},
-                "label": {"type": "string", "description": "Visible label text for this field"},
-                "context": {"type": "string", "description": "Section or tab this field is in (e.g. 'Wireless > Security tab')"},
+                "field_type": {
+                    "type": "string",
+                    "description": "text, number, email, textarea, select, etc.",
+                },
+                "label": {
+                    "type": "string",
+                    "description": "Visible label text for this field",
+                },
+                "context": {
+                    "type": "string",
+                    "description": "Section or tab this field is in (e.g. 'Wireless > Security tab')",
+                },
                 "click_path": {
                     "type": "array",
                     "description": "Ordered list of actions from home page to reach this field",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "type": {"type": "string", "enum": ["navigate", "click", "hover", "wait"]},
+                            "type": {
+                                "type": "string",
+                                "enum": ["navigate", "click", "hover", "wait"],
+                            },
                             "selector": {"type": "string"},
                             "url": {"type": "string"},
                             "description": {"type": "string"},
@@ -1204,7 +1416,10 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
                         "required": ["type"],
                     },
                 },
-                "current_value": {"type": "string", "description": "Pre-filled value if any"},
+                "current_value": {
+                    "type": "string",
+                    "description": "Pre-filled value if any",
+                },
                 "form_action": {"type": "string", "description": "Form action URL"},
                 "form_id": {
                     "type": "string",
@@ -1226,7 +1441,15 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
                     },
                 },
             },
-            "required": ["page_url", "selector", "name", "field_type", "label", "context", "click_path"],
+            "required": [
+                "page_url",
+                "selector",
+                "name",
+                "field_type",
+                "label",
+                "context",
+                "click_path",
+            ],
         },
     },
     {
@@ -1241,15 +1464,24 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "page_url": {"type": "string", "description": "URL of the page containing the password change form"},
-                "form_selector": {"type": "string", "description": "CSS selector of the form element, if identifiable (e.g. 'form#change-pw', 'form'). Leave empty if not determinable."},
+                "page_url": {
+                    "type": "string",
+                    "description": "URL of the page containing the password change form",
+                },
+                "form_selector": {
+                    "type": "string",
+                    "description": "CSS selector of the form element, if identifiable (e.g. 'form#change-pw', 'form'). Leave empty if not determinable.",
+                },
                 "click_path": {
                     "type": "array",
                     "description": "Ordered list of actions from the home page to reach this form",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "type": {"type": "string", "enum": ["navigate", "click", "hover", "wait"]},
+                            "type": {
+                                "type": "string",
+                                "enum": ["navigate", "click", "hover", "wait"],
+                            },
                             "selector": {"type": "string"},
                             "url": {"type": "string"},
                             "description": {"type": "string"},
@@ -1266,7 +1498,12 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
         "description": "Signal that you have finished exploring the portal. Call when all pages and tabs have been visited.",
         "input_schema": {
             "type": "object",
-            "properties": {"notes": {"type": "string", "description": "Any observations worth noting"}},
+            "properties": {
+                "notes": {
+                    "type": "string",
+                    "description": "Any observations worth noting",
+                }
+            },
             "required": [],
         },
     },
@@ -1296,12 +1533,27 @@ TESTING_EXTRA_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "field_index": {"type": "integer", "description": "Index of the field tested"},
-                "payload_used": {"type": "string", "description": "The exact payload string submitted"},
-                "reasoning": {"type": "string", "description": "Why you chose this payload for this field"},
-                "response_excerpt": {"type": "string", "description": "Relevant portion of the response"},
+                "field_index": {
+                    "type": "integer",
+                    "description": "Index of the field tested",
+                },
+                "payload_used": {
+                    "type": "string",
+                    "description": "The exact payload string submitted",
+                },
+                "reasoning": {
+                    "type": "string",
+                    "description": "Why you chose this payload for this field",
+                },
+                "response_excerpt": {
+                    "type": "string",
+                    "description": "Relevant portion of the response",
+                },
                 "verdict": {"type": "string", "enum": ["FAIL", "PARTIAL", "PASS"]},
-                "evidence": {"type": "string", "description": "Specific evidence supporting the verdict"},
+                "evidence": {
+                    "type": "string",
+                    "description": "Specific evidence supporting the verdict",
+                },
                 "verification_method": {
                     "type": "string",
                     "description": (
@@ -1314,7 +1566,15 @@ TESTING_EXTRA_TOOLS: list[dict] = [
                     ),
                 },
             },
-            "required": ["field_index", "payload_used", "reasoning", "response_excerpt", "verdict", "evidence", "verification_method"],
+            "required": [
+                "field_index",
+                "payload_used",
+                "reasoning",
+                "response_excerpt",
+                "verdict",
+                "evidence",
+                "verification_method",
+            ],
         },
     },
     {
@@ -1373,7 +1633,10 @@ ATTACKER_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "listener_id": {"type": "string", "description": "ID returned by start_listener"},
+                "listener_id": {
+                    "type": "string",
+                    "description": "ID returned by start_listener",
+                },
             },
             "required": ["listener_id"],
         },
@@ -1384,7 +1647,10 @@ ATTACKER_TOOLS: list[dict] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "listener_id": {"type": "string", "description": "ID returned by start_listener"},
+                "listener_id": {
+                    "type": "string",
+                    "description": "ID returned by start_listener",
+                },
             },
             "required": ["listener_id"],
         },
@@ -1413,7 +1679,15 @@ ATTACKER_TOOLS: list[dict] = [
                 },
                 "method": {
                     "type": "string",
-                    "enum": ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH"],
+                    "enum": [
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "DELETE",
+                        "HEAD",
+                        "OPTIONS",
+                        "PATCH",
+                    ],
                     "description": "HTTP method (default: GET)",
                 },
                 "headers": {

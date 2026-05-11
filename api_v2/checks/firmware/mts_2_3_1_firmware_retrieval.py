@@ -20,37 +20,59 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 HASH_ALGORITHMS = {
-    "$1$":  ("MD5",                               "CRITICAL"),
-    "$2$":  ("Blowfish/bcrypt",                   "INFO"),
-    "$2a$": ("bcrypt",                            "INFO"),
-    "$2b$": ("bcrypt",                            "INFO"),
-    "$5$":  ("SHA-256",                           "MEDIUM"),
-    "$6$":  ("SHA-512",                           "LOW"),
-    "$y$":  ("yescrypt",                          "INFO"),
-    "$7$":  ("scrypt",                            "INFO"),
-    "!":    ("Locked/disabled",                   "INFO"),
-    "*":    ("Locked/disabled",                   "INFO"),
-    "x":    ("Shadow password",                   "INFO"),
-    "":     ("Empty password — NO AUTH REQUIRED", "CRITICAL"),
+    "$1$": ("MD5", "CRITICAL"),
+    "$2$": ("Blowfish/bcrypt", "INFO"),
+    "$2a$": ("bcrypt", "INFO"),
+    "$2b$": ("bcrypt", "INFO"),
+    "$5$": ("SHA-256", "MEDIUM"),
+    "$6$": ("SHA-512", "LOW"),
+    "$y$": ("yescrypt", "INFO"),
+    "$7$": ("scrypt", "INFO"),
+    "!": ("Locked/disabled", "INFO"),
+    "*": ("Locked/disabled", "INFO"),
+    "x": ("Shadow password", "INFO"),
+    "": ("Empty password — NO AUTH REQUIRED", "CRITICAL"),
 }
 
 _CREDENTIAL_PATTERNS = re.compile(
-    r'(?i)(password|passwd|secret|api[_\-]?key|auth[_\-]?token|access[_\-]?token'
+    r"(?i)(password|passwd|secret|api[_\-]?key|auth[_\-]?token|access[_\-]?token"
     r'|private[_\-]?key|credential)\s*[=:]\s*["\']?(?P<value>\S+)',
 )
 
 _SKIP_EXTENSIONS = {
-    ".o", ".so", ".a", ".ko", ".elf", ".bin", ".img", ".gz", ".xz",
-    ".bz2", ".lzma", ".zst", ".zip", ".tar", ".cpio", ".squashfs",
-    ".jpg", ".jpeg", ".png", ".gif", ".ico", ".svg",
-    ".ttf", ".otf", ".woff", ".woff2",
-    ".pyc", ".pyo",
+    ".o",
+    ".so",
+    ".a",
+    ".ko",
+    ".elf",
+    ".bin",
+    ".img",
+    ".gz",
+    ".xz",
+    ".bz2",
+    ".lzma",
+    ".zst",
+    ".zip",
+    ".tar",
+    ".cpio",
+    ".squashfs",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".ico",
+    ".svg",
+    ".ttf",
+    ".otf",
+    ".woff",
+    ".woff2",
+    ".pyc",
+    ".pyo",
 }
 
 _PRIVATE_KEY_NAMES = re.compile(
-    r'(?i)(id_rsa|id_dsa|id_ecdsa|id_ed25519|\.pem|\.key|\.p12|\.pfx|\.jks|private)'
+    r"(?i)(id_rsa|id_dsa|id_ecdsa|id_ed25519|\.pem|\.key|\.p12|\.pfx|\.jks|private)"
 )
 
 
@@ -85,7 +107,11 @@ class FirmwareRetrievalCheck(AuditCheck):
 
         firmware_dir: str | None = None
         if firmware_path:
-            outcome.add_evidence("firmware_path", f"Firmware binary provided at: {firmware_path}", source=self.check_id)
+            outcome.add_evidence(
+                "firmware_path",
+                f"Firmware binary provided at: {firmware_path}",
+                source=self.check_id,
+            )
             outcome.add_test_step("Firmware source", firmware_path)
             firmware_dir = self._extract_with_binwalk(firmware_path, outcome)
         else:
@@ -95,7 +121,9 @@ class FirmwareRetrievalCheck(AuditCheck):
                 "Options: UART/JTAG extraction, vendor download portal, or network capture during OTA update.",
                 source=self.check_id,
             )
-            outcome.add_test_step("Firmware retrieval", "No firmware_path provided", "MANUAL")
+            outcome.add_test_step(
+                "Firmware retrieval", "No firmware_path provided", "MANUAL"
+            )
 
         outcome.add_evidence(
             "retrieval_steps",
@@ -140,28 +168,56 @@ class FirmwareRetrievalCheck(AuditCheck):
 
         return outcome
 
-    def _extract_with_binwalk(self, firmware_path: str, outcome: CheckOutcome) -> str | None:
+    def _extract_with_binwalk(
+        self, firmware_path: str, outcome: CheckOutcome
+    ) -> str | None:
         out_dir = tempfile.mkdtemp(prefix="verity_fw_")
         cmd = ["binwalk3", "--extract", "--directory", out_dir, firmware_path]
         outcome.add_test_step("binwalk3 extract", f"Running: {' '.join(cmd)}")
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
             if result.stdout:
-                outcome.add_evidence("binwalk_output", f"binwalk3 output (truncated): {result.stdout[:2000]}", source="binwalk3")
+                outcome.add_evidence(
+                    "binwalk_output",
+                    f"binwalk3 output (truncated): {result.stdout[:2000]}",
+                    source="binwalk3",
+                )
             if result.returncode != 0:
-                outcome.add_evidence("binwalk_error", f"binwalk3 exited {result.returncode}: {result.stderr[:500]}", source="binwalk3")
+                outcome.add_evidence(
+                    "binwalk_error",
+                    f"binwalk3 exited {result.returncode}: {result.stderr[:500]}",
+                    source="binwalk3",
+                )
             extracted = self._find_extracted_root(out_dir)
             if extracted:
-                outcome.add_evidence("extracted_root", f"Extracted filesystem root: {extracted}", source="binwalk3")
+                outcome.add_evidence(
+                    "extracted_root",
+                    f"Extracted filesystem root: {extracted}",
+                    source="binwalk3",
+                )
             else:
-                outcome.add_evidence("no_fs", "binwalk3 ran but found no recognisable filesystem", source="binwalk3")
+                outcome.add_evidence(
+                    "no_fs",
+                    "binwalk3 ran but found no recognisable filesystem",
+                    source="binwalk3",
+                )
             return extracted
         except FileNotFoundError:
-            outcome.add_evidence("binwalk_missing", "binwalk3 not found — install with: pip install binwalk3", source=self.check_id)
+            outcome.add_evidence(
+                "binwalk_missing",
+                "binwalk3 not found — install with: pip install binwalk3",
+                source=self.check_id,
+            )
         except subprocess.TimeoutExpired:
-            outcome.add_evidence("binwalk_timeout", "binwalk3 extraction timed out (300 s)", source=self.check_id)
+            outcome.add_evidence(
+                "binwalk_timeout",
+                "binwalk3 extraction timed out (300 s)",
+                source=self.check_id,
+            )
         except Exception as exc:
-            outcome.add_evidence("binwalk_exc", f"binwalk3 extraction error: {exc}", source=self.check_id)
+            outcome.add_evidence(
+                "binwalk_exc", f"binwalk3 extraction error: {exc}", source=self.check_id
+            )
         return None
 
     @staticmethod
@@ -177,7 +233,10 @@ class FirmwareRetrievalCheck(AuditCheck):
 
     def _scan_credentials(self, firmware_dir: str, outcome: CheckOutcome) -> None:
         shadow_entries = self._find_and_parse_shadow(firmware_dir)
-        outcome.add_test_step(f"Scan {firmware_dir}/etc/shadow", f"Found {len(shadow_entries)} shadow entries")
+        outcome.add_test_step(
+            f"Scan {firmware_dir}/etc/shadow",
+            f"Found {len(shadow_entries)} shadow entries",
+        )
 
         for username, entry in shadow_entries.items():
             assessment = self._assess_hash(entry["hash"])
@@ -187,23 +246,37 @@ class FirmwareRetrievalCheck(AuditCheck):
                     f"{assessment['algorithm']} ({assessment['severity']})"
                 )
             elif assessment["algorithm"]:
-                outcome.add_evidence("hash_ok", f"Account '{username}' hash algorithm: {assessment['algorithm']}", source="shadow")
+                outcome.add_evidence(
+                    "hash_ok",
+                    f"Account '{username}' hash algorithm: {assessment['algorithm']}",
+                    source="shadow",
+                )
 
         if shadow_entries:
-            outcome.add_evidence("shadow_scanned", f"Scanned /etc/shadow: {len(shadow_entries)} entries", source="shadow")
+            outcome.add_evidence(
+                "shadow_scanned",
+                f"Scanned /etc/shadow: {len(shadow_entries)} entries",
+                source="shadow",
+            )
 
         key_files = self._find_private_keys(firmware_dir)
         for path in key_files:
             outcome.add_issue(f"Private key material found: {path}")
         if key_files:
-            outcome.add_evidence("key_files", f"Private key files found: {len(key_files)}", source="fs")
+            outcome.add_evidence(
+                "key_files", f"Private key files found: {len(key_files)}", source="fs"
+            )
 
         hardcoded = self._scan_hardcoded_credentials(firmware_dir)
         for path, matches in hardcoded.items():
             for match in matches:
                 outcome.add_issue(f"Possible hardcoded credential in {path}: {match}")
         if hardcoded:
-            outcome.add_evidence("hardcoded", f"Files with possible hardcoded credentials: {len(hardcoded)}", source="fs")
+            outcome.add_evidence(
+                "hardcoded",
+                f"Files with possible hardcoded credentials: {len(hardcoded)}",
+                source="fs",
+            )
 
     def _find_and_parse_shadow(self, firmware_dir: str) -> dict[str, dict]:
         for root, _dirs, files in os.walk(firmware_dir):
@@ -248,8 +321,16 @@ class FirmwareRetrievalCheck(AuditCheck):
                     for m in _CREDENTIAL_PATTERNS.finditer(content):
                         value = m.group("value").strip("\"'")
                         if len(value) >= 4 and value.lower() not in (
-                            "true", "false", "none", "null", "yes", "no",
-                            "changeme", "placeholder", "example", "todo",
+                            "true",
+                            "false",
+                            "none",
+                            "null",
+                            "yes",
+                            "no",
+                            "changeme",
+                            "placeholder",
+                            "example",
+                            "todo",
                         ):
                             matches.append(m.group(0)[:80])
                     if matches:
@@ -281,14 +362,23 @@ class FirmwareRetrievalCheck(AuditCheck):
     @staticmethod
     def _assess_hash(hash_str: str) -> dict:
         if not hash_str:
-            return {"algorithm": "Empty password (no authentication)", "severity": "CRITICAL"}
+            return {
+                "algorithm": "Empty password (no authentication)",
+                "severity": "CRITICAL",
+            }
         if hash_str in ("!", "!!", "*"):
             return {"algorithm": "Locked/disabled", "severity": "INFO"}
         if hash_str == "x":
-            return {"algorithm": "Shadow password (see /etc/shadow)", "severity": "INFO"}
+            return {
+                "algorithm": "Shadow password (see /etc/shadow)",
+                "severity": "INFO",
+            }
         for prefix, (algo, sev) in HASH_ALGORITHMS.items():
             if hash_str.startswith(prefix):
                 return {"algorithm": algo, "severity": sev}
         if len(hash_str) == 13:
             return {"algorithm": "DES crypt (deprecated)", "severity": "CRITICAL"}
-        return {"algorithm": f"Unknown format ({hash_str[:8]}...)", "severity": "MEDIUM"}
+        return {
+            "algorithm": f"Unknown format ({hash_str[:8]}...)",
+            "severity": "MEDIUM",
+        }

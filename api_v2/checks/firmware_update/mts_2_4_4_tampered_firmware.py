@@ -17,7 +17,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 DUMMY_FIRMWARE_PAYLOADS = [
     b"\x00" * 64,
     b"AAAA" * 16,
@@ -26,12 +25,20 @@ DUMMY_FIRMWARE_PAYLOADS = [
 ]
 
 ACCEPTED_INDICATORS = [
-    "upgrade", "flashing", "updating", "rebooting", "success",
-    "uploading", "in progress", "please wait",
+    "upgrade",
+    "flashing",
+    "updating",
+    "rebooting",
+    "success",
+    "uploading",
+    "in progress",
+    "please wait",
 ]
 
 CSRF_FIELD_PATTERNS = [
-    re.compile(r'name=["\'](_?csrf_?token|_?token|authenticity_token)["\']', re.IGNORECASE),
+    re.compile(
+        r'name=["\'](_?csrf_?token|_?token|authenticity_token)["\']', re.IGNORECASE
+    ),
     re.compile(r"csrf.token", re.IGNORECASE),
     re.compile(r"X-CSRF-Token", re.IGNORECASE),
 ]
@@ -100,9 +107,14 @@ class TamperedFirmwareCheck(AuditCheck):
         try:
             import requests
             from urllib3.exceptions import InsecureRequestWarning
+
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
         except ImportError:
-            outcome.add_evidence("no_requests", "requests library not available — install with: pip install requests", source=self.check_id)
+            outcome.add_evidence(
+                "no_requests",
+                "requests library not available — install with: pip install requests",
+                source=self.check_id,
+            )
             outcome.result = CheckResult.MANUAL
             return outcome
 
@@ -125,8 +137,13 @@ class TamperedFirmwareCheck(AuditCheck):
 
         if username and password:
             self._test_authenticated_rejection(
-                upload_url, upload_url, username, password,
-                tampered_firmware_path, requests, outcome,
+                upload_url,
+                upload_url,
+                username,
+                password,
+                tampered_firmware_path,
+                requests,
+                outcome,
             )
         else:
             outcome.add_evidence(
@@ -146,64 +163,144 @@ class TamperedFirmwareCheck(AuditCheck):
         self._add_remediation(outcome)
         return outcome
 
-    def _test_unauthenticated_upload(self, upload_url: str, requests, outcome: CheckOutcome) -> None:
+    def _test_unauthenticated_upload(
+        self, upload_url: str, requests, outcome: CheckOutcome
+    ) -> None:
         payload = DUMMY_FIRMWARE_PAYLOADS[0]
         try:
             r = requests.post(
                 upload_url,
-                files={"firmware": ("firmware.bin", io.BytesIO(payload), "application/octet-stream")},
-                timeout=6, verify=False, allow_redirects=False,
+                files={
+                    "firmware": (
+                        "firmware.bin",
+                        io.BytesIO(payload),
+                        "application/octet-stream",
+                    )
+                },
+                timeout=6,
+                verify=False,
+                allow_redirects=False,
             )
             if r.status_code in (401, 403):
-                outcome.add_evidence("unauth_rejected", f"Unauthenticated upload correctly rejected: HTTP {r.status_code} ✓", source="http")
-                outcome.add_test_step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP {r.status_code}", "PASS — auth required")
+                outcome.add_evidence(
+                    "unauth_rejected",
+                    f"Unauthenticated upload correctly rejected: HTTP {r.status_code} ✓",
+                    source="http",
+                )
+                outcome.add_test_step(
+                    f"POST {upload_url} [no auth, dummy firmware]",
+                    f"HTTP {r.status_code}",
+                    "PASS — auth required",
+                )
             elif r.status_code == 302:
                 loc = r.headers.get("Location", "")
                 if any(kw in loc.lower() for kw in ["login", "auth", "signin"]):
-                    outcome.add_evidence("unauth_redirect", f"Unauthenticated upload redirected to login ({loc}) ✓", source="http")
-                    outcome.add_test_step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP 302 → {loc}", "PASS — redirects to login")
+                    outcome.add_evidence(
+                        "unauth_redirect",
+                        f"Unauthenticated upload redirected to login ({loc}) ✓",
+                        source="http",
+                    )
+                    outcome.add_test_step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        f"HTTP 302 → {loc}",
+                        "PASS — redirects to login",
+                    )
                 else:
-                    outcome.add_issue(f"Unauthenticated upload redirected to {loc} — verify this is a login redirect, not silent acceptance")
-                    outcome.add_test_step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP 302 → {loc}", "WARNING — verify redirect target")
+                    outcome.add_issue(
+                        f"Unauthenticated upload redirected to {loc} — verify this is a login redirect, not silent acceptance"
+                    )
+                    outcome.add_test_step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        f"HTTP 302 → {loc}",
+                        "WARNING — verify redirect target",
+                    )
             elif r.status_code == 200:
                 body = r.text.lower()
                 if any(ind in body for ind in ACCEPTED_INDICATORS):
-                    outcome.add_issue("Unauthenticated firmware upload appears ACCEPTED (HTTP 200) — firmware upload endpoint must require authentication")
-                    outcome.add_test_step(f"POST {upload_url} [no auth, dummy firmware]", "HTTP 200 — acceptance indicators in response", "FAIL — upload accepted without auth")
+                    outcome.add_issue(
+                        "Unauthenticated firmware upload appears ACCEPTED (HTTP 200) — firmware upload endpoint must require authentication"
+                    )
+                    outcome.add_test_step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        "HTTP 200 — acceptance indicators in response",
+                        "FAIL — upload accepted without auth",
+                    )
                 else:
-                    outcome.add_evidence("unauth_200", "Unauthenticated upload returned HTTP 200 but body does not indicate acceptance — manual verification recommended", source="http")
-                    outcome.add_test_step(f"POST {upload_url} [no auth, dummy firmware]", "HTTP 200 — no acceptance indicators", "INCONCLUSIVE")
+                    outcome.add_evidence(
+                        "unauth_200",
+                        "Unauthenticated upload returned HTTP 200 but body does not indicate acceptance — manual verification recommended",
+                        source="http",
+                    )
+                    outcome.add_test_step(
+                        f"POST {upload_url} [no auth, dummy firmware]",
+                        "HTTP 200 — no acceptance indicators",
+                        "INCONCLUSIVE",
+                    )
             else:
-                outcome.add_evidence("unauth_other", f"Unauthenticated upload returned HTTP {r.status_code} — manual verification required", source="http")
-                outcome.add_test_step(f"POST {upload_url} [no auth, dummy firmware]", f"HTTP {r.status_code}", "INCONCLUSIVE")
+                outcome.add_evidence(
+                    "unauth_other",
+                    f"Unauthenticated upload returned HTTP {r.status_code} — manual verification required",
+                    source="http",
+                )
+                outcome.add_test_step(
+                    f"POST {upload_url} [no auth, dummy firmware]",
+                    f"HTTP {r.status_code}",
+                    "INCONCLUSIVE",
+                )
         except Exception as exc:
-            outcome.add_evidence("unauth_error", f"Unauthenticated upload test inconclusive: {exc}", source="http")
+            outcome.add_evidence(
+                "unauth_error",
+                f"Unauthenticated upload test inconclusive: {exc}",
+                source="http",
+            )
 
     def _check_csrf(self, upload_url: str, requests, outcome: CheckOutcome) -> None:
         try:
             r = requests.get(upload_url, timeout=5, verify=False)
-            outcome.add_test_step(f"GET {upload_url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}")
+            outcome.add_test_step(
+                f"GET {upload_url}",
+                f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:500]}",
+            )
             has_csrf = any(p.search(r.text) for p in CSRF_FIELD_PATTERNS)
             if has_csrf:
-                outcome.add_evidence("csrf_ok", "CSRF token found on firmware upload form ✓", source="http")
+                outcome.add_evidence(
+                    "csrf_ok",
+                    "CSRF token found on firmware upload form ✓",
+                    source="http",
+                )
             else:
-                outcome.add_issue("No CSRF token detected on firmware upload form — upload endpoint may be vulnerable to cross-site request forgery")
+                outcome.add_issue(
+                    "No CSRF token detected on firmware upload form — upload endpoint may be vulnerable to cross-site request forgery"
+                )
         except Exception as exc:
             outcome.add_test_step(f"GET {upload_url}", f"Exception: {exc}")
-            outcome.add_evidence("csrf_error", f"CSRF check inconclusive: {exc}", source="http")
+            outcome.add_evidence(
+                "csrf_error", f"CSRF check inconclusive: {exc}", source="http"
+            )
 
-    def _check_http_methods(self, upload_url: str, requests, outcome: CheckOutcome) -> None:
+    def _check_http_methods(
+        self, upload_url: str, requests, outcome: CheckOutcome
+    ) -> None:
         for method in ("GET", "DELETE", "TRACE"):
             try:
                 r = requests.request(method, upload_url, timeout=4, verify=False)
-                outcome.add_test_step(f"{method} {upload_url}", f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:200]}")
+                outcome.add_test_step(
+                    f"{method} {upload_url}",
+                    f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:200]}",
+                )
                 if method == "TRACE" and r.status_code == 200:
-                    outcome.add_issue("HTTP TRACE enabled on firmware upload endpoint — disable TRACE to prevent XST (Cross-Site Tracing)")
+                    outcome.add_issue(
+                        "HTTP TRACE enabled on firmware upload endpoint — disable TRACE to prevent XST (Cross-Site Tracing)"
+                    )
                 elif method == "DELETE" and r.status_code == 200:
-                    outcome.add_issue("HTTP DELETE accepted on firmware upload endpoint — restrict to POST only")
+                    outcome.add_issue(
+                        "HTTP DELETE accepted on firmware upload endpoint — restrict to POST only"
+                    )
             except Exception as exc:
                 outcome.add_test_step(f"{method} {upload_url}", f"Exception: {exc}")
-        outcome.add_evidence("methods_checked", "HTTP method restriction check complete", source="http")
+        outcome.add_evidence(
+            "methods_checked", "HTTP method restriction check complete", source="http"
+        )
 
     def _test_authenticated_rejection(
         self,
@@ -226,7 +323,11 @@ class TamperedFirmwareCheck(AuditCheck):
             )
             return
 
-        outcome.add_evidence("auth_ok", f"Authenticated as '{username}' for tampered firmware rejection test", source="http")
+        outcome.add_evidence(
+            "auth_ok",
+            f"Authenticated as '{username}' for tampered firmware rejection test",
+            source="http",
+        )
 
         # Use the user-supplied tampered firmware if available; fall back to dummy payloads.
         if tampered_firmware_path:
@@ -239,24 +340,43 @@ class TamperedFirmwareCheck(AuditCheck):
                     source=self.check_id,
                 )
             except Exception as exc:
-                outcome.add_evidence("tampered_fw_error", f"Could not read tampered_firmware file: {exc} — falling back to dummy payloads", source=self.check_id)
-                payloads = [(p, f"dummy payload #{i}") for i, p in enumerate(DUMMY_FIRMWARE_PAYLOADS)]
+                outcome.add_evidence(
+                    "tampered_fw_error",
+                    f"Could not read tampered_firmware file: {exc} — falling back to dummy payloads",
+                    source=self.check_id,
+                )
+                payloads = [
+                    (p, f"dummy payload #{i}")
+                    for i, p in enumerate(DUMMY_FIRMWARE_PAYLOADS)
+                ]
         else:
-            payloads = [(p, f"dummy payload #{i}") for i, p in enumerate(DUMMY_FIRMWARE_PAYLOADS)]
+            payloads = [
+                (p, f"dummy payload #{i}")
+                for i, p in enumerate(DUMMY_FIRMWARE_PAYLOADS)
+            ]
 
         for payload, label in payloads:
             try:
                 r = session.post(
                     upload_url,
-                    files={"firmware": ("firmware.bin", io.BytesIO(payload), "application/octet-stream")},
-                    timeout=8, allow_redirects=False,
+                    files={
+                        "firmware": (
+                            "firmware.bin",
+                            io.BytesIO(payload),
+                            "application/octet-stream",
+                        )
+                    },
+                    timeout=8,
+                    allow_redirects=False,
                 )
                 body = r.text.lower()
                 outcome.add_test_step(
                     f"POST {upload_url} [{label}]",
                     f"HTTP {r.status_code} ({len(r.content)} bytes)\n{r.text[:300]}",
                 )
-                if r.status_code == 200 and any(ind in body for ind in ACCEPTED_INDICATORS):
+                if r.status_code == 200 and any(
+                    ind in body for ind in ACCEPTED_INDICATORS
+                ):
                     outcome.add_issue(
                         f"Device ACCEPTED {label} (HTTP 200) — "
                         "firmware integrity verification is not enforced before upload acceptance"
@@ -269,7 +389,11 @@ class TamperedFirmwareCheck(AuditCheck):
                     )
                 break
             except Exception as exc:
-                outcome.add_evidence("auth_error", f"Authenticated rejection test inconclusive: {exc}", source="http")
+                outcome.add_evidence(
+                    "auth_error",
+                    f"Authenticated rejection test inconclusive: {exc}",
+                    source="http",
+                )
                 break
 
     @staticmethod
@@ -280,13 +404,16 @@ class TamperedFirmwareCheck(AuditCheck):
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
                     action = base + ("" if action.startswith("/") else "/") + action
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE,
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

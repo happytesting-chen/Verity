@@ -191,7 +191,6 @@ Success indicators: SQL error strings in the response ("syntax error", "mysql_fe
 time-delay ≥5 s confirmed against baseline.
 
 Do NOT target network diagnostic fields (those are for cmdi).""",
-
     "cmdi": """\
 Command injection targets: network diagnostic inputs — ping target, traceroute destination, \
 DNS lookup, nslookup host, any field labeled "IP address", "hostname", "server", "gateway", \
@@ -240,7 +239,6 @@ In verification_method, describe exactly what was captured: \
 "no OOB confirmation after 4 payloads and 3 listener checks".
 
 Do NOT target configuration text fields (those are for xss).""",
-
     "xss": """\
 Stored XSS targets: any configuration text field whose value will be displayed back in the UI — \
 device name, SSID, hostname, contact, location, description, label, alias, remark, AP name.
@@ -288,7 +286,6 @@ dialog.type is set, or onerror/onload attribute appears unescaped in the DOM.
 In verification_method, be specific: "get_response() contained '<verity-xss-probe>' unencoded \
 in page source", "page title was 'VERITY-XSS' after get_snapshot()", "dialog triggered with \
 alert()", or "probe was HTML-encoded as &lt;verity-xss-probe&gt; — no XSS".""",
-
     "auth_bypass": """\
 Auth bypass targets: any page or action URL that should require authentication.
 Test strategy: try accessing protected pages directly without authentication, and try appending \
@@ -314,23 +311,35 @@ def build_vuln_test_prompt(vuln_type: str, fields: list, field_map_text: str) ->
 
 
 def _field_attr(f, attr: str, default: str = "") -> str:
-    return getattr(f, attr, None) or (f.get(attr, default) if isinstance(f, dict) else default)
+    return getattr(f, attr, None) or (
+        f.get(attr, default) if isinstance(f, dict) else default
+    )
 
 
 def format_field_map(fields: list) -> str:
     """Format an ExplorationReport field list for inclusion in the testing prompt."""
+
     def _path(f) -> str:
-        click_path = f.to_dict()["click_path"] if hasattr(f, "to_dict") else f.get("click_path", [])
-        return " → ".join(
-            a.get("description") or a.get("type", "?") for a in click_path
-        ) or "(direct — no clicks needed)"
+        click_path = (
+            f.to_dict()["click_path"]
+            if hasattr(f, "to_dict")
+            else f.get("click_path", [])
+        )
+        return (
+            " → ".join(a.get("description") or a.get("type", "?") for a in click_path)
+            or "(direct — no clicks needed)"
+        )
 
     def _options(f) -> str:
         opts = _field_attr(f, "options") or []
         if not opts:
             return ""
         rendered = ", ".join(
-            f"{o.get('value', '?')} ({o.get('label', '')})" if o.get("label") and o.get("label") != o.get("value") else o.get("value", "?")
+            (
+                f"{o.get('value', '?')} ({o.get('label', '')})"
+                if o.get("label") and o.get("label") != o.get("value")
+                else o.get("value", "?")
+            )
             for o in opts[:12]
         )
         suffix = f" … (+{len(opts) - 12} more)" if len(opts) > 12 else ""
@@ -338,6 +347,7 @@ def format_field_map(fields: list) -> str:
 
     # Group fields that share a non-empty form_id.
     from collections import defaultdict
+
     groups: dict[str, list[tuple[int, object]]] = defaultdict(list)
     ungrouped: list[tuple[int, object]] = []
     for i, f in enumerate(fields):

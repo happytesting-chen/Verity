@@ -184,12 +184,31 @@ class PortalAuthenticator:
         Returns the result dict, or None on unrecoverable failure.
         """
         _STATIC_EXTS = (
-            ".css", ".js", ".png", ".jpg", ".jpeg", ".gif",
-            ".ico", ".woff", ".woff2", ".ttf", ".svg", ".map",
+            ".css",
+            ".js",
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".gif",
+            ".ico",
+            ".woff",
+            ".woff2",
+            ".ttf",
+            ".svg",
+            ".map",
         )
         _SESSION_NAMES = {
-            "session", "sessionid", "sess", "phpsessid", "jsessionid",
-            "sid", "auth", "token", "uid", "access_token", "admin_session",
+            "session",
+            "sessionid",
+            "sess",
+            "phpsessid",
+            "jsessionid",
+            "sid",
+            "auth",
+            "token",
+            "uid",
+            "access_token",
+            "admin_session",
         }
 
         nav_responses: list[dict] = []
@@ -223,7 +242,9 @@ class PortalAuthenticator:
                         pass
                 try:
                     page.goto(
-                        hnap["current_url"], timeout=10_000, wait_until="domcontentloaded"
+                        hnap["current_url"],
+                        timeout=10_000,
+                        wait_until="domcontentloaded",
                     )
                 except Exception:
                     pass
@@ -258,11 +279,7 @@ class PortalAuthenticator:
 
         page.on("request", _capture_req)
 
-        if (
-            field_info["has_username"]
-            and username
-            and field_info["username_selector"]
-        ):
+        if field_info["has_username"] and username and field_info["username_selector"]:
             try:
                 page.fill(field_info["username_selector"], username, timeout=5_000)
                 fields_submitted[field_info["username_field"]] = username
@@ -326,9 +343,7 @@ class PortalAuthenticator:
         current_url = page.url
         post_cookies = {c["name"]: c["value"] for c in ctx.cookies()}
 
-        session_changed = any(
-            k not in pre_cookies for k in post_cookies
-        ) or any(
+        session_changed = any(k not in pre_cookies for k in post_cookies) or any(
             post_cookies.get(k) != pre_cookies.get(k)
             for k in post_cookies
             if any(sn in k.lower() for sn in _SESSION_NAMES)
@@ -349,6 +364,7 @@ class PortalAuthenticator:
                 pd = req.get("post_data") or ""
                 try:
                     import json as _json
+
                     _json.loads(pd)
                     login_method = "JSON-API"
                 except Exception:
@@ -357,7 +373,10 @@ class PortalAuthenticator:
 
         logger.debug(
             "login: method=%s success=%s url=%s session_changed=%s pw_gone=%s",
-            login_method, success, current_url, session_changed,
+            login_method,
+            success,
+            current_url,
+            session_changed,
             not still_has_pw_field,
         )
 
@@ -372,9 +391,7 @@ class PortalAuthenticator:
             "field_info": field_info,
         }
 
-    def _login_hnap(
-        self, login_url: str, username: str, password: str
-    ) -> dict | None:
+    def _login_hnap(self, login_url: str, username: str, password: str) -> dict | None:
         """
         HNAP challenge-response login for D-Link DIR series and related devices.
         Returns a login result dict on success, or None.
@@ -432,28 +449,36 @@ class PortalAuthenticator:
             return None
 
         challenge_m = _re.search(r"<Challenge>(.*?)</Challenge>", body1)
-        pubkey_m    = _re.search(r"<PublicKey>(.*?)</PublicKey>",  body1)
-        cookie_m    = _re.search(r"<Cookie>(.*?)</Cookie>",        body1)
+        pubkey_m = _re.search(r"<PublicKey>(.*?)</PublicKey>", body1)
+        cookie_m = _re.search(r"<Cookie>(.*?)</Cookie>", body1)
 
         if not challenge_m:
             logger.debug("HNAP: no <Challenge> in response — not an HNAP device")
             return None
 
-        challenge  = challenge_m.group(1).strip()
+        challenge = challenge_m.group(1).strip()
         public_key = pubkey_m.group(1).strip() if pubkey_m else ""
-        uid_val    = cookie_m.group(1).strip()  if cookie_m  else ""
+        uid_val = cookie_m.group(1).strip() if cookie_m else ""
 
-        private_key = _hmac.new(
-            (public_key + password).encode("utf-8"),
-            challenge.encode("utf-8"),
-            _hashlib.md5,
-        ).hexdigest().upper()
+        private_key = (
+            _hmac.new(
+                (public_key + password).encode("utf-8"),
+                challenge.encode("utf-8"),
+                _hashlib.md5,
+            )
+            .hexdigest()
+            .upper()
+        )
 
-        login_password = _hmac.new(
-            private_key.encode("utf-8"),
-            challenge.encode("utf-8"),
-            _hashlib.md5,
-        ).hexdigest().upper()
+        login_password = (
+            _hmac.new(
+                private_key.encode("utf-8"),
+                challenge.encode("utf-8"),
+                _hashlib.md5,
+            )
+            .hexdigest()
+            .upper()
+        )
 
         soap_action = '"http://purenetworks.com/HNAP1/Login"'
         ts = str(int(_time.time()) % 2_000_000_000)
@@ -462,8 +487,11 @@ class PortalAuthenticator:
                 private_key.encode("utf-8"),
                 (ts + soap_action).encode("utf-8"),
                 _hashlib.md5,
-            ).hexdigest().upper()
-            + " " + ts
+            )
+            .hexdigest()
+            .upper()
+            + " "
+            + ts
         )
 
         login_xml = (
@@ -536,12 +564,12 @@ class PortalAuthenticator:
             return None
 
         pw_name_attr = pw_input.get_attribute("name")
-        pw_id_attr   = pw_input.get_attribute("id")
-        pw_name      = pw_name_attr or pw_id_attr or "password"
-        pw_selector  = (
-            f'[name="{pw_name_attr}"]' if pw_name_attr
-            else f'[id="{pw_id_attr}"]' if pw_id_attr
-            else 'input[type="password"]'
+        pw_id_attr = pw_input.get_attribute("id")
+        pw_name = pw_name_attr or pw_id_attr or "password"
+        pw_selector = (
+            f'[name="{pw_name_attr}"]'
+            if pw_name_attr
+            else f'[id="{pw_id_attr}"]' if pw_id_attr else 'input[type="password"]'
         )
 
         form_el = page.query_selector("form")
@@ -550,8 +578,7 @@ class PortalAuthenticator:
             action = form_el.get_attribute("action") or ""
             if action:
                 form_action = (
-                    action if action.startswith("http")
-                    else urljoin(page_url, action)
+                    action if action.startswith("http") else urljoin(page_url, action)
                 )
 
         username_field: str | None = None
@@ -560,7 +587,7 @@ class PortalAuthenticator:
             'input[type="text"], input[type="email"], input:not([type])'
         ):
             name = (inp.get_attribute("name") or "").lower()
-            id_  = (inp.get_attribute("id") or "").lower()
+            id_ = (inp.get_attribute("id") or "").lower()
             placeholder = (inp.get_attribute("placeholder") or "").lower()
             if any(
                 hint in tok
@@ -568,12 +595,12 @@ class PortalAuthenticator:
                 for tok in (name, id_, placeholder)
             ):
                 u_name_attr = inp.get_attribute("name")
-                u_id_attr   = inp.get_attribute("id")
-                username_field    = u_name_attr or u_id_attr or "username"
+                u_id_attr = inp.get_attribute("id")
+                username_field = u_name_attr or u_id_attr or "username"
                 username_selector = (
-                    f'[name="{u_name_attr}"]' if u_name_attr
-                    else f'[id="{u_id_attr}"]' if u_id_attr
-                    else None
+                    f'[name="{u_name_attr}"]'
+                    if u_name_attr
+                    else f'[id="{u_id_attr}"]' if u_id_attr else None
                 )
                 break
 
@@ -585,11 +612,11 @@ class PortalAuthenticator:
                 extra_fields.append({"name": n, "value": v or ""})
 
         return {
-            "form_action":       form_action,
-            "has_username":      username_field is not None,
-            "username_field":    username_field,
+            "form_action": form_action,
+            "has_username": username_field is not None,
+            "username_field": username_field,
             "username_selector": username_selector,
-            "password_field":    pw_name,
+            "password_field": pw_name,
             "password_selector": pw_selector,
-            "extra_fields":      extra_fields,
+            "extra_fields": extra_fields,
         }

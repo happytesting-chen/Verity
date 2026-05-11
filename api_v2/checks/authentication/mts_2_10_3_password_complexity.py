@@ -17,24 +17,33 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 WEAK_PASSWORD_TEST_CASES = [
-    ("password",  "dictionary word"),
-    ("123456",    "numeric sequence"),
-    ("admin",     "same as username"),
-    ("1234",      "short numeric"),
-    ("abc123",    "simple alphanumeric"),
-    ("qwerty",    "keyboard sequence"),
-    ("letmein",   "common phrase"),
-    ("",          "empty password"),
-    ("a",         "single character"),
-    ("12345678",  "numeric only"),
+    ("password", "dictionary word"),
+    ("123456", "numeric sequence"),
+    ("admin", "same as username"),
+    ("1234", "short numeric"),
+    ("abc123", "simple alphanumeric"),
+    ("qwerty", "keyboard sequence"),
+    ("letmein", "common phrase"),
+    ("", "empty password"),
+    ("a", "single character"),
+    ("12345678", "numeric only"),
 ]
 
 COMPLEXITY_REJECTION_INDICATORS = [
-    "too short", "too simple", "minimum", "at least", "must contain",
-    "complexity", "requirement", "invalid password", "not strong", "weak",
-    "special character", "uppercase", "lowercase",
+    "too short",
+    "too simple",
+    "minimum",
+    "at least",
+    "must contain",
+    "complexity",
+    "requirement",
+    "invalid password",
+    "not strong",
+    "weak",
+    "special character",
+    "uppercase",
+    "lowercase",
 ]
 
 
@@ -127,12 +136,15 @@ class PasswordComplexityCheck(AuditCheck):
             login_cookies = report.get("login_cookies", {})
             if login_cookies:
                 from urllib.parse import urlparse
+
                 parsed = urlparse(target_url)
                 cookie_domain = parsed.hostname or parsed.netloc
-                ctx.add_cookies([
-                    {"name": k, "value": v, "domain": cookie_domain, "path": "/"}
-                    for k, v in login_cookies.items()
-                ])
+                ctx.add_cookies(
+                    [
+                        {"name": k, "value": v, "domain": cookie_domain, "path": "/"}
+                        for k, v in login_cookies.items()
+                    ]
+                )
 
             page = ctx.new_page()
             session = PlaywrightSession(page, ctx)
@@ -190,7 +202,9 @@ class PasswordComplexityCheck(AuditCheck):
                     "OK",
                 )
 
-                self._test_weak_passwords(session, page, new_pw_el, confirm_el, click_path, outcome)
+                self._test_weak_passwords(
+                    session, page, new_pw_el, confirm_el, click_path, outcome
+                )
 
             finally:
                 browser.close()

@@ -38,7 +38,12 @@ class _LoggingOutcome:
 
 
 _FIRMWARE_KEYWORDS = {
-    "firmware", "upgrade", "update", "flash", "image", "rom",
+    "firmware",
+    "upgrade",
+    "update",
+    "flash",
+    "image",
+    "rom",
 }
 
 
@@ -73,8 +78,10 @@ class PortalExplorationTool(AuditTool):
     category = "Portal"
     output_keys = [
         "exploration_report",
-        "firmware_upload_url", "firmware_upload_click_path",
-        "password_change_url", "password_change_click_path",
+        "firmware_upload_url",
+        "firmware_upload_click_path",
+        "password_change_url",
+        "password_change_click_path",
     ]
 
     prerequisite_specs = [
@@ -106,24 +113,34 @@ class PortalExplorationTool(AuditTool):
         if context.get("portal_url", "").strip():
             yield self.prerequisite_specs[0], True, ""
         else:
-            yield self.prerequisite_specs[0], False, "'portal_url' missing or empty in context"
+            yield self.prerequisite_specs[
+                0
+            ], False, "'portal_url' missing or empty in context"
 
         if context.get("password", "").strip():
             yield self.prerequisite_specs[1], True, ""
         else:
-            yield self.prerequisite_specs[1], False, "'password' missing or empty in context"
+            yield self.prerequisite_specs[
+                1
+            ], False, "'password' missing or empty in context"
 
         try:
             import anthropic  # noqa: F401
+
             yield self.prerequisite_specs[2], True, ""
         except ImportError:
-            yield self.prerequisite_specs[2], False, "anthropic not installed — run: pip install anthropic"
+            yield self.prerequisite_specs[
+                2
+            ], False, "anthropic not installed — run: pip install anthropic"
 
         try:
             import playwright  # noqa: F401
+
             yield self.prerequisite_specs[3], True, ""
         except ImportError:
-            yield self.prerequisite_specs[3], False, "playwright not installed — run: pip install playwright && playwright install chromium"
+            yield self.prerequisite_specs[
+                3
+            ], False, "playwright not installed — run: pip install playwright && playwright install chromium"
 
     def execute(
         self, context: dict[str, Any], file_registry: FileRegistry
@@ -134,30 +151,49 @@ class PortalExplorationTool(AuditTool):
         password: str = context["password"]
         username: str | None = context.get("username")
 
-        report = ExplorationAgent().explore(portal_url, password, username, outcome=_LoggingOutcome())
+        report = ExplorationAgent().explore(
+            portal_url, password, username, outcome=_LoggingOutcome()
+        )
         if report is None:
-            logger.warning("PortalExplorationTool: login failed for %s — no outputs produced", portal_url)
+            logger.warning(
+                "PortalExplorationTool: login failed for %s — no outputs produced",
+                portal_url,
+            )
             return {}
 
         outputs: dict[str, Any] = {"exploration_report": report.to_dict()}
 
         fw_field = self._find_firmware_upload_field(report)
         if fw_field is not None:
-            outputs["firmware_upload_url"] = (fw_field.form_action or fw_field.page_url).rstrip("/")
-            outputs["firmware_upload_click_path"] = [a.to_dict() for a in fw_field.click_path]
+            outputs["firmware_upload_url"] = (
+                fw_field.form_action or fw_field.page_url
+            ).rstrip("/")
+            outputs["firmware_upload_click_path"] = [
+                a.to_dict() for a in fw_field.click_path
+            ]
             logger.info(
                 "PortalExplorationTool: firmware upload field %r found at %s",
-                fw_field.label, outputs["firmware_upload_url"],
+                fw_field.label,
+                outputs["firmware_upload_url"],
             )
         else:
-            logger.info("PortalExplorationTool: no firmware upload field discovered in portal")
+            logger.info(
+                "PortalExplorationTool: no firmware upload field discovered in portal"
+            )
 
         if report.password_change_url:
             outputs["password_change_url"] = report.password_change_url
-            outputs["password_change_click_path"] = [a.to_dict() for a in report.password_change_click_path]
-            logger.info("PortalExplorationTool: password change form found at %s", report.password_change_url)
+            outputs["password_change_click_path"] = [
+                a.to_dict() for a in report.password_change_click_path
+            ]
+            logger.info(
+                "PortalExplorationTool: password change form found at %s",
+                report.password_change_url,
+            )
         else:
-            logger.info("PortalExplorationTool: no password change form discovered in portal")
+            logger.info(
+                "PortalExplorationTool: no password change form discovered in portal"
+            )
 
         return outputs
 
@@ -166,7 +202,9 @@ class PortalExplorationTool(AuditTool):
         # Priority: file-type input with firmware keyword in label/context/url
         for f in report.fields:
             if f.field_type == "file":
-                text = " ".join([f.label, f.context, f.page_url, f.form_action, f.name]).lower()
+                text = " ".join(
+                    [f.label, f.context, f.page_url, f.form_action, f.name]
+                ).lower()
                 if any(kw in text for kw in _FIRMWARE_KEYWORDS):
                     return f
 

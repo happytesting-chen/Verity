@@ -17,40 +17,119 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 EXPECTED_ROOT_PROCESSES = {
-    "init", "systemd", "kthreadd", "ksoftirqd", "migration", "watchdog",
-    "kworker", "kdevtmpfs", "netns", "kauditd", "kswapd", "kcompactd",
-    "khugepaged", "scsi_eh", "ata_sff", "md", "edac-poller",
-    "dhclient", "dhcp", "dhcpd", "udhcpc", "ntpd", "ntpdate", "chronyd",
-    "hostapd", "wpa_supplicant", "pppd", "openvpn", "xl2tpd", "racoon",
-    "ipsec", "charon", "bird", "quagga", "zebra", "ripd", "ospfd",
-    "iptables", "nftables", "tc", "ip", "tcpdump",
-    "udevd", "mdev", "devd", "hotplugd", "klogd", "syslogd", "syslog-ng",
-    "rsyslogd", "logd",
-    "sshd", "sudo", "su",
-    "updaterd", "fwupd", "rauc", "swupdate",
-    "crond", "atd",
+    "init",
+    "systemd",
+    "kthreadd",
+    "ksoftirqd",
+    "migration",
+    "watchdog",
+    "kworker",
+    "kdevtmpfs",
+    "netns",
+    "kauditd",
+    "kswapd",
+    "kcompactd",
+    "khugepaged",
+    "scsi_eh",
+    "ata_sff",
+    "md",
+    "edac-poller",
+    "dhclient",
+    "dhcp",
+    "dhcpd",
+    "udhcpc",
+    "ntpd",
+    "ntpdate",
+    "chronyd",
+    "hostapd",
+    "wpa_supplicant",
+    "pppd",
+    "openvpn",
+    "xl2tpd",
+    "racoon",
+    "ipsec",
+    "charon",
+    "bird",
+    "quagga",
+    "zebra",
+    "ripd",
+    "ospfd",
+    "iptables",
+    "nftables",
+    "tc",
+    "ip",
+    "tcpdump",
+    "udevd",
+    "mdev",
+    "devd",
+    "hotplugd",
+    "klogd",
+    "syslogd",
+    "syslog-ng",
+    "rsyslogd",
+    "logd",
+    "sshd",
+    "sudo",
+    "su",
+    "updaterd",
+    "fwupd",
+    "rauc",
+    "swupdate",
+    "crond",
+    "atd",
 }
 
 SHOULD_NOT_BE_ROOT = {
-    "httpd", "lighttpd", "nginx", "thttpd", "mini_httpd", "boa", "goahead",
-    "uhttpd", "mongoose",
-    "python", "python2", "python3", "lua", "node", "nodejs", "php", "php-fpm",
-    "perl", "ruby",
-    "sqlite3", "redis-server", "mosquitto",
-    "telnetd", "inetd", "xinetd",
-    "smbd", "nmbd", "cupsd",
-    "sh", "bash", "ash", "dash",
+    "httpd",
+    "lighttpd",
+    "nginx",
+    "thttpd",
+    "mini_httpd",
+    "boa",
+    "goahead",
+    "uhttpd",
+    "mongoose",
+    "python",
+    "python2",
+    "python3",
+    "lua",
+    "node",
+    "nodejs",
+    "php",
+    "php-fpm",
+    "perl",
+    "ruby",
+    "sqlite3",
+    "redis-server",
+    "mosquitto",
+    "telnetd",
+    "inetd",
+    "xinetd",
+    "smbd",
+    "nmbd",
+    "cupsd",
+    "sh",
+    "bash",
+    "ash",
+    "dash",
 }
 
 SUID_BIT = 0o4000
 SGID_BIT = 0o2000
 
 _SYSTEMD_EXEC_PREFIX = re.compile(r"^[-@+!]+")
-_INITTAB_BOOT_ACTIONS = frozenset({
-    "sysinit", "wait", "once", "boot", "bootwait", "respawn", "askfirst",
-})
+_INITTAB_BOOT_ACTIONS = frozenset(
+    {
+        "sysinit",
+        "wait",
+        "once",
+        "boot",
+        "bootwait",
+        "respawn",
+        "askfirst",
+    }
+)
 _SSD_EXEC = re.compile(r"start-stop-daemon\s+--start\b[^#\n]*--exec\s+(\S+)")
 _SSD_NAME = re.compile(r"start-stop-daemon\s+--start\b[^#\n]*--name\s+(\S+)")
 _SSD_CHUID = re.compile(r"--chuid\s+([^:\s]+)")
@@ -60,13 +139,36 @@ _SU_CMD = re.compile(r"\bsu\s+(?:-[lmc]\s+)*(?!root\b)(\w[\w-]+)\b")
 _RUNUSER_CMD = re.compile(r"\brunuser\s+(?:-\w+\s+)*(?!root\b)(\w[\w-]+)\b")
 _ORC_COMMAND = re.compile(r"^command\s*=\s*[\"']?(/?\S+?)[\"']?\s*$", re.MULTILINE)
 _ORC_COMMAND_USER = re.compile(r"^command_user\s*=\s*[\"']?([^\"':\s]+)", re.MULTILINE)
-_RC_SKIP_BINARIES = frozenset({
-    "exit", "echo", "export", "source", "set", "read", "test", "true", "false", ":",
-})
-_SHELL_KEYWORDS = frozenset({
-    "if", "fi", "else", "elif", "for", "while", "do", "done",
-    "case", "esac", "then", "function",
-})
+_RC_SKIP_BINARIES = frozenset(
+    {
+        "exit",
+        "echo",
+        "export",
+        "source",
+        "set",
+        "read",
+        "test",
+        "true",
+        "false",
+        ":",
+    }
+)
+_SHELL_KEYWORDS = frozenset(
+    {
+        "if",
+        "fi",
+        "else",
+        "elif",
+        "for",
+        "while",
+        "do",
+        "done",
+        "case",
+        "esac",
+        "then",
+        "function",
+    }
+)
 
 
 def _infer_user(content: str) -> str:
@@ -107,7 +209,11 @@ class ProcessAuditCheck(AuditCheck):
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         _fw_raw = inputs.get("firmware_dir")
-        firmware_dir: str | None = _fw_raw.outputs.get("firmware_dir") if hasattr(_fw_raw, "outputs") else _fw_raw
+        firmware_dir: str | None = (
+            _fw_raw.outputs.get("firmware_dir")
+            if hasattr(_fw_raw, "outputs")
+            else _fw_raw
+        )
 
         if not firmware_dir:
             outcome.add_evidence(
@@ -115,14 +221,22 @@ class ProcessAuditCheck(AuditCheck):
                 "firmware_dir not available — MTS-2-3-1 did not produce an extracted filesystem",
                 source=self.check_id,
             )
-            outcome.add_test_step("Process audit", "firmware_dir not available", "MANUAL")
+            outcome.add_test_step(
+                "Process audit", "firmware_dir not available", "MANUAL"
+            )
             outcome.result = CheckResult.MANUAL
-            outcome.add_remediation("Extract firmware and provide firmware_dir for static init-script analysis")
+            outcome.add_remediation(
+                "Extract firmware and provide firmware_dir for static init-script analysis"
+            )
             return outcome
 
         outcome.add_test_step("Boot process enumeration", f"Scanning {firmware_dir}")
         processes = self._enumerate_boot_processes(firmware_dir)
-        outcome.add_evidence("process_count", f"Enumerated {len(processes)} boot-time process definition(s)", source=self.check_id)
+        outcome.add_evidence(
+            "process_count",
+            f"Enumerated {len(processes)} boot-time process definition(s)",
+            source=self.check_id,
+        )
 
         self._check_boot_privileges(processes, outcome)
         self._find_suid_binaries(firmware_dir, outcome)
@@ -146,7 +260,9 @@ class ProcessAuditCheck(AuditCheck):
 
         return outcome
 
-    def _enumerate_boot_processes(self, firmware_dir: str) -> list[tuple[str, str, str]]:
+    def _enumerate_boot_processes(
+        self, firmware_dir: str
+    ) -> list[tuple[str, str, str]]:
         procs: list[tuple[str, str, str]] = []
         procs += self._parse_systemd_units(firmware_dir)
         procs += self._parse_inittab(firmware_dir)
@@ -345,7 +461,9 @@ class ProcessAuditCheck(AuditCheck):
 
         return results
 
-    def _check_boot_privileges(self, processes: list[tuple[str, str, str]], outcome: CheckOutcome) -> None:
+    def _check_boot_privileges(
+        self, processes: list[tuple[str, str, str]], outcome: CheckOutcome
+    ) -> None:
         if not processes:
             outcome.add_evidence(
                 "no_procs",
@@ -367,11 +485,19 @@ class ProcessAuditCheck(AuditCheck):
                 outcome.add_issue(
                     f"'{binary}' starts as root in {source} — should use a dedicated service account"
                 )
-                outcome.add_test_step(f"Process privilege — {binary}", f"Runs as root in {source}", "FAIL")
+                outcome.add_test_step(
+                    f"Process privilege — {binary}", f"Runs as root in {source}", "FAIL"
+                )
             elif not is_root:
-                outcome.add_evidence("priv_ok", f"'{binary}' in {source} runs as '{user}' ✓", source="fs")
+                outcome.add_evidence(
+                    "priv_ok", f"'{binary}' in {source} runs as '{user}' ✓", source="fs"
+                )
             elif binary_lower in EXPECTED_ROOT_PROCESSES:
-                outcome.add_evidence("priv_expected", f"'{binary}' in {source} runs as root (expected) ✓", source="fs")
+                outcome.add_evidence(
+                    "priv_expected",
+                    f"'{binary}' in {source} runs as root (expected) ✓",
+                    source="fs",
+                )
             else:
                 outcome.add_evidence(
                     "priv_review",
@@ -381,8 +507,18 @@ class ProcessAuditCheck(AuditCheck):
 
     def _find_suid_binaries(self, firmware_dir: str, outcome: CheckOutcome) -> None:
         expected_suid = {
-            "sudo", "su", "passwd", "ping", "ping6", "traceroute",
-            "newgrp", "chsh", "chfn", "mount", "umount", "crontab",
+            "sudo",
+            "su",
+            "passwd",
+            "ping",
+            "ping6",
+            "traceroute",
+            "newgrp",
+            "chsh",
+            "chfn",
+            "mount",
+            "umount",
+            "crontab",
         }
         suid_found: list[tuple[str, str]] = []
 
@@ -402,7 +538,9 @@ class ProcessAuditCheck(AuditCheck):
                                 f"Unexpected {bit} binary: /{rel} (mode {oct(mode)}) — "
                                 "review whether elevated privileges are required"
                             )
-                            outcome.add_test_step(f"{bit} binary — /{rel}", oct(mode), "FAIL")
+                            outcome.add_test_step(
+                                f"{bit} binary — /{rel}", oct(mode), "FAIL"
+                            )
                 except OSError:
                     pass
 
@@ -415,7 +553,11 @@ class ProcessAuditCheck(AuditCheck):
                 source="fs",
             )
         else:
-            outcome.add_evidence("no_suid", "No SUID/SGID binaries found in firmware image ✓", source="fs")
+            outcome.add_evidence(
+                "no_suid",
+                "No SUID/SGID binaries found in firmware image ✓",
+                source="fs",
+            )
 
     @staticmethod
     def _add_step_for_list(results: list, label: str, firmware_dir: str) -> None:

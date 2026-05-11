@@ -53,13 +53,20 @@ from store.base import RunStore
 # Agent logging — route portal agent output to the terminal
 # ---------------------------------------------------------------------------
 
+
 def _configure_agent_logging() -> None:
     handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter(
-        "%(asctime)s [%(levelname)-8s] %(name)s — %(message)s",
-        datefmt="%H:%M:%S",
-    ))
-    for name in ("portal.agent_explorer", "portal.agent_vuln_tester", "portal.agent_endpoint_discovery"):
+    handler.setFormatter(
+        logging.Formatter(
+            "%(asctime)s [%(levelname)-8s] %(name)s — %(message)s",
+            datefmt="%H:%M:%S",
+        )
+    )
+    for name in (
+        "portal.agent_explorer",
+        "portal.agent_vuln_tester",
+        "portal.agent_endpoint_discovery",
+    ):
         log = logging.getLogger(name)
         log.setLevel(logging.DEBUG)
         if not log.handlers:

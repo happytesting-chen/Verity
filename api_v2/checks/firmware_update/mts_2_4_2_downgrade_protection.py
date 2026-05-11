@@ -18,16 +18,31 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 ACCEPTED_INDICATORS = [
-    "upgrade", "flashing", "updating", "rebooting", "success",
-    "uploading", "in progress", "please wait", "complete", "applying",
+    "upgrade",
+    "flashing",
+    "updating",
+    "rebooting",
+    "success",
+    "uploading",
+    "in progress",
+    "please wait",
+    "complete",
+    "applying",
 ]
 
 REJECTED_INDICATORS = [
-    "downgrade", "older version", "lower version", "version check",
-    "not allowed", "rejected", "invalid version", "minimum version",
-    "cannot install", "roll.?back", "anti.?rollback",
+    "downgrade",
+    "older version",
+    "lower version",
+    "version check",
+    "not allowed",
+    "rejected",
+    "invalid version",
+    "minimum version",
+    "cannot install",
+    "roll.?back",
+    "anti.?rollback",
 ]
 
 
@@ -93,9 +108,14 @@ class DowngradeProtectionCheck(AuditCheck):
         try:
             import requests
             from urllib3.exceptions import InsecureRequestWarning
+
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
         except ImportError:
-            outcome.add_evidence("no_requests", "requests library not available — install with: pip install requests", source=self.check_id)
+            outcome.add_evidence(
+                "no_requests",
+                "requests library not available — install with: pip install requests",
+                source=self.check_id,
+            )
             outcome.result = CheckResult.MANUAL
             return outcome
 
@@ -146,13 +166,21 @@ class DowngradeProtectionCheck(AuditCheck):
             self._add_remediation(outcome)
             return outcome
 
-        outcome.add_evidence("auth_ok", f"Authenticated as '{username}' for downgrade upload test", source="http")
+        outcome.add_evidence(
+            "auth_ok",
+            f"Authenticated as '{username}' for downgrade upload test",
+            source="http",
+        )
 
         try:
             with open(older_firmware_path, "rb") as fh:
                 firmware_bytes = fh.read()
         except Exception as exc:
-            outcome.add_evidence("fw_read_error", f"Could not read older_firmware file: {exc}", source=self.check_id)
+            outcome.add_evidence(
+                "fw_read_error",
+                f"Could not read older_firmware file: {exc}",
+                source=self.check_id,
+            )
             outcome.result = CheckResult.MANUAL
             self._add_remediation(outcome)
             return outcome
@@ -166,7 +194,13 @@ class DowngradeProtectionCheck(AuditCheck):
         try:
             r = session.post(
                 upload_url,
-                files={"firmware": ("firmware.bin", io.BytesIO(firmware_bytes), "application/octet-stream")},
+                files={
+                    "firmware": (
+                        "firmware.bin",
+                        io.BytesIO(firmware_bytes),
+                        "application/octet-stream",
+                    )
+                },
                 timeout=30,
                 allow_redirects=True,
             )
@@ -216,7 +250,11 @@ class DowngradeProtectionCheck(AuditCheck):
                 outcome.result = CheckResult.MANUAL
 
         except Exception as exc:
-            outcome.add_evidence("upload_error", f"Downgrade upload test inconclusive: {exc}", source="http")
+            outcome.add_evidence(
+                "upload_error",
+                f"Downgrade upload test inconclusive: {exc}",
+                source="http",
+            )
             outcome.result = CheckResult.MANUAL
 
         self._add_remediation(outcome)
@@ -230,13 +268,16 @@ class DowngradeProtectionCheck(AuditCheck):
                 r = session.get(base + path, timeout=5)
                 if "password" not in r.text.lower():
                     continue
-                action_match = re.search(r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE)
+                action_match = re.search(
+                    r'action=["\']([^"\']+)["\']', r.text, re.IGNORECASE
+                )
                 action = action_match.group(1) if action_match else path
                 if not action.startswith("http"):
                     action = base + ("" if action.startswith("/") else "/") + action
                 csrf_match = re.search(
                     r'name=["\'](_?csrf_?token|_?token)["\'].*?value=["\']([^"\']+)["\']',
-                    r.text, re.IGNORECASE,
+                    r.text,
+                    re.IGNORECASE,
                 )
                 data = {"username": username, "password": password}
                 if csrf_match:

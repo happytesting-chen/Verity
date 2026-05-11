@@ -17,7 +17,6 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 SIGNATURE_VERIFY_PATTERNS = [
     re.compile(r"verify.?signature", re.IGNORECASE),
     re.compile(r"signature.?verify", re.IGNORECASE),
@@ -108,7 +107,9 @@ class SignatureVerifyCheck(AuditCheck):
                 "firmware_dir not provided — static analysis requires extracted firmware",
                 source=self.check_id,
             )
-            outcome.add_test_step("Signature verify", "firmware_dir not available", "MANUAL")
+            outcome.add_test_step(
+                "Signature verify", "firmware_dir not available", "MANUAL"
+            )
             outcome.result = CheckResult.MANUAL
             for rem in [
                 "Inspect update scripts and binaries for hash/signature verification",
@@ -123,7 +124,11 @@ class SignatureVerifyCheck(AuditCheck):
 
         if sig_patterns:
             for fpath, match in sig_patterns[:5]:
-                outcome.add_evidence("sig_indicator", f"Integrity check indicator in {fpath}: '{match}'", source="fs")
+                outcome.add_evidence(
+                    "sig_indicator",
+                    f"Integrity check indicator in {fpath}: '{match}'",
+                    source="fs",
+                )
 
             strong_found = any(
                 not any(wp.search(match) for wp in WEAK_INTEGRITY_PATTERNS)
@@ -135,10 +140,18 @@ class SignatureVerifyCheck(AuditCheck):
                     "firmware verification should use cryptographic signatures (RSA/ECDSA) or at minimum SHA-256"
                 )
             else:
-                outcome.add_evidence("sig_strong", "Cryptographic integrity verification appears present ✓", source="fs")
+                outcome.add_evidence(
+                    "sig_strong",
+                    "Cryptographic integrity verification appears present ✓",
+                    source="fs",
+                )
 
             if firmware_upload_url:
-                steps = f" ({len(firmware_upload_click_path)} navigation steps recorded)" if firmware_upload_click_path else ""
+                steps = (
+                    f" ({len(firmware_upload_click_path)} navigation steps recorded)"
+                    if firmware_upload_click_path
+                    else ""
+                )
                 outcome.add_evidence(
                     "portal_confirm",
                     f"Confirm by uploading a modified/unsigned firmware image via {firmware_upload_url}{steps}",
@@ -159,7 +172,11 @@ class SignatureVerifyCheck(AuditCheck):
             )
 
         for fpath, match in (sig_patterns[:3] if sig_patterns else []):
-            outcome.add_test_step(f"Static scan — {fpath}", f"Pattern match: '{match}'", "Found integrity check")
+            outcome.add_test_step(
+                f"Static scan — {fpath}",
+                f"Pattern match: '{match}'",
+                "Found integrity check",
+            )
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
@@ -201,7 +218,10 @@ class SignatureVerifyCheck(AuditCheck):
             if not os.path.isdir(search_dir):
                 continue
             for fname in os.listdir(search_dir):
-                if not any(kw in fname.lower() for kw in ["fw", "update", "upgrade", "flash", "firmware"]):
+                if not any(
+                    kw in fname.lower()
+                    for kw in ["fw", "update", "upgrade", "flash", "firmware"]
+                ):
                     continue
                 fpath = os.path.join(search_dir, fname)
                 if not os.path.isfile(fpath):

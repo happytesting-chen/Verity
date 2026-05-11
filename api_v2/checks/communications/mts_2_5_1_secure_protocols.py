@@ -81,25 +81,35 @@ class SecureProtocolsCheck(AuditCheck):
                 iface = ifaces[0]
                 scan = subprocess.run(
                     ["iw", "dev", iface, "scan"],
-                    capture_output=True, text=True, timeout=30
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
                 )
                 output = scan.stdout
-                outcome.add_test_step(f"iw dev {iface} scan", output[:3000] or "(no output)")
+                outcome.add_test_step(
+                    f"iw dev {iface} scan", output[:3000] or "(no output)"
+                )
                 if output.strip():
                     self._parse_iw_scan(output, outcome)
                     return
-                outcome.add_evidence("wifi", f"Wi-Fi scan on {iface}: no networks in range", source="iw")
+                outcome.add_evidence(
+                    "wifi", f"Wi-Fi scan on {iface}: no networks in range", source="iw"
+                )
                 return
         except FileNotFoundError:
             pass
         except subprocess.TimeoutExpired:
-            outcome.add_evidence("wifi_timeout", "Wi-Fi scan timed out — check manually", source="iw")
+            outcome.add_evidence(
+                "wifi_timeout", "Wi-Fi scan timed out — check manually", source="iw"
+            )
             return
 
         try:
             nm = subprocess.run(
                 ["nmcli", "-t", "-f", "SSID,SECURITY", "device", "wifi", "list"],
-                capture_output=True, text=True, timeout=15
+                capture_output=True,
+                text=True,
+                timeout=15,
             )
             if nm.returncode == 0 and nm.stdout.strip():
                 outcome.add_test_step("nmcli wifi scan", nm.stdout[:3000])
@@ -114,7 +124,9 @@ class SecureProtocolsCheck(AuditCheck):
             "Manually verify WPA2/WPA3 AES-CCMP is the default; WEP and TKIP must not be offered.",
             source=self.check_id,
         )
-        outcome.add_test_step("Wi-Fi encryption scan", "iw and nmcli not available", "MANUAL")
+        outcome.add_test_step(
+            "Wi-Fi encryption scan", "iw and nmcli not available", "MANUAL"
+        )
 
     def _parse_iw_scan(self, output: str, outcome: CheckOutcome) -> None:
         for block in re.split(r"(?=BSS [0-9a-f:]+)", output):
@@ -133,24 +145,36 @@ class SecureProtocolsCheck(AuditCheck):
                 outcome.add_issue(
                     f"Wi-Fi '{ssid}': WEP detected — WEP is cryptographically broken; upgrade to WPA2/WPA3"
                 )
-                outcome.add_test_step(f"Wi-Fi beacon — {ssid}", "WEP (Privacy bit, no RSN IE)", "FAIL")
+                outcome.add_test_step(
+                    f"Wi-Fi beacon — {ssid}", "WEP (Privacy bit, no RSN IE)", "FAIL"
+                )
             elif has_tkip_only:
                 outcome.add_issue(
                     f"Wi-Fi '{ssid}': WPA/TKIP only (no AES-CCMP) — TKIP is deprecated; configure AES-CCMP"
                 )
-                outcome.add_test_step(f"Wi-Fi beacon — {ssid}", "TKIP without CCMP", "FAIL")
+                outcome.add_test_step(
+                    f"Wi-Fi beacon — {ssid}", "TKIP without CCMP", "FAIL"
+                )
             elif has_rsn and has_ccmp:
                 label = "WPA3" if is_wpa3 else "WPA2"
-                outcome.add_evidence("wifi_ok", f"Wi-Fi '{ssid}': {label}/AES-CCMP ✓", source="iw")
-                outcome.add_test_step(f"Wi-Fi beacon — {ssid}", f"{label} AES-CCMP", "PASS")
+                outcome.add_evidence(
+                    "wifi_ok", f"Wi-Fi '{ssid}': {label}/AES-CCMP ✓", source="iw"
+                )
+                outcome.add_test_step(
+                    f"Wi-Fi beacon — {ssid}", f"{label} AES-CCMP", "PASS"
+                )
             elif has_rsn:
                 outcome.add_issue(
                     f"Wi-Fi '{ssid}': RSN IE present but AES-CCMP not advertised — verify cipher suite configuration"
                 )
-                outcome.add_test_step(f"Wi-Fi beacon — {ssid}", "RSN without CCMP", "FAIL")
+                outcome.add_test_step(
+                    f"Wi-Fi beacon — {ssid}", "RSN without CCMP", "FAIL"
+                )
 
         if not outcome.issues and not outcome.evidence:
-            outcome.add_evidence("wifi_empty", "Wi-Fi beacon scan: no networks detected", source="iw")
+            outcome.add_evidence(
+                "wifi_empty", "Wi-Fi beacon scan: no networks detected", source="iw"
+            )
 
     def _parse_nmcli_scan(self, output: str, outcome: CheckOutcome) -> None:
         for line in output.splitlines():
@@ -161,31 +185,53 @@ class SecureProtocolsCheck(AuditCheck):
             security = parts[1].strip().upper()
 
             if not security or security == "--":
-                outcome.add_issue(f"Wi-Fi '{ssid}': open network (no security) — configure WPA2/WPA3")
+                outcome.add_issue(
+                    f"Wi-Fi '{ssid}': open network (no security) — configure WPA2/WPA3"
+                )
             elif "WEP" in security:
-                outcome.add_issue(f"Wi-Fi '{ssid}': WEP detected — upgrade to WPA2/WPA3 AES-CCMP")
+                outcome.add_issue(
+                    f"Wi-Fi '{ssid}': WEP detected — upgrade to WPA2/WPA3 AES-CCMP"
+                )
             elif "WPA3" in security or "WPA2" in security:
-                outcome.add_evidence("wifi_ok", f"Wi-Fi '{ssid}': {security} ✓", source="nmcli")
+                outcome.add_evidence(
+                    "wifi_ok", f"Wi-Fi '{ssid}': {security} ✓", source="nmcli"
+                )
             elif "WPA" in security:
-                outcome.add_issue(f"Wi-Fi '{ssid}': WPA/TKIP only — configure WPA2/WPA3 AES-CCMP")
+                outcome.add_issue(
+                    f"Wi-Fi '{ssid}': WPA/TKIP only — configure WPA2/WPA3 AES-CCMP"
+                )
 
-    def _check_iot_protocol_defaults(self, ip: str, ports: list, outcome: CheckOutcome) -> None:
+    def _check_iot_protocol_defaults(
+        self, ip: str, ports: list, outcome: CheckOutcome
+    ) -> None:
         if 1883 in ports and 8883 not in ports:
             outcome.add_issue(
                 f"MQTT plaintext port 1883 open on {ip} with no TLS port 8883 — "
                 "device communicates over unencrypted MQTT by default"
             )
-            outcome.add_test_step(f"MQTT default — {ip}", "Port 1883 open, 8883 absent", "FAIL")
+            outcome.add_test_step(
+                f"MQTT default — {ip}", "Port 1883 open, 8883 absent", "FAIL"
+            )
         elif 8883 in ports:
-            outcome.add_evidence("mqtt_tls", f"MQTT TLS (port 8883) open on {ip} ✓", source="nmap")
-            outcome.add_test_step(f"MQTT default — {ip}", "Port 8883 (TLS) present", "PASS")
+            outcome.add_evidence(
+                "mqtt_tls", f"MQTT TLS (port 8883) open on {ip} ✓", source="nmap"
+            )
+            outcome.add_test_step(
+                f"MQTT default — {ip}", "Port 8883 (TLS) present", "PASS"
+            )
 
         if 5683 in ports and 5684 not in ports:
             outcome.add_issue(
                 f"CoAP plaintext port 5683 open on {ip} with no DTLS port 5684 — "
                 "CoAP traffic is unencrypted by default"
             )
-            outcome.add_test_step(f"CoAP default — {ip}", "Port 5683 open, 5684 absent", "FAIL")
+            outcome.add_test_step(
+                f"CoAP default — {ip}", "Port 5683 open, 5684 absent", "FAIL"
+            )
         elif 5684 in ports:
-            outcome.add_evidence("coap_dtls", f"CoAP DTLS (port 5684) open on {ip} ✓", source="nmap")
-            outcome.add_test_step(f"CoAP default — {ip}", "Port 5684 (DTLS) present", "PASS")
+            outcome.add_evidence(
+                "coap_dtls", f"CoAP DTLS (port 5684) open on {ip} ✓", source="nmap"
+            )
+            outcome.add_test_step(
+                f"CoAP default — {ip}", "Port 5684 (DTLS) present", "PASS"
+            )

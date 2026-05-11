@@ -25,18 +25,26 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 CLEARTEXT_MGMT = {23, 2323, 21, 512, 513, 514, 80}
 
 WEAK_PROTOCOLS = {"SSLv2", "SSLv3", "TLSv1", "TLSv1.0", "TLSv1.1"}
 WEAK_CIPHER_KEYWORDS = [
-    "RC4", "NULL", "EXPORT", "DES-CBC3", "DES-CBC",
-    "IDEA", "ANON", "ADH", "AECDH", "MD5",
+    "RC4",
+    "NULL",
+    "EXPORT",
+    "DES-CBC3",
+    "DES-CBC",
+    "IDEA",
+    "ANON",
+    "ADH",
+    "AECDH",
+    "MD5",
 ]
 
 _DOWNGRADE_TARGETS: list[tuple[ssl.TLSVersion, str]] = [
-    entry for entry in [
-        (getattr(ssl.TLSVersion, "TLSv1",   None), "TLS 1.0"),
+    entry
+    for entry in [
+        (getattr(ssl.TLSVersion, "TLSv1", None), "TLS 1.0"),
         (getattr(ssl.TLSVersion, "TLSv1_1", None), "TLS 1.1"),
     ]
     if entry[0] is not None
@@ -106,10 +114,18 @@ class MgmtEncryptionCheck(AuditCheck):
                             )
 
             if 22 in ports:
-                outcome.add_evidence("ssh", f"SSH on {ip}:22 — encrypted management available ✓", source="nmap")
+                outcome.add_evidence(
+                    "ssh",
+                    f"SSH on {ip}:22 — encrypted management available ✓",
+                    source="nmap",
+                )
 
         if not outcome.issues:
-            outcome.add_evidence("mgmt_ok", "Management interfaces use encrypted protocols ✓", source=self.check_id)
+            outcome.add_evidence(
+                "mgmt_ok",
+                "Management interfaces use encrypted protocols ✓",
+                source=self.check_id,
+            )
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
@@ -136,14 +152,26 @@ class MgmtEncryptionCheck(AuditCheck):
         opener = urllib.request.build_opener(NoRedirect())
         try:
             opener.open(f"http://{ip}:{port}/", timeout=3)
-            outcome.add_test_step(f"GET http://{ip}:{port}/", "HTTP 200 — no redirect to HTTPS", "FAIL — cleartext management")
+            outcome.add_test_step(
+                f"GET http://{ip}:{port}/",
+                "HTTP 200 — no redirect to HTTPS",
+                "FAIL — cleartext management",
+            )
             return False
         except urllib.error.HTTPError as e:
             loc = e.headers.get("Location", "")
-            outcome.add_test_step(f"GET http://{ip}:{port}/", f"HTTP {e.code} Location: {loc}")
+            outcome.add_test_step(
+                f"GET http://{ip}:{port}/", f"HTTP {e.code} Location: {loc}"
+            )
             if e.code in (301, 302, 307, 308) and loc.startswith("https://"):
-                outcome.add_evidence("http_redirect", f"HTTP on {ip}:80 redirects to HTTPS ✓", source="http")
-                outcome.add_test_step(f"GET http://{ip}:{port}/", f"HTTP {e.code} → https://... ✓", "PASS")
+                outcome.add_evidence(
+                    "http_redirect",
+                    f"HTTP on {ip}:80 redirects to HTTPS ✓",
+                    source="http",
+                )
+                outcome.add_test_step(
+                    f"GET http://{ip}:{port}/", f"HTTP {e.code} → https://... ✓", "PASS"
+                )
                 return True
         except Exception as exc:
             outcome.add_test_step(f"GET http://{ip}:{port}/", f"Exception: {exc}")
@@ -188,14 +216,20 @@ class TLSVersionCheck(AuditCheck):
             ]
 
             if not https_ports:
-                outcome.add_evidence("no_https", f"No HTTPS ports detected on {ip}", source="nmap")
+                outcome.add_evidence(
+                    "no_https", f"No HTTPS ports detected on {ip}", source="nmap"
+                )
                 continue
 
             for port in https_ports:
                 self._check_tls_version(ip, port, outcome)
 
         if not outcome.issues:
-            outcome.add_evidence("tls_ok", "TLS version and cipher suite quality checks passed ✓", source=self.check_id)
+            outcome.add_evidence(
+                "tls_ok",
+                "TLS version and cipher suite quality checks passed ✓",
+                source=self.check_id,
+            )
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
@@ -231,16 +265,26 @@ class TLSVersionCheck(AuditCheck):
                         f"Protocol: {proto} | Cipher: {cipher_name} ({bits}-bit) | "
                         f"Cert expires: {not_after}"
                     )
-                    outcome.add_evidence("tls_info", f"TLS on {ip}:{port}: {proto}, cipher {cipher_name} ({bits}-bit)", source="tls")
+                    outcome.add_evidence(
+                        "tls_info",
+                        f"TLS on {ip}:{port}: {proto}, cipher {cipher_name} ({bits}-bit)",
+                        source="tls",
+                    )
 
                     proto_verdict = ""
                     cipher_verdict = ""
 
                     if proto in WEAK_PROTOCOLS:
-                        outcome.add_issue(f"Weak TLS protocol on {ip}:{port}: {proto} — TLS 1.2+ required")
+                        outcome.add_issue(
+                            f"Weak TLS protocol on {ip}:{port}: {proto} — TLS 1.2+ required"
+                        )
                         proto_verdict = f"FAIL — {proto} is deprecated"
                     else:
-                        outcome.add_evidence("tls_proto", f"TLS protocol {proto} on {ip}:{port} ✓", source="tls")
+                        outcome.add_evidence(
+                            "tls_proto",
+                            f"TLS protocol {proto} on {ip}:{port} ✓",
+                            source="tls",
+                        )
                         proto_verdict = f"PASS — {proto}"
 
                     for kw in WEAK_CIPHER_KEYWORDS:
@@ -255,20 +299,35 @@ class TLSVersionCheck(AuditCheck):
                         not_after_str = cert.get("notAfter", "")
                         if not_after_str:
                             try:
-                                expiry = datetime.strptime(not_after_str, "%b %d %H:%M:%S %Y %Z")
+                                expiry = datetime.strptime(
+                                    not_after_str, "%b %d %H:%M:%S %Y %Z"
+                                )
                                 expiry = expiry.replace(tzinfo=timezone.utc)
                                 if expiry < datetime.now(timezone.utc):
-                                    outcome.add_issue(f"Expired TLS certificate on {ip}:{port} (expired {not_after_str})")
+                                    outcome.add_issue(
+                                        f"Expired TLS certificate on {ip}:{port} (expired {not_after_str})"
+                                    )
                                 else:
-                                    outcome.add_evidence("cert_valid", f"Certificate valid until {not_after_str} ✓", source="tls")
+                                    outcome.add_evidence(
+                                        "cert_valid",
+                                        f"Certificate valid until {not_after_str} ✓",
+                                        source="tls",
+                                    )
                             except ValueError:
                                 pass
 
-                    verdict = " | ".join(filter(None, [proto_verdict, cipher_verdict])) or "PASS"
-                    outcome.add_test_step(f"TLS handshake {ip}:{port}", response_summary, verdict)
+                    verdict = (
+                        " | ".join(filter(None, [proto_verdict, cipher_verdict]))
+                        or "PASS"
+                    )
+                    outcome.add_test_step(
+                        f"TLS handshake {ip}:{port}", response_summary, verdict
+                    )
 
         except ssl.SSLError as exc:
-            outcome.add_evidence("tls_error", f"TLS error on {ip}:{port}: {exc}", source="tls")
+            outcome.add_evidence(
+                "tls_error", f"TLS error on {ip}:{port}: {exc}", source="tls"
+            )
             outcome.add_test_step(f"TLS handshake {ip}:{port}", f"SSL error: {exc}")
         except (socket.timeout, ConnectionRefusedError, OSError):
             pass
@@ -321,14 +380,20 @@ class TLSDowngradeCheck(AuditCheck):
             ]
 
             if not https_ports:
-                outcome.add_evidence("no_https", f"No HTTPS ports detected on {ip}", source="nmap")
+                outcome.add_evidence(
+                    "no_https", f"No HTTPS ports detected on {ip}", source="nmap"
+                )
                 continue
 
             for port in https_ports:
                 self._check_downgrade(ip, port, outcome)
 
         if not outcome.issues:
-            outcome.add_evidence("downgrade_ok", "Server rejected all deprecated TLS version probes ✓", source=self.check_id)
+            outcome.add_evidence(
+                "downgrade_ok",
+                "Server rejected all deprecated TLS version probes ✓",
+                source=self.check_id,
+            )
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL

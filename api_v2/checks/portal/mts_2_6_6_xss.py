@@ -20,8 +20,6 @@ from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 from checks.portal._agent_helpers import _resolve_exploration_report, _run_agent_test
 
-
-
 CSP_REQUIRED_DIRECTIVES = {"default-src", "script-src"}
 CSP_WEAK_PATTERNS = [
     re.compile(r"'unsafe-inline'"),
@@ -84,7 +82,9 @@ class XSSCheck(AuditCheck):
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         portal_url: str = inputs["portal_url"]
-        agent_report = _resolve_exploration_report(inputs["exploration_report"], portal_url, None, None, outcome)
+        agent_report = _resolve_exploration_report(
+            inputs["exploration_report"], portal_url, None, None, outcome
+        )
         if agent_report is None:
             outcome.result = CheckResult.MANUAL
             self._add_remediation(outcome)
@@ -92,13 +92,18 @@ class XSSCheck(AuditCheck):
         try:
             import requests
             from urllib3.exceptions import InsecureRequestWarning
+
             requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
             self._check_security_headers(portal_url.rstrip("/"), requests, outcome)
         except ImportError:
             pass
-        return _run_agent_test(agent_report, "xss", portal_url, outcome, self._add_remediation)
+        return _run_agent_test(
+            agent_report, "xss", portal_url, outcome, self._add_remediation
+        )
 
-    def _check_security_headers(self, base: str, requests, outcome: CheckOutcome) -> None:
+    def _check_security_headers(
+        self, base: str, requests, outcome: CheckOutcome
+    ) -> None:
         try:
             r = requests.get(base + "/", timeout=5, verify=False)
             headers = {k.lower(): v for k, v in r.headers.items()}
@@ -109,14 +114,23 @@ class XSSCheck(AuditCheck):
                     ", ".join(
                         f"{k}: {v[:40]}"
                         for k, v in headers.items()
-                        if k in ("content-security-policy", "x-frame-options", "x-xss-protection", "x-content-type-options")
-                    ) or "(no security headers)",
+                        if k
+                        in (
+                            "content-security-policy",
+                            "x-frame-options",
+                            "x-xss-protection",
+                            "x-content-type-options",
+                        )
+                    )
+                    or "(no security headers)",
                 ),
             )
 
             csp = headers.get("content-security-policy", "")
             if not csp:
-                outcome.add_issue("Content-Security-Policy header missing — XSS mitigation depends on CSP")
+                outcome.add_issue(
+                    "Content-Security-Policy header missing — XSS mitigation depends on CSP"
+                )
             else:
                 directives = {d.strip().split()[0].lower() for d in csp.split(";")}
                 for req in CSP_REQUIRED_DIRECTIVES:
@@ -125,23 +139,39 @@ class XSSCheck(AuditCheck):
                 weak_found = False
                 for weak in CSP_WEAK_PATTERNS:
                     if weak.search(csp):
-                        outcome.add_issue(f"Weak CSP directive detected ('{weak.pattern}'): {csp[:100]}")
+                        outcome.add_issue(
+                            f"Weak CSP directive detected ('{weak.pattern}'): {csp[:100]}"
+                        )
                         weak_found = True
                 if not weak_found:
-                    outcome.add_evidence("csp_ok", f"CSP header present ✓: {csp[:80]}", source="http")
+                    outcome.add_evidence(
+                        "csp_ok", f"CSP header present ✓: {csp[:80]}", source="http"
+                    )
 
             if "x-frame-options" not in headers:
                 outcome.add_issue("X-Frame-Options header missing — clickjacking risk")
             else:
-                outcome.add_evidence("xfo_ok", f"X-Frame-Options: {headers['x-frame-options']} ✓", source="http")
+                outcome.add_evidence(
+                    "xfo_ok",
+                    f"X-Frame-Options: {headers['x-frame-options']} ✓",
+                    source="http",
+                )
 
             if "x-content-type-options" not in headers:
-                outcome.add_issue("X-Content-Type-Options: nosniff missing — MIME sniffing risk")
+                outcome.add_issue(
+                    "X-Content-Type-Options: nosniff missing — MIME sniffing risk"
+                )
             else:
-                outcome.add_evidence("xcto_ok", "X-Content-Type-Options: nosniff ✓", source="http")
+                outcome.add_evidence(
+                    "xcto_ok", "X-Content-Type-Options: nosniff ✓", source="http"
+                )
 
         except Exception as exc:
-            outcome.add_evidence("header_error", f"Security header check inconclusive: {exc}", source="http")
+            outcome.add_evidence(
+                "header_error",
+                f"Security header check inconclusive: {exc}",
+                source="http",
+            )
 
     @staticmethod
     def _add_remediation(outcome: CheckOutcome) -> None:

@@ -18,10 +18,10 @@ class UIAction:
     """A single replayable browser action in a click path."""
 
     type: Literal["navigate", "click", "hover", "select", "wait"]
-    selector: str | None = None   # CSS selector (for click/hover)
-    url: str | None = None        # target URL (for navigate)
-    value: str | None = None      # option value (for select)
-    description: str = ""         # human-readable label for logging
+    selector: str | None = None  # CSS selector (for click/hover)
+    url: str | None = None  # target URL (for navigate)
+    value: str | None = None  # option value (for select)
+    description: str = ""  # human-readable label for logging
 
     def to_dict(self) -> dict:
         return {k: v for k, v in self.__dict__.items() if v is not None and v != ""}
@@ -50,9 +50,9 @@ class DiscoveredField:
     selector: str
     name: str
     field_id: str
-    field_type: str               # text, number, email, textarea, select, …
-    label: str                    # visible label text
-    context: str                  # tab / section / page area
+    field_type: str  # text, number, email, textarea, select, …
+    label: str  # visible label text
+    context: str  # tab / section / page area
     click_path: list[UIAction]
     current_value: str = ""
     form_action: str = ""
@@ -119,7 +119,9 @@ class ExplorationReport:
         if self.password_change_url:
             d["password_change_url"] = self.password_change_url
             d["password_change_form_selector"] = self.password_change_form_selector
-            d["password_change_click_path"] = [a.to_dict() for a in self.password_change_click_path]
+            d["password_change_click_path"] = [
+                a.to_dict() for a in self.password_change_click_path
+            ]
         return d
 
     @staticmethod
@@ -132,7 +134,9 @@ class ExplorationReport:
             notes=d.get("notes", []),
             password_change_url=d.get("password_change_url", ""),
             password_change_form_selector=d.get("password_change_form_selector", ""),
-            password_change_click_path=[UIAction.from_dict(a) for a in d.get("password_change_click_path", [])],
+            password_change_click_path=[
+                UIAction.from_dict(a) for a in d.get("password_change_click_path", [])
+            ],
         )
 
 

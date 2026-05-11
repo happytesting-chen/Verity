@@ -62,6 +62,7 @@ class EndpointDiscoveryCheck(AuditCheck):
         # Unwrap CheckOutcome injected by the dependency mechanism.
         try:
             from core.models import CheckOutcome as CO
+
             if isinstance(raw, CO):
                 raw = raw.outputs.get("exploration_report")
         except ImportError:
@@ -79,7 +80,12 @@ class EndpointDiscoveryCheck(AuditCheck):
 
         try:
             from portal.models import ExplorationReport
-            report = raw if isinstance(raw, ExplorationReport) else ExplorationReport.from_dict(raw)
+
+            report = (
+                raw
+                if isinstance(raw, ExplorationReport)
+                else ExplorationReport.from_dict(raw)
+            )
         except Exception as exc:
             outcome.add_evidence(
                 "deserialize_error",
@@ -98,7 +104,10 @@ class EndpointDiscoveryCheck(AuditCheck):
 
         try:
             from portal.agent_endpoint_discovery import EndpointDiscoveryAgent
-            hidden = EndpointDiscoveryAgent().discover(portal_url, report, outcome=outcome)
+
+            hidden = EndpointDiscoveryAgent().discover(
+                portal_url, report, outcome=outcome
+            )
         except Exception as exc:
             outcome.add_evidence(
                 "agent_error",

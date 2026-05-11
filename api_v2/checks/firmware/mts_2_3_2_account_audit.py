@@ -16,17 +16,55 @@ from core.base import AuditCheck
 from core.enums import CheckResult, InputKind, Severity
 from core.models import CheckOutcome, InputSpec
 
-
 STANDARD_SYSTEM_ACCOUNTS = {
-    "root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail",
-    "news", "uucp", "proxy", "www-data", "backup", "list", "irc", "gnats",
-    "nobody", "systemd-network", "systemd-resolve", "messagebus", "halt",
-    "shutdown", "operator", "nfsnobody", "dbus", "vcsa", "rtkit", "avahi",
-    "ntp", "sshd", "postfix", "chrony", "tcpdump", "tss", "syslog", "uuidd",
+    "root",
+    "daemon",
+    "bin",
+    "sys",
+    "sync",
+    "games",
+    "man",
+    "lp",
+    "mail",
+    "news",
+    "uucp",
+    "proxy",
+    "www-data",
+    "backup",
+    "list",
+    "irc",
+    "gnats",
+    "nobody",
+    "systemd-network",
+    "systemd-resolve",
+    "messagebus",
+    "halt",
+    "shutdown",
+    "operator",
+    "nfsnobody",
+    "dbus",
+    "vcsa",
+    "rtkit",
+    "avahi",
+    "ntp",
+    "sshd",
+    "postfix",
+    "chrony",
+    "tcpdump",
+    "tss",
+    "syslog",
+    "uuidd",
     "systemd-timesync",
 }
 
-INTERACTIVE_SHELLS = {"/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh", "/bin/csh", "/bin/tcsh"}
+INTERACTIVE_SHELLS = {
+    "/bin/sh",
+    "/bin/bash",
+    "/bin/ash",
+    "/bin/zsh",
+    "/bin/csh",
+    "/bin/tcsh",
+}
 NOLOGIN_SHELLS = {"/sbin/nologin", "/usr/sbin/nologin", "/bin/false", "/dev/null"}
 
 
@@ -64,7 +102,11 @@ class AccountAuditCheck(AuditCheck):
     def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
         outcome = self.new_outcome(inputs)
         _fw_raw = inputs.get("firmware_dir")
-        firmware_dir: str | None = _fw_raw.outputs.get("firmware_dir") if hasattr(_fw_raw, "outputs") else _fw_raw
+        firmware_dir: str | None = (
+            _fw_raw.outputs.get("firmware_dir")
+            if hasattr(_fw_raw, "outputs")
+            else _fw_raw
+        )
         declared_accounts: list[str] | None = inputs.get("declared_accounts")
 
         if not firmware_dir:
@@ -73,7 +115,9 @@ class AccountAuditCheck(AuditCheck):
                 "firmware_dir not available — MTS-2-3-1 did not produce an extracted filesystem",
                 source=self.check_id,
             )
-            outcome.add_test_step("Account audit", "firmware_dir not available", "MANUAL")
+            outcome.add_test_step(
+                "Account audit", "firmware_dir not available", "MANUAL"
+            )
             outcome.result = CheckResult.MANUAL
             for rem in [
                 "Extract firmware using binwalk -e <firmware.bin>",
@@ -86,7 +130,9 @@ class AccountAuditCheck(AuditCheck):
         declared = set(declared_accounts or [])
 
         passwd_entries = self._find_and_parse_passwd(firmware_dir)
-        outcome.add_test_step(f"Read {firmware_dir}/etc/passwd", f"Found {len(passwd_entries)} accounts")
+        outcome.add_test_step(
+            f"Read {firmware_dir}/etc/passwd", f"Found {len(passwd_entries)} accounts"
+        )
 
         if not passwd_entries:
             outcome.add_evidence(
@@ -97,7 +143,11 @@ class AccountAuditCheck(AuditCheck):
             outcome.result = CheckResult.MANUAL
             return outcome
 
-        outcome.add_evidence("passwd_found", f"Found {len(passwd_entries)} accounts in /etc/passwd", source="passwd")
+        outcome.add_evidence(
+            "passwd_found",
+            f"Found {len(passwd_entries)} accounts in /etc/passwd",
+            source="passwd",
+        )
 
         for entry in passwd_entries:
             username = entry["username"]
@@ -110,7 +160,9 @@ class AccountAuditCheck(AuditCheck):
                 and username not in STANDARD_SYSTEM_ACCOUNTS
             ):
                 priv = "root" if uid == 0 else f"UID {uid}"
-                outcome.add_issue(f"Undeclared account: '{username}' ({priv}, shell: {shell})")
+                outcome.add_issue(
+                    f"Undeclared account: '{username}' ({priv}, shell: {shell})"
+                )
 
             if shell in INTERACTIVE_SHELLS and username not in STANDARD_SYSTEM_ACCOUNTS:
                 if uid == 0:
@@ -128,7 +180,8 @@ class AccountAuditCheck(AuditCheck):
 
         outcome.add_evidence(
             "accounts_list",
-            "Accounts found: " + ", ".join(f"{e['username']}(uid={e['uid']})" for e in passwd_entries),
+            "Accounts found: "
+            + ", ".join(f"{e['username']}(uid={e['uid']})" for e in passwd_entries),
             source="passwd",
         )
 
@@ -173,15 +226,17 @@ class AccountAuditCheck(AuditCheck):
                     parts = line.split(":")
                     if len(parts) < 7:
                         continue
-                    entries.append({
-                        "username": parts[0],
-                        "password_field": parts[1],
-                        "uid": int(parts[2]) if parts[2].isdigit() else -1,
-                        "gid": int(parts[3]) if parts[3].isdigit() else -1,
-                        "gecos": parts[4],
-                        "home": parts[5],
-                        "shell": parts[6],
-                    })
+                    entries.append(
+                        {
+                            "username": parts[0],
+                            "password_field": parts[1],
+                            "uid": int(parts[2]) if parts[2].isdigit() else -1,
+                            "gid": int(parts[3]) if parts[3].isdigit() else -1,
+                            "gecos": parts[4],
+                            "home": parts[5],
+                            "shell": parts[6],
+                        }
+                    )
         except Exception:
             pass
         return entries

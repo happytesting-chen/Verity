@@ -25,29 +25,29 @@ from core.models import CheckOutcome, InputSpec
 # ---------------------------------------------------------------------------
 
 UNNECESSARY_PORTS: dict[int, str] = {
-    23:   "Telnet — plaintext remote shell",
+    23: "Telnet — plaintext remote shell",
     2323: "Telnet (alt) — plaintext remote shell",
-    512:  "rexec — cleartext remote execution",
-    513:  "rlogin — cleartext remote login",
-    514:  "rsh — cleartext remote shell",
+    512: "rexec — cleartext remote execution",
+    513: "rlogin — cleartext remote login",
+    514: "rsh — cleartext remote shell",
     1900: "UPnP SSDP — should be disabled (2.10.2)",
     5555: "Android Debug Bridge (ADB) — debug interface",
     7547: "TR-069 CWMP — ISP management (should be WAN-only or disabled)",
-    21:   "FTP — cleartext file transfer",
-    69:   "TFTP — unauthenticated file transfer",
-    79:   "Finger — user enumeration",
-    111:  "RPC portmapper",
-    135:  "MS-RPC",
-    139:  "NetBIOS session",
-    445:  "SMB",
+    21: "FTP — cleartext file transfer",
+    69: "TFTP — unauthenticated file transfer",
+    79: "Finger — user enumeration",
+    111: "RPC portmapper",
+    135: "MS-RPC",
+    139: "NetBIOS session",
+    445: "SMB",
 }
 
 EXPECTED_PORTS: dict[int, str] = {
-    53:   "DNS — router LAN resolver",
-    67:   "DHCP server",
-    80:   "HTTP — device admin interface",
-    443:  "HTTPS — device admin interface",
-    554:  "RTSP — IP camera streaming",
+    53: "DNS — router LAN resolver",
+    67: "DHCP server",
+    80: "HTTP — device admin interface",
+    443: "HTTPS — device admin interface",
+    554: "RTSP — IP camera streaming",
     8080: "HTTP alternate — admin interface",
     8443: "HTTPS alternate — admin interface",
     8554: "RTSP alternate — IP camera streaming",
@@ -58,21 +58,21 @@ EXPECTED_PORTS: dict[int, str] = {
 # ---------------------------------------------------------------------------
 
 _FALLBACK_CREDS: list[tuple[str, str]] = [
-    ("admin",        "admin"),
-    ("admin",        ""),
-    ("admin",        "1234"),
-    ("admin",        "12345"),
-    ("admin",        "password"),
-    ("root",         ""),
-    ("root",         "root"),
-    ("user",         "user"),
-    ("guest",        "guest"),
-    ("guest",        ""),
-    ("admin",        "admin123"),
+    ("admin", "admin"),
+    ("admin", ""),
+    ("admin", "1234"),
+    ("admin", "12345"),
+    ("admin", "password"),
+    ("root", ""),
+    ("root", "root"),
+    ("user", "user"),
+    ("guest", "guest"),
+    ("guest", ""),
+    ("admin", "admin123"),
     ("telecomadmin", "admintelecom"),  # Huawei
-    ("ubnt",         "ubnt"),          # Ubiquiti
-    ("support",      ""),              # Zyxel
-    ("mikrotik",     ""),              # MikroTik
+    ("ubnt", "ubnt"),  # Ubiquiti
+    ("support", ""),  # Zyxel
+    ("mikrotik", ""),  # MikroTik
 ]
 
 # ---------------------------------------------------------------------------
@@ -82,16 +82,62 @@ _FALLBACK_CREDS: list[tuple[str, str]] = [
 _RS_LIB_PATH = "/usr/lib/python3/dist-packages"
 _RS_CREDS_BASE = os.path.join(_RS_LIB_PATH, "routersploit/modules/creds")
 
-_FP_STOPWORDS: frozenset[str] = frozenset({
-    "a", "an", "the", "of", "on", "at", "to", "in", "by", "for", "and",
-    "or", "with", "via", "from", "its", "this", "that",
-    "ver", "version", "release", "build", "rev", "revision",
-    "http", "https", "www", "ssh", "ftp",
-    "router", "wireless", "wired", "network", "modem", "gateway", "switch",
-    "broadband", "adsl", "vdsl", "cable", "fiber", "dsl",
-    "setup", "manager", "console", "admin", "home",
-    "n", "g", "ac", "ax", "be",
-})
+_FP_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "a",
+        "an",
+        "the",
+        "of",
+        "on",
+        "at",
+        "to",
+        "in",
+        "by",
+        "for",
+        "and",
+        "or",
+        "with",
+        "via",
+        "from",
+        "its",
+        "this",
+        "that",
+        "ver",
+        "version",
+        "release",
+        "build",
+        "rev",
+        "revision",
+        "http",
+        "https",
+        "www",
+        "ssh",
+        "ftp",
+        "router",
+        "wireless",
+        "wired",
+        "network",
+        "modem",
+        "gateway",
+        "switch",
+        "broadband",
+        "adsl",
+        "vdsl",
+        "cable",
+        "fiber",
+        "dsl",
+        "setup",
+        "manager",
+        "console",
+        "admin",
+        "home",
+        "n",
+        "g",
+        "ac",
+        "ax",
+        "be",
+    }
+)
 
 _rs_creds_cache: list[dict] | None = None
 
@@ -123,7 +169,9 @@ def _get_rs_creds_index() -> list[dict]:
                         for item in node.body:
                             if not isinstance(item, ast.Assign):
                                 continue
-                            names = [t.id for t in item.targets if isinstance(t, ast.Name)]
+                            names = [
+                                t.id for t in item.targets if isinstance(t, ast.Name)
+                            ]
                             if "__info__" in names:
                                 try:
                                     info = ast.literal_eval(item.value)
@@ -137,14 +185,24 @@ def _get_rs_creds_index() -> list[dict]:
                                     pass
                     if not info or not credentials:
                         continue
-                    rel = path[len(_RS_CREDS_BASE) + 1:].replace(".py", "").replace(os.sep, "/")
+                    rel = (
+                        path[len(_RS_CREDS_BASE) + 1 :]
+                        .replace(".py", "")
+                        .replace(os.sep, "/")
+                    )
                     _cat_map = {"routers": "router", "cameras": "camera"}
-                    index.append({
-                        "name": info.get("name", fn),
-                        "devices": [str(d).lower() for d in info.get("devices", [])],
-                        "credentials": credentials,
-                        "device_category": _cat_map.get(rel.split("/")[0], "unknown"),
-                    })
+                    index.append(
+                        {
+                            "name": info.get("name", fn),
+                            "devices": [
+                                str(d).lower() for d in info.get("devices", [])
+                            ],
+                            "credentials": credentials,
+                            "device_category": _cat_map.get(
+                                rel.split("/")[0], "unknown"
+                            ),
+                        }
+                    )
                 except Exception:
                     pass
     except Exception:
@@ -157,6 +215,7 @@ def _get_rs_creds_index() -> list[dict]:
 # ---------------------------------------------------------------------------
 # Helper: build a lightweight host fingerprint from nmap scan data
 # ---------------------------------------------------------------------------
+
 
 def _add_fp_keywords(val: str, keywords: set[str]) -> None:
     if not val:
@@ -198,13 +257,22 @@ def _fingerprint_host(host: dict) -> dict:
 
     raw_text = " ".join([brand, os_name, hostname]).lower()
     _camera_only_brands = {
-        "hikvision", "dahua", "axis", "foscam", "amcrest", "reolink",
-        "hanwha", "uniview", "vivotek",
+        "hikvision",
+        "dahua",
+        "axis",
+        "foscam",
+        "amcrest",
+        "reolink",
+        "hanwha",
+        "uniview",
+        "vivotek",
     }
     _camera_kws = {"ipcam", "ip cam", "cctv", "nvr", "dvr", "surveillance"}
     if any(p in ports for p in (554, 8554, 1935)):
         device_type = "camera"
-    elif any(b in raw_text for b in _camera_only_brands) or any(k in raw_text for k in _camera_kws):
+    elif any(b in raw_text for b in _camera_only_brands) or any(
+        k in raw_text for k in _camera_kws
+    ):
         device_type = "camera"
     elif 53 in ports or "router" in raw_text or "gateway" in raw_text:
         device_type = "router"
@@ -243,13 +311,23 @@ def _rs_creds_for_host(fp: dict) -> list[tuple[str, str]]:
 # Helper: service credential probes
 # ---------------------------------------------------------------------------
 
+
 def _full_banner(port_info: dict) -> str:
-    return " ".join(filter(None, [
-        port_info.get("banner", ""),
-        port_info.get("product", ""),
-        port_info.get("version", ""),
-        port_info.get("extrainfo", ""),
-    ])).strip().lower()
+    return (
+        " ".join(
+            filter(
+                None,
+                [
+                    port_info.get("banner", ""),
+                    port_info.get("product", ""),
+                    port_info.get("version", ""),
+                    port_info.get("extrainfo", ""),
+                ],
+            )
+        )
+        .strip()
+        .lower()
+    )
 
 
 def _try_telnet_cred(ip: str, port: int, username: str, password: str) -> str:
@@ -274,8 +352,10 @@ def _try_telnet_cred(ip: str, port: int, username: str, password: str) -> str:
                         else:
                             buf += bytes([chunk[i]])
                             i += 1
-                    if any(kw in buf.decode(errors="ignore").lower()
-                           for kw in ("login:", "user:", "password:", "$", "#", ">")):
+                    if any(
+                        kw in buf.decode(errors="ignore").lower()
+                        for kw in ("login:", "user:", "password:", "$", "#", ">")
+                    ):
                         break
             except socket.timeout:
                 pass
@@ -300,7 +380,9 @@ def _try_telnet_cred(ip: str, port: int, username: str, password: str) -> str:
 
         s.close()
         fl = final.lower()
-        if any(kw in fl for kw in ("incorrect", "failed", "invalid", "denied", "login:")):
+        if any(
+            kw in fl for kw in ("incorrect", "failed", "invalid", "denied", "login:")
+        ):
             return "prompt"
         if any(kw in fl for kw in ("$", "#", ">", "welcome", "last login")):
             return "success"
@@ -339,8 +421,13 @@ def _try_ssh_creds(ip: str, creds: list[tuple[str, str]]) -> tuple[str, str] | N
             client = paramiko.SSHClient()
             client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
             client.connect(
-                ip, port=22, username=username, password=password,
-                timeout=5, allow_agent=False, look_for_keys=False,
+                ip,
+                port=22,
+                username=username,
+                password=password,
+                timeout=5,
+                allow_agent=False,
+                look_for_keys=False,
             )
             client.close()
             return (username, password)
@@ -354,6 +441,7 @@ def _try_ssh_creds(ip: str, creds: list[tuple[str, str]]) -> tuple[str, str] | N
 # ---------------------------------------------------------------------------
 # Check 1: Port classification
 # ---------------------------------------------------------------------------
+
 
 class OpenPortsCheck(AuditCheck):
     """MTS 2.2.1 — Classify every open port as expected, unnecessary, or unexpected."""
@@ -450,6 +538,7 @@ class OpenPortsCheck(AuditCheck):
 # Check 2: Default credentials on non-web services
 # ---------------------------------------------------------------------------
 
+
 class ServiceCredentialsCheck(AuditCheck):
     """MTS 2.2.1 (credential sub-check) — Default credential testing on Telnet, FTP, and SSH."""
 
@@ -491,7 +580,8 @@ class ServiceCredentialsCheck(AuditCheck):
             rs_creds = _rs_creds_for_host(fp)
             creds = rs_creds if rs_creds else _FALLBACK_CREDS
             cred_source = (
-                f"Routersploit ({len(creds)} pairs)" if rs_creds
+                f"Routersploit ({len(creds)} pairs)"
+                if rs_creds
                 else f"fallback list ({len(creds)} pairs)"
             )
             outcome.add_test_step(

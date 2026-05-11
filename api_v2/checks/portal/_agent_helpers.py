@@ -38,6 +38,7 @@ def _resolve_exploration_report(
         # Unwrap CheckOutcome injected by the DEPENDENCY mechanism.
         try:
             from core.models import CheckOutcome
+
             if isinstance(raw, CheckOutcome):
                 raw = raw.outputs.get("exploration_report")
         except ImportError:
@@ -49,6 +50,7 @@ def _resolve_exploration_report(
 
         try:
             from portal.models import ExplorationReport
+
             if isinstance(raw, ExplorationReport):
                 return raw
             if isinstance(raw, dict):
@@ -72,12 +74,15 @@ def _resolve_exploration_report(
 
     try:
         from portal.agent_explorer import ExplorationAgent
+
         outcome.add_evidence(
             "agent_exploring",
             f"Running ExplorationAgent on {portal_url} — this may take up to 2 minutes",
             source="agent",
         )
-        report = ExplorationAgent().explore(portal_url, password, username, outcome=outcome)
+        report = ExplorationAgent().explore(
+            portal_url, password, username, outcome=outcome
+        )
         if report is None:
             outcome.add_evidence(
                 "agent_login_failed",
@@ -116,7 +121,10 @@ def _run_agent_test(
 
     try:
         from portal.agent_vuln_tester import VulnTestingAgent
-        findings = VulnTestingAgent().test(report, vuln_type=vuln_type, portal_url=portal_url, outcome=outcome)
+
+        findings = VulnTestingAgent().test(
+            report, vuln_type=vuln_type, portal_url=portal_url, outcome=outcome
+        )
     except Exception as exc:
         outcome.add_evidence(
             "agent_test_error",
@@ -129,17 +137,27 @@ def _run_agent_test(
 
     for finding in findings:
         step_label = f"[{vuln_type.upper()}] {finding.field.label or finding.field.name}: {finding.payload_used!r}"
-        verification_note = f"\nVerification: {finding.verification_method}" if finding.verification_method else ""
+        verification_note = (
+            f"\nVerification: {finding.verification_method}"
+            if finding.verification_method
+            else ""
+        )
         if finding.verdict == "FAIL":
             outcome.add_issue(
                 f"{vuln_type.upper()} in {finding.field.label!r} ({finding.field.context}): {finding.evidence}"
             )
-            outcome.add_test_step(step_label, finding.response_excerpt[:400] + verification_note, "FAIL")
+            outcome.add_test_step(
+                step_label, finding.response_excerpt[:400] + verification_note, "FAIL"
+            )
         elif finding.verdict == "PARTIAL":
             outcome.add_issue(
                 f"{vuln_type.upper()} (partial) in {finding.field.label!r}: {finding.evidence} — manual verification required"
             )
-            outcome.add_test_step(step_label, finding.response_excerpt[:400] + verification_note, "PARTIAL — verify manually")
+            outcome.add_test_step(
+                step_label,
+                finding.response_excerpt[:400] + verification_note,
+                "PARTIAL — verify manually",
+            )
         else:
             outcome.add_evidence(
                 f"{vuln_type}_pass_{finding.field.name}",
