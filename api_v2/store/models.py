@@ -23,6 +23,17 @@ from core.reports import ToolReport, AuditReport
 
 
 @dataclass
+class RunLogEntry:
+    """Event logs captured during a run, stored for persistence."""
+
+    run_id: str
+    stage: str
+    message: str
+    progress: int
+    timestamp: datetime
+
+
+@dataclass
 class RunRecord:
     """
     Mutable run lifecycle record.
@@ -64,6 +75,7 @@ class RunRecord:
     audit_report: AuditReport | None = None
     analysis_result: AnalysisResult | None = None
     error: str | None = None
+    logs: list[RunLogEntry] = field(default_factory=list)
 
     @property
     def duration_s(self) -> float | None:

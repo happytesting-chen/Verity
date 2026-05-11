@@ -120,15 +120,6 @@ export interface AnalysisResult {
 
 export type AuditRunStatus = 'queued' | 'running' | 'completed' | 'failed'
 
-export interface AuditRunCreated {
-  run_id: string
-  target: string
-  status: AuditRunStatus /* always "queued" at creation */
-  initiated_by?: string
-  created_at: string /* ISO-8601 UTC */
-  links: Record<string, string> /* HATEOAS-style links to related resources. */
-}
-
 interface AuditRunBase {
   run_id: string
   status: AuditRunStatus
@@ -160,26 +151,9 @@ export interface AuditRun extends AuditRunBase {
 }
 
 export interface RunLog {
-  event: string /* "progress", "run_complete", "run_error" */
-  data: Record<string, any>
-}
-
-export interface RunProgressEvent {
   run_id: string
   stage: string
   message: string
   progress: number
   timestamp: string
-}
-
-export interface RunErrorEvent {
-  run_id: string
-  error: string
-  timestamp: string
-}
-
-export interface RunCompleteEvent {
-  run_id: string
-  status: AuditRunStatus
-  completed_at: string
 }

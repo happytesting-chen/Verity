@@ -26,7 +26,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from store.base import RunStore
-from store.models import RunRecord
+from store.models import RunLogEntry, RunRecord
 from core.enums import CheckResult, PrerequisiteStatus, RunStatus, ToolStatus
 from core.models import (
     CheckOutcome,
@@ -39,11 +39,9 @@ from core.models import (
 from core.reports import AuditReport, ToolReport
 from core.responses import AuditReportResponse, ToolReportResponse
 from serialisers.run import serialise_full_run
-from constants import REPORT_DIR
+from constants import ISO_FMT, REPORT_DIR
 
 logger = logging.getLogger(__name__)
-
-_ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +52,7 @@ _ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 def _parse_dt(s: str | None) -> datetime | None:
     if not s:
         return None
-    return datetime.strptime(s, _ISO_FMT).replace(tzinfo=timezone.utc)
+    return datetime.strptime(s, ISO_FMT).replace(tzinfo=timezone.utc)
 
 
 def _record_to_dict(record: RunRecord) -> dict[str, Any]:
@@ -67,7 +65,7 @@ def _record_to_dict(record: RunRecord) -> dict[str, Any]:
     """
     data = serialise_full_run(record).model_dump(mode="json")
     data["started_at"] = (
-        record.started_at.strftime(_ISO_FMT) if record.started_at else None
+        record.started_at.strftime(ISO_FMT) if record.started_at else None
     )
     return data
 
@@ -175,6 +173,17 @@ def _record_from_dict(data: dict[str, Any]) -> RunRecord:
             AuditReportResponse.model_validate(data["audit_report"])
         )
 
+    logs = [
+        RunLogEntry(
+            run_id=entry["run_id"],
+            stage=entry["stage"],
+            message=entry["message"],
+            progress=entry["progress"],
+            timestamp=_parse_dt(entry["timestamp"]),
+        )
+        for entry in data.get("logs", [])
+    ]
+
     return RunRecord(
         run_id=data["run_id"],
         status=RunStatus(data["status"]),
@@ -187,6 +196,7 @@ def _record_from_dict(data: dict[str, Any]) -> RunRecord:
         audit_report=audit_report,
         analysis_result=data.get("analysis_result", None),
         error=data.get("error"),
+        logs=logs,
     )
 
 

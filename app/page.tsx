@@ -8,16 +8,13 @@ import { Header } from '@/components/header'
 import { esc } from '@/utils/helpers'
 import {
   HostDiscover,
-  RunErrorEvent,
   Host,
   ErrorResponse,
-  RunProgressEvent,
+  RunLog,
   AuditRunList,
   AuditRunSummary,
   AgentStatus,
   HealthReadiness,
-  RunCompleteEvent,
-  AuditRunCreated,
   AuditRun,
 } from '@/types/types'
 import { AuditResult } from '@/components/audit-result'
@@ -47,9 +44,8 @@ export default function Home() {
   const [targetIP, setTargetIP] = useState<string>('')
   const [auditFormIsOpen, setAuditFormIsOpen] = useState(false)
   const [audits, setAudits] = useState<Record<string, AuditRunSummary>>({})
-  const [activeAudit, setActiveAudit] = useState<AuditRunCreated | null>(null)
-  const [activeRunProgress, setActiveRunProgress] = useState<RunProgressEvent>()
-  const [auditCompleted, setAuditCompleted] = useState(false)
+  const [activeRunProgress, setActiveRunProgress] = useState<RunLog>()
+  const [auditCompleted, setAuditCompleted] = useState('')
   const [displayAudit, setDisplayAudit] = useState<AuditRun | null>(null)
 
   // ── Status ─────────────────────────────────────────────────────────────────
@@ -119,35 +115,29 @@ export default function Home() {
         return
       }
 
-      const auditCreated: AuditRunCreated = await response.json()
-      setActiveAudit(auditCreated)
-      socket?.emit('subscribe', { run_id: auditCreated.run_id })
+      const audit: AuditRun = await response.json()
+      setDisplayAudit(audit)
+      socket?.emit('subscribe', { run_id: audit.run_id })
       refreshAudits()
       setAuditFormIsOpen(false)
     } catch (e) {
       alert('Failed: ' + (e as Error).message)
-      setActiveAudit(null)
     }
   }
 
-  function onProgress(event: RunProgressEvent): void {
+  function onProgress(event: RunLog): void {
     setActiveRunProgress(event)
-  }
-
-  function onComplete(event: RunCompleteEvent): void {
-    setActiveAudit(null)
-    setAuditCompleted(true)
     refreshAudits()
   }
 
-  function onError(event: RunErrorEvent): void {
-    setActiveRunProgress({
-      run_id: event.run_id,
-      stage: 'error',
-      message: event.error,
-      progress: 100,
-      timestamp: event.timestamp,
-    })
+  function onComplete(event: RunLog): void {
+    setActiveRunProgress(event)
+    refreshAudits()
+    setAuditCompleted(event.run_id)
+  }
+
+  function onError(event: RunLog): void {
+    setActiveRunProgress(event)
     refreshAudits()
   }
 
@@ -174,17 +164,17 @@ export default function Home() {
     const audit: AuditRun = await (
       await fetch(GET_RUN_REPORT_API.replace('{RUN_ID}', runId))
     ).json()
+    setActiveRunProgress(undefined)
     setDisplayAudit(audit)
   }
 
   useEffect(() => {
-    if (auditCompleted && activeAudit !== null) {
-      if (displayAudit === null) {
+    if (auditCompleted && displayAudit !== null) {
+      if (displayAudit.run_id == auditCompleted) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        loadAudit(activeAudit.run_id)
+        loadAudit(auditCompleted)
       }
-      setActiveAudit(null)
-      setAuditCompleted(false)
+      setAuditCompleted('')
     }
   }, [auditCompleted])
 
@@ -203,10 +193,6 @@ export default function Home() {
     _socket.on('progress', onProgress)
     _socket.on('run_complete', onComplete)
     _socket.on('run_error', onError)
-
-    _socket.onAny((eventName, ...args) => {
-      console.log(`Received '${eventName}' event...`)
-    })
 
     checkSystemStatus()
     refreshAudits()
@@ -239,11 +225,7 @@ export default function Home() {
           {/* Sidebar */}
           <div className="bg-surface border-border flex min-h-0 w-75 flex-none flex-col overflow-x-hidden overflow-y-auto border-r">
             <div className="border-border border-b p-4">
-              <Button
-                colorful
-                disabled={activeAudit !== null}
-                onClick={() => setAuditFormIsOpen(true)}
-              >
+              <Button colorful onClick={() => setAuditFormIsOpen(true)}>
                 CONDUCT AUDIT
               </Button>
             </div>
@@ -288,7 +270,6 @@ export default function Home() {
                       </div>
                       <button
                         className="bg-accent text-bg cursor-pointer rounded border-none px-2.25 py-0.75 font-sans text-[0.8em] font-bold hover:opacity-80 disabled:transform-none disabled:cursor-not-allowed disabled:opacity-40"
-                        disabled={activeAudit !== null}
                         onClick={() => auditHost(host.ip)}
                       >
                         AUDIT
@@ -308,18 +289,14 @@ export default function Home() {
                     key={runId}
                     className={clsx(
                       'mb-1.5 cursor-pointer rounded-md border p-2.5 font-mono text-[0.77em] transition-all',
-                      displayAudit?.run_id === runId || activeAudit?.run_id === runId
+                      displayAudit?.run_id === runId
                         ? 'bg-surface2 border-accent'
-                        : 'hover:bg-surface2 hover:border-border2 border-transparent',
-                      audit.status !== 'completed' && 'hover:cursor-not-allowed'
+                        : 'hover:bg-surface2 hover:border-border2 border-transparent'
                     )}
                     onClick={() => {
-                      if (
-                        displayAudit?.run_id !== runId &&
-                        audit.status == 'completed'
-                      ) {
+                      if (displayAudit?.run_id !== runId) {
                         loadAudit(runId)
-                      } else if (activeAudit?.run_id !== runId) {
+                      } else {
                         setDisplayAudit(null)
                       }
                     }}
@@ -356,19 +333,24 @@ export default function Home() {
 
           {/* Content area */}
           <div className="bg-bg block min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-scroll p-6">
-            {activeAudit && (
-              <AuditProgress target={activeAudit.target} progress={activeRunProgress} />
-            )}
-            {displayAudit && (
-              <AuditResult
-                audit={displayAudit}
-                onDelete={() => {
-                  setDisplayAudit(null)
-                  refreshAudits()
-                }}
-              />
-            )}
-            {activeAudit == null && displayAudit == null && <EmptyState />}
+            {displayAudit &&
+              (displayAudit.status == 'completed' ? (
+                <AuditResult
+                  key={displayAudit.run_id}
+                  audit={displayAudit}
+                  onDelete={() => {
+                    setDisplayAudit(null)
+                    refreshAudits()
+                  }}
+                />
+              ) : (
+                <AuditProgress
+                  key={displayAudit.run_id}
+                  audit={displayAudit}
+                  logEvent={activeRunProgress}
+                />
+              ))}
+            {displayAudit == null && <EmptyState />}
           </div>
         </div>
       </div>

@@ -25,6 +25,14 @@ from core.models import AnalysisResult, TestStep
 # ---------------------------------------------------------------------------
 
 
+class RunLogEntryResponse(BaseModel):
+    run_id: str
+    stage: str
+    message: str
+    progress: int
+    timestamp: str  # ISO-8601 UTC
+
+
 class EvidenceResponse(BaseModel):
     label: str
     value: Any
@@ -95,20 +103,6 @@ class AuditReportResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class AuditRunCreatedResponse(BaseModel):
-    """Returned immediately after ``POST /runs`` — before execution completes."""
-
-    run_id: str
-    target: str
-    status: str  # always "queued" at creation
-    initiated_by: str | None
-    created_at: str  # ISO-8601 UTC
-    links: dict[str, str] = Field(
-        description="HATEOAS-style links to related resources.",
-        examples=[{"self": "/runs/abc123", "report": "/runs/abc123/report"}],
-    )
-
-
 class AuditRunSummaryResponse(BaseModel):
     """One entry in the run list — headline fields only, no per-check detail."""
 
@@ -159,6 +153,10 @@ class FullRunResponse(BaseModel):
     error: str | None = Field(
         default=None,
         description="Top-level error message if the run itself failed (not a check failure).",
+    )
+    logs: list[RunLogEntryResponse] = Field(
+        default_factory=list,
+        description="Ordered list of socket.io events emitted during this run.",
     )
 
 

@@ -35,7 +35,6 @@ from fastapi.responses import JSONResponse
 from core.models import AnalysisResult
 from core.requests import AuditRunRequest
 from core.responses import (
-    AuditRunCreatedResponse,
     AuditRunListResponse,
     AuditRunSummaryResponse,
     CheckOutcomeResponse,
@@ -43,7 +42,7 @@ from core.responses import (
     ToolReportResponse,
 )
 from ai_services import ServiceManager
-from store.models import RunRecord
+from store.models import RunRecord, RunLogEntry
 from store.base import RunStore
 from core.enums import RunStatus as RS
 from pipeline.executor import run_pipeline
@@ -113,7 +112,19 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
     record.started_at = datetime.now(timezone.utc)
     store.update(record)
 
-    emit_from_thread(
+    def _emit(event: str, data: dict) -> None:
+        entry = RunLogEntry(
+            run_id=data["run_id"],
+            stage=data["stage"],
+            message=data["message"],
+            progress=data["progress"],
+            timestamp=datetime.fromisoformat(data["timestamp"]),
+        )
+        record.logs.append(entry)
+        emit_from_thread(event, data)
+        store.update(record)
+
+    _emit(
         "progress",
         {
             "run_id": run_id,
@@ -125,7 +136,7 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
     )
 
     def _on_progress(stage: str, message: str, progress: int) -> None:
-        emit_from_thread(
+        _emit(
             "progress",
             {
                 "run_id": run_id,
@@ -161,10 +172,9 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
 
         record.status = RS.COMPLETED
         record.completed_at = datetime.now(timezone.utc)
-        store.update(record)
 
-        emit_from_thread(
-            "progress",
+        _emit(
+            "run_complete",
             {
                 "run_id": run_id,
                 "stage": "done",
@@ -174,26 +184,17 @@ def _execute_run(run_id: str, context: dict, store: RunStore) -> None:
             },
         )
 
-        emit_from_thread(
-            "run_complete",
-            {
-                "run_id": run_id,
-                "status": str(RS.COMPLETED),
-                "completed_at": record.completed_at.isoformat(),
-            },
-        )
-
     except Exception as exc:  # noqa: BLE001
         record.status = RS.FAILED
         record.completed_at = datetime.now(timezone.utc)
         record.error = f"{type(exc).__name__}: {exc}"
-        store.update(record)
-        # TODO log error
-        emit_from_thread(
+        _emit(
             "run_error",
             {
                 "run_id": run_id,
-                "error": record.error,
+                "stage": "error",
+                "message": record.error,
+                "progress": 100,
                 "timestamp": record.completed_at.isoformat(),
             },
         )
@@ -219,19 +220,19 @@ def _get_run_or_404(run_id: str, store: RunStore) -> RunRecord:
 @router.post(
     "",
     status_code=202,
-    response_model=AuditRunCreatedResponse,
+    response_model=FullRunResponse,
     summary="Trigger a new audit run",
     description=(
         "Accepts target host details and credentials, creates a run record, "
         "and immediately launches the pipeline in a background task. "
-        "Returns 202 with the run_id — poll GET /runs/{run_id} for status."
+        "Returns 202 with the run record — poll GET /runs/{run_id} for status."
     ),
 )
 def create_run(
     request: AuditRunRequest,
     background_tasks: BackgroundTasks,
     store: Annotated[RunStore, Depends(get_store)],
-) -> AuditRunCreatedResponse:
+) -> FullRunResponse:
     run_id = str(uuid.uuid4())
 
     record = RunRecord(
@@ -246,19 +247,7 @@ def create_run(
     live_context = request.to_context()
     background_tasks.add_task(_execute_run, run_id, live_context, store)
 
-    return AuditRunCreatedResponse(
-        run_id=run_id,
-        target=live_context.get("target"),
-        status=RS.QUEUED,
-        initiated_by=request.initiated_by,
-        created_at=record.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        links={
-            "self": f"/runs/{run_id}",
-            "report": f"/runs/{run_id}/report",
-            "checks": f"/runs/{run_id}/checks",
-            "tools": f"/runs/{run_id}/tools",
-        },
-    )
+    return serialise_full_run(record)
 
 
 # ---------------------------------------------------------------------------

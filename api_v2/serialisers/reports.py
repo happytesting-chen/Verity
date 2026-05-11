@@ -7,6 +7,7 @@ response counterparts.
 
 from __future__ import annotations
 
+from constants import ISO_FMT
 from core.reports import AuditReport, ToolReport
 
 from core.responses import (
@@ -20,7 +21,7 @@ from core.responses import (
 
 
 def _iso(dt) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ") if dt else ""
+    return dt.strftime(ISO_FMT) if dt else ""
 
 
 # ---------------------------------------------------------------------------

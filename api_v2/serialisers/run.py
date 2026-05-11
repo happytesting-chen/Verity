@@ -6,16 +6,18 @@ Convert RunRecord store objects into their Pydantic response counterparts.
 
 from __future__ import annotations
 
+from constants import ISO_FMT
 from store.models import RunRecord
 from core.responses import (
     AuditRunSummaryResponse,
     FullRunResponse,
+    RunLogEntryResponse,
 )
 from serialisers.reports import serialise_audit_report, serialise_tool_report
 
 
 def _iso(dt) -> str | None:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ") if dt else None
+    return dt.strftime(ISO_FMT) if dt else None
 
 
 def serialise_run_summary(record: RunRecord) -> AuditRunSummaryResponse:
@@ -54,4 +56,14 @@ def serialise_full_run(record: RunRecord) -> FullRunResponse:
         ),
         analysis_result=record.analysis_result,
         error=record.error,
+        logs=[
+            RunLogEntryResponse(
+                run_id=e.run_id,
+                stage=e.stage,
+                message=e.message,
+                progress=e.progress,
+                timestamp=_iso(e.timestamp),
+            )
+            for e in record.logs
+        ],
     )
