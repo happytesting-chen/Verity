@@ -1,4 +1,5 @@
 import { ChangeEvent, useRef, useState } from 'react'
+import { ArrowDownTrayIcon, ArrowUpTrayIcon } from '@heroicons/react/20/solid'
 import { Button } from '@/components/button'
 import clsx from 'clsx'
 import { Input } from '@/components/input'
@@ -64,6 +65,7 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
   const binInputRef = useRef<HTMLInputElement>(null)
   const zipInputRef = useRef<HTMLInputElement>(null)
   const pcapInputRef = useRef<HTMLInputElement>(null)
+  const jsonInputRef = useRef<HTMLInputElement>(null)
 
   const handleCheckboxChange = (event: ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = event.target
@@ -86,6 +88,64 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
       ...prevData,
       questionnaire: { ...questionnaire },
     }))
+  }
+
+  const handleExport = () => {
+    const blob = new Blob([JSON.stringify({ targetIP, formData }, null, 2)], {
+      type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'audit-form.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImport = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) {
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.target?.result as string)
+        if (parsed.targetIP) {
+          setTargetIP(parsed.targetIP)
+        }
+        if (parsed.formData) {
+          setFormData(parsed.formData)
+          if (parsed.formData.questionnaire) {
+            setShowQuestionnaire(true)
+          }
+          if (parsed.formData.vendor_url) {
+            setShowVDPOptions(true)
+          }
+          if (
+            parsed.formData.portal_url ||
+            parsed.formData.portal_username ||
+            parsed.formData.portal_password
+          ) {
+            setShowPortalOptions(true)
+          }
+          if (
+            parsed.formData.firmware_bin_file_id ||
+            parsed.formData.firmware_zip_file_id ||
+            parsed.formData.update_url
+          ) {
+            setShowFirmwareOptions(true)
+          }
+          if (parsed.formData.pcap_file_id) {
+            setShowTrafficCaptureOptions(true)
+          }
+        }
+      } catch {
+        // ignore malformed JSON
+      }
+    }
+    reader.readAsText(file)
+    e.target.value = ''
   }
 
   const uploadFirmwareBin = async () => {
@@ -177,8 +237,35 @@ export const AuditForm = ({ targetIP, setTargetIP, startAudit }: AuditFormProps)
 
   return (
     <div>
-      <div className="text-accent mb-2.5 font-mono text-[0.68em] tracking-[2px] uppercase">
-        Target Host
+      <div className="mb-2.5 flex items-center justify-between">
+        <div className="text-accent font-mono text-[0.68em] tracking-[2px] uppercase">
+          Target Host
+        </div>
+        <div className="flex items-center gap-0.5">
+          <input
+            ref={jsonInputRef}
+            type="file"
+            accept=".json"
+            className="hidden"
+            onChange={handleImport}
+          />
+          <button
+            type="button"
+            title="Import form data"
+            onClick={() => jsonInputRef.current?.click()}
+            className="text-muted hover:text-accent rounded p-1 transition-colors"
+          >
+            <ArrowDownTrayIcon className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Export form data"
+            onClick={handleExport}
+            className="text-muted hover:text-accent rounded p-1 transition-colors"
+          >
+            <ArrowUpTrayIcon className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
       <Input
         className="mb-1.5"
