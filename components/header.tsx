@@ -22,7 +22,9 @@ export const Header = ({
       )}
     >
       <div className="flex items-center gap-3">
-        <Logo />
+        <div title={`Version ${process.env.NEXT_PUBLIC_APP_VERSION}`}>
+          <Logo />
+        </div>
         <div>
           <div className="font-sans text-xl font-bold tracking-[2px] text-white">
             CELOS

@@ -1,5 +1,7 @@
 import type { NextConfig } from 'next'
 
+import { version } from './package.json'
+
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
@@ -19,6 +21,9 @@ const nextConfig: NextConfig = {
   experimental: {
     proxyClientMaxBodySize: '100mb',
     proxyTimeout: 300_000,
+  },
+  env: {
+    NEXT_PUBLIC_APP_VERSION: version,
   },
 }
 
