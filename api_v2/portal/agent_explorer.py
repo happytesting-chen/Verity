@@ -118,6 +118,7 @@ class ExplorationAgent:
         client = Anthropic()
         collected_fields: list[dict] = []
         notes: list[str] = []
+        password_change_form: dict | None = None
 
         # System prompt cached so repeated tool-use turns don't re-process it.
         system = [
@@ -170,8 +171,11 @@ class ExplorationAgent:
                         continue
 
                     result = self._dispatch(
-                        block.name, block.input, session, collected_fields, notes, outcome=outcome
+                        block.name, block.input, session, collected_fields, notes,
+                        password_change_form=password_change_form, outcome=outcome,
                     )
+                    if block.name == "report_password_change_form" and result.get("ok"):
+                        password_change_form = block.input
 
                     if block.name == "report_complete":
                         done = True
@@ -198,13 +202,21 @@ class ExplorationAgent:
             len(session.visited_urls),
             self._build_portal_tree(session.visited_urls, fields),
         )
-        return ExplorationReport(
+        report = ExplorationReport(
             home_url=home_url,
             login_cookies=login_cookies,
             fields=fields,
             pages_visited=session.visited_urls,
             notes=notes,
         )
+        if password_change_form:
+            report.password_change_url = password_change_form.get("page_url", "")
+            report.password_change_form_selector = password_change_form.get("form_selector", "")
+            report.password_change_click_path = [
+                UIAction.from_dict(a) for a in password_change_form.get("click_path", [])
+            ]
+            logger.info("ExplorationAgent: password change form recorded at %s", report.password_change_url)
+        return report
 
     @staticmethod
     def _build_portal_tree(pages_visited: list[str], fields: list) -> str:
@@ -242,6 +254,7 @@ class ExplorationAgent:
         session,
         collected_fields: list[dict],
         notes: list[str],
+        password_change_form: dict | None = None,
         outcome=None,
     ) -> dict:
         if name == "report_field":
@@ -276,6 +289,19 @@ class ExplorationAgent:
                         "FOUND",
                     )
             return {"ok": True, "total_fields": len(collected_fields)}
+
+        elif name == "report_password_change_form":
+            url = input_.get("page_url", "")
+            already_recorded = password_change_form is not None
+            if outcome is not None:
+                outcome.add_test_step(
+                    f"Explore: password change form {'already recorded' if already_recorded else 'recorded'} at {url!r}",
+                    f"form_selector={input_.get('form_selector', '')!r}",
+                    "SKIP" if already_recorded else "FOUND",
+                )
+            if already_recorded:
+                return {"ok": True, "message": "Password change form already recorded — ignoring duplicate"}
+            return {"ok": True, "message": f"Password change form recorded at {url}"}
 
         elif name == "report_complete":
             note = input_.get("notes", "")

@@ -104,15 +104,23 @@ class ExplorationReport:
     fields: list[DiscoveredField]
     pages_visited: list[str]
     notes: list[str] = field(default_factory=list)
+    password_change_url: str = ""
+    password_change_form_selector: str = ""
+    password_change_click_path: list[UIAction] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {
+        d = {
             "home_url": self.home_url,
             "login_cookies": self.login_cookies,
             "fields": [f.to_dict() for f in self.fields],
             "pages_visited": self.pages_visited,
             "notes": self.notes,
         }
+        if self.password_change_url:
+            d["password_change_url"] = self.password_change_url
+            d["password_change_form_selector"] = self.password_change_form_selector
+            d["password_change_click_path"] = [a.to_dict() for a in self.password_change_click_path]
+        return d
 
     @staticmethod
     def from_dict(d: dict) -> ExplorationReport:
@@ -122,6 +130,9 @@ class ExplorationReport:
             fields=[DiscoveredField.from_dict(f) for f in d.get("fields", [])],
             pages_visited=d.get("pages_visited", []),
             notes=d.get("notes", []),
+            password_change_url=d.get("password_change_url", ""),
+            password_change_form_selector=d.get("password_change_form_selector", ""),
+            password_change_click_path=[UIAction.from_dict(a) for a in d.get("password_change_click_path", [])],
         )
 
 

@@ -26,14 +26,25 @@ _SKIP_INPUT_TYPES = frozenset({
 })
 
 _TAB_SELECTORS = (
+    # ARIA / Bootstrap tab patterns
     '[role="tab"]',
     '[data-toggle="tab"]', '[data-toggle="collapse"]',
     '[data-bs-toggle="tab"]', '[data-bs-toggle="collapse"]',
     '[data-toggle="dropdown"]', '[data-bs-toggle="dropdown"]',
+    # Generic tab/nav class patterns
     '.tab', '.tab-link', '.nav-link',
     '.accordion-header', '.accordion-button',
+    # Sidebar and menu link patterns (covers most router admin UI conventions)
     '.sidebar-item > a', '.menu-link',
+    '.menu-item > a', '.nav-item > a',
+    'nav li > a', '#nav li > a', '#menu li > a', '#sidebar li > a',
+    '.sidebar li > a', '.sidebar-nav li > a', '.side-nav li > a',
+    '.left-nav li > a', '.left-menu li > a',
+    'ul.menu > li > a', 'ul.nav > li > a',
+    # Dropdown triggers
     '.dropdown-toggle', 'li.dropdown > a', 'li.has-dropdown > a',
+    # onclick-driven nav links common in older router firmware
+    'a[onclick]:not([href^="javascript:void"])',
 )
 
 _DROPDOWN_ITEM_SELECTORS = (
@@ -104,8 +115,8 @@ _DANGER_URL_FRAGMENTS = frozenset({
     "factory_reset", "factory-reset", "factoryreset",
 })
 
-_MAX_HOVER_TARGETS = 12
-_MAX_JS_CLICK_TARGETS = 20
+_MAX_HOVER_TARGETS = 25
+_MAX_JS_CLICK_TARGETS = 40
 
 
 class PlaywrightSession:
@@ -799,9 +810,13 @@ def _is_safe_url(url: str) -> bool:
 def _is_safe_to_click(el) -> bool:
     """
     Return False if el looks like a destructive action button rather than a
-    navigation element. Three independent checks:
+    navigation element. Three checks:
       1. Label contains a danger keyword.
-      2. Element is inside a <form> (action buttons live in forms; nav items don't).
+      2. Element is an <a> tag — anchor links are navigation even when inside a form.
+         Non-anchor elements (buttons, inputs) inside a form are action triggers and
+         are blocked, because the original heuristic assumed only action buttons live
+         in forms. Many router UIs embed their sidebar <a> links inside a wrapping
+         <form>, so blanket form-child exclusion misses those navigation links.
       3. Element carries a CSS class associated with destructive actions.
     """
     try:
@@ -810,7 +825,8 @@ def _is_safe_to_click(el) -> bool:
         ).lower()
         if any(kw in label for kw in _DANGER_KEYWORDS):
             return False
-        if el.evaluate("el => !!el.closest('form')"):
+        tag = el.evaluate("el => el.tagName.toLowerCase()")
+        if tag != "a" and el.evaluate("el => !!el.closest('form')"):
             return False
         classes = set((el.get_attribute("class") or "").split())
         if classes & _DANGER_CLASSES:
@@ -1211,6 +1227,38 @@ EXPLORATION_EXTRA_TOOLS: list[dict] = [
                 },
             },
             "required": ["page_url", "selector", "name", "field_type", "label", "context", "click_path"],
+        },
+    },
+    {
+        "name": "report_password_change_form",
+        "description": (
+            "Record the password change form when you identify one. "
+            "Call this whenever you reach a page or section whose purpose is to let the user "
+            "change, update, or set their password — regardless of how many password fields are "
+            "visible. Use the heading, form label, link text, or page context to judge whether "
+            "it is a password change form; do not rely on counting fields."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "page_url": {"type": "string", "description": "URL of the page containing the password change form"},
+                "form_selector": {"type": "string", "description": "CSS selector of the form element, if identifiable (e.g. 'form#change-pw', 'form'). Leave empty if not determinable."},
+                "click_path": {
+                    "type": "array",
+                    "description": "Ordered list of actions from the home page to reach this form",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "type": {"type": "string", "enum": ["navigate", "click", "hover", "wait"]},
+                            "selector": {"type": "string"},
+                            "url": {"type": "string"},
+                            "description": {"type": "string"},
+                        },
+                        "required": ["type"],
+                    },
+                },
+            },
+            "required": ["page_url", "click_path"],
         },
     },
     {

@@ -71,7 +71,11 @@ class PortalExplorationTool(AuditTool):
         "click path for firmware integrity checks."
     )
     category = "Portal"
-    output_keys = ["exploration_report", "firmware_upload_url", "firmware_upload_click_path"]
+    output_keys = [
+        "exploration_report",
+        "firmware_upload_url", "firmware_upload_click_path",
+        "password_change_url", "password_change_click_path",
+    ]
 
     prerequisite_specs = [
         PrerequisiteSpec(
@@ -147,6 +151,13 @@ class PortalExplorationTool(AuditTool):
             )
         else:
             logger.info("PortalExplorationTool: no firmware upload field discovered in portal")
+
+        if report.password_change_url:
+            outputs["password_change_url"] = report.password_change_url
+            outputs["password_change_click_path"] = [a.to_dict() for a in report.password_change_click_path]
+            logger.info("PortalExplorationTool: password change form found at %s", report.password_change_url)
+        else:
+            logger.info("PortalExplorationTool: no password change form discovered in portal")
 
         return outputs
 

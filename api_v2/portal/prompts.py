@@ -32,6 +32,22 @@ pre-crawl), visit those too.
 7. When every page in the list — and any additional pages found — has been fully explored, \
 call report_complete().
 
+MANAGEMENT AND ADMINISTRATION SECTIONS
+Router portals frequently place the most security-sensitive settings — admin account management, \
+password change, user access control, remote management, and system configuration — behind a \
+dedicated sidebar or top-navigation section that may not appear as a distinct URL in the \
+pre-crawl list. These sections are often JS-driven tabs or accordion panels on an existing page.
+
+On every page you visit, actively look for navigation items whose text or href contains any \
+of the following keywords (case-insensitive): admin, administration, management, system, \
+account, password, security, access, user, users, login, advanced, maintenance, tools, \
+remote, service, configuration.
+
+If any such item appears in the "tabs", "links", or "dropdown_items" lists in the snapshot — \
+even if its destination URL was already in the pre-crawl list — click it and explore the \
+resulting page or panel fully before moving on. Do not assume the pre-crawl has already \
+covered it; the pre-crawl discovers URLs but not tab or accordion state.
+
 CLICK PATH RULES
 The click_path you record with each field must be fully replayable from the home page:
   {"type": "navigate", "url": "http://192.168.1.1/wireless.asp"}
@@ -50,6 +66,14 @@ SELECT AND RADIO FIELDS
 - Report radio button groups with field_type="radio". The selector is [name="x"] for the group. \
 Copy the "options" list from the snapshot.
 - Include select and radio fields in the same form_id group as their text-input siblings.
+
+PASSWORD CHANGE FORM
+When you reach a page or section whose purpose is to let the user change, update, or set their \
+password — identified by a heading, form label, link text, or page context such as \
+"Change Password", "Update Password", "Set Password", "Account Security", or similar — call \
+report_password_change_form() immediately with the page URL and the click path you used to \
+reach it. Do this even if the form has no non-password fields and even if you have not yet \
+examined the form in detail. Only call it once per portal (the first match is sufficient).
 
 STRICT RULES — READ-ONLY SESSION
 - Do NOT click Save, Apply, Confirm, Submit, Reboot, Reset, Factory Reset, Update, Upgrade, \
@@ -111,6 +135,13 @@ SAFETY RULES
 after confirming an injection by submitting a benign follow-up).
 - If a field's form_action suggests it would change critical settings (e.g. firmware update, \
 factory reset), skip it and note the skip in your finding.
+- Do NOT submit any form whose context, page URL, form_action, or surrounding labels indicate \
+that it changes a password — this includes the admin/portal login password, any WiFi or \
+wireless network password (WPA/WPA2/WEP key, passphrase, pre-shared key), and any other \
+credential. Identify these forms by keywords such as: password, passphrase, psk, \
+pre-shared key, wpa key, wep key, admin password, login password, change password, \
+new password, confirm password, wireless security. Skip every field in such a form and \
+record the skip in your finding — do not attempt to test them even with benign values.
 
 Call report_complete() when you have finished testing all relevant fields.
 """
