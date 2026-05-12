@@ -129,9 +129,7 @@ class HeartbleedCheck(AuditCheck):
     check_id = "MTS-2-5-3-HB"
     title = "Heartbleed Vulnerability Assessment (CVE-2014-0160)"
     description = (
-        "Probe for Heartbleed (CVE-2014-0160) via raw malformed TLS heartbeat request. "
-        "A server returning a heartbeat response (record type 0x18) to an oversized "
-        "request is vulnerable and may leak server memory to attackers."
+        "To ensure that the communication protocol implementation not vulnerable to common attacks."
     )
     section = "2.5"
     section_label = "Communications"
@@ -281,9 +279,7 @@ class POODLECheck(AuditCheck):
     check_id = "MTS-2-5-3-POODLE"
     title = "POODLE Vulnerability Assessment (CVE-2014-3566)"
     description = (
-        "Probe for POODLE (CVE-2014-3566) via raw SSLv3 ClientHello. "
-        "A server is vulnerable if it completes a ServerHello at SSLv3 (record version "
-        "0x03,0x00), enabling the CBC padding-oracle downgrade attack."
+        "To ensure that the communication protocol implementation not vulnerable to common attacks."
     )
     section = "2.5"
     section_label = "Communications"

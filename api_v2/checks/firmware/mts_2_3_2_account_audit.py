@@ -72,9 +72,8 @@ class AccountAuditCheck(AuditCheck):
     check_id = "MTS-2-3-2"
     title = "Undocumented Hidden Accounts"
     description = (
-        "Parse the extracted firmware /etc/passwd to enumerate all accounts, "
-        "compare against a developer-declared account list, and flag undeclared "
-        "accounts with interactive shells or UID 0."
+        "To ensure that the device does not have hidden accounts that are "
+        "undocumented to the end-user."
     )
     section = "2.3"
     section_label = "Firmware Analysis"

@@ -49,9 +49,8 @@ class WPSPinCheck(AuditCheck):
     check_id = "MTS-2-10-1"
     title = "WPS PIN Brute-Force Resistance"
     description = (
-        "Verify that WPS PIN brute-force resistance is implemented and that WPS is disabled. "
-        "If WPS is detected as enabled (via MTS-2-10-2), checks for WPS lockout, WPS version, "
-        "and Pixie Dust vulnerability indicators. Physical WPS testing is flagged as MANUAL."
+        "To ensure that the wireless router is not susceptible to a brute force attack on the "
+        "PIN entry implementation of the Wi-Fi Protected Setup (WPS) service."
     )
     section = "2.10"
     section_label = "Wireless Routers"

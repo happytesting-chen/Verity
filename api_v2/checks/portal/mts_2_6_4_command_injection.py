@@ -24,10 +24,7 @@ class CommandInjectionCheck(AuditCheck):
     check_id = "MTS-2-6-4"
     title = "Command Injection"
     description = (
-        "Test for OS command injection vulnerabilities in the web management interface, "
-        "focusing on network diagnostic forms (ping, traceroute, DNS lookup). Uses Playwright "
-        "to submit forms through the real browser. Detects command execution via output "
-        "indicators (uid=, gid=, root) and the presence of a custom echo marker."
+        "To ensure that the device's configuration portal is not susceptible to command injection attacks."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"

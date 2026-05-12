@@ -48,10 +48,8 @@ class TamperedFirmwareCheck(AuditCheck):
     check_id = "MTS-2-4-4"
     title = "Tampered Firmware Rejection"
     description = (
-        "Verify that the firmware update portal requires authentication before accepting firmware uploads, "
-        "and that the endpoint rejects obviously invalid or tampered firmware blobs. Tests: "
-        "unauthenticated upload (expects 401/403), CSRF token check, HTTP method restriction, "
-        "and (if credentials provided) authenticated rejection of dummy firmware."
+        "Tampered and Illegitimate Firmware Update: To ensure that the device does not accept "
+        "a tampered firmware update package from an untrusted source."
     )
     section = "2.4"
     section_label = "Firmware Update"

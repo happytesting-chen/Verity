@@ -183,11 +183,7 @@ class ProcessAuditCheck(AuditCheck):
     check_id = "MTS-2-3-3"
     title = "Principle of Least Privilege for Running Processes"
     description = (
-        "Verify that running processes operate with the principle of least privilege. "
-        "Analyses the extracted firmware filesystem to enumerate boot-time processes via "
-        "systemd units, /etc/inittab, SysV init scripts, rc.local, and OpenRC runlevels. "
-        "Flags processes that run as root when they should use a dedicated service account, "
-        "and SUID/SGID binaries outside the expected set."
+        "To ensure that software services should run with least privileges unless necessary."
     )
     section = "2.3"
     section_label = "Firmware Analysis"

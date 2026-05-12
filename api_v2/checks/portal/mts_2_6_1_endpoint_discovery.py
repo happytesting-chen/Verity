@@ -27,10 +27,8 @@ class EndpointDiscoveryCheck(AuditCheck):
     check_id = "MTS-2-6-1"
     title = "Web Management Interface Endpoint Discovery"
     description = (
-        "Discover hidden web management interface endpoints not found by the portal explorer. "
-        "Uses EndpointDiscoveryAgent (Claude + ffuf) with the authenticated session and SecLists "
-        "wordlists to brute-force the portal. Any path that responds but was absent from the "
-        "explorer's page map is flagged as a hidden endpoint and the check result is FAIL."
+        "To ensure that the device does not have hidden URLs (configuration pages, firmware "
+        "update pages, URLs that can be used to enable telnet or other services, etc.)."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"

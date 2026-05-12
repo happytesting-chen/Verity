@@ -25,9 +25,8 @@ class BreachCorpusCheck(AuditCheck):
     check_id = "MTS-2-8-3"
     title = "Breach Corpus Check"
     description = (
-        "Verify that the device's current admin password does not appear in known breach databases. "
-        "Uses the HIBP (Have I Been Pwned) k-anonymity API so the full password is never transmitted: "
-        "only the first 5 hex characters of the SHA-1 hash are sent, and the response is matched locally."
+        "If the device comes with a pre-installed password, check that the password does not "
+        "appear in breach corpuses."
     )
     section = "2.8"
     section_label = "Authentication"

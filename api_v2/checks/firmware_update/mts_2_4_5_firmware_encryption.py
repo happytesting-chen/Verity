@@ -35,9 +35,8 @@ class FirmwareEncryptionCheck(AuditCheck):
     check_id = "MTS-2-4-5"
     title = "Firmware Image Encryption"
     description = (
-        "Verify that the firmware image is encrypted. Uses binwalk3 entropy analysis: "
-        "uniform high entropy indicates encryption or strong compression. A supplementary "
-        "binwalk3 signature scan identifies any plaintext filesystem artefacts."
+        "Unencrypted Firmware: To ensure that the firmware binary file is encrypted if it is "
+        "available for download on the manufacturer's web portal."
     )
     section = "2.4"
     section_label = "Firmware Update"
@@ -197,9 +196,8 @@ class KeyExtractionCheck(AuditCheck):
     check_id = "MTS-2-4-5-KEYS"
     title = "Hardcoded Key Extraction"
     description = (
-        "Attempt to locate hardcoded decryption keys, certificates, or credentials in the firmware binary. "
-        "Checks for single-byte XOR obfuscation (byte-frequency analysis), repeating-key XOR "
-        "(autocorrelation), xortool corroboration, and embedded PEM/key-material strings."
+        "Unencrypted Firmware: To ensure that the firmware binary file is encrypted if it is "
+        "available for download on the manufacturer's web portal."
     )
     section = "2.4"
     section_label = "Firmware Update"

@@ -20,10 +20,7 @@ class PairingSecurityCheck(AuditCheck):
     check_id = "MTS-2-11-1"
     title = "Smart Home Hub: Device Pairing Security"
     description = (
-        "Verify that the smart home hub enforces secure device pairing: "
-        "authenticated pairing, unauthenticated devices cannot be added, "
-        "time-limited single-use sessions, and explicit user approval. "
-        "Automated testing is not yet implemented."
+        "To ensure that the pairing process of the device is secure."
     )
     section = "2.11"
     section_label = "Hub / Smart Home Gateway"

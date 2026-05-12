@@ -38,8 +38,7 @@ class DisabledServicesCheck(AuditCheck):
     check_id = "MTS-2-10-2"
     title = "Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)"
     description = (
-        "Verify that WPS, HNAP, UPnP, and NAT-PMP are all disabled after factory reset. "
-        "Each service is probed actively. Sets wps_detected evidence for use by MTS-2-10-1."
+        "To ensure that the wireless router disables the following services by default."
     )
     section = "2.10"
     section_label = "Wireless Routers"

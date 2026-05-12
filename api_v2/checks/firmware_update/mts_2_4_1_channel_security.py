@@ -40,9 +40,7 @@ class ChannelSecurityCheck(AuditCheck):
     check_id = "MTS-2-4-1"
     title = "Secure Firmware Update Channel"
     description = (
-        "Verify that the firmware update channel uses a secure, encrypted transport (HTTPS/TLS). "
-        "Checks that the update URL uses HTTPS, TLS 1.2+ is negotiated, cipher suites are strong, "
-        "the certificate is not expired, and the server does not serve content over plain HTTP."
+        "Secure Firmware Transmission: To ensure that the device retrieves a firmware update securely."
     )
     section = "2.4"
     section_label = "Firmware Update"

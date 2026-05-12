@@ -62,10 +62,7 @@ class SignatureVerifyCheck(AuditCheck):
     check_id = "MTS-2-4-3"
     title = "Firmware Integrity Verification"
     description = (
-        "Verify that firmware integrity is validated before installation using a cryptographic "
-        "signature or hash check. Scans update scripts and binaries for signature verification "
-        "patterns (RSA, ECDSA, PKCS#7, SHA-256+, U-Boot FIT images, TPM). Flags if only weak "
-        "integrity algorithms are present (MD5, SHA-1, CRC)."
+        "Unsigned Firmware: To ensure that the device does not install an unsigned firmware."
     )
     section = "2.4"
     section_label = "Firmware Update"

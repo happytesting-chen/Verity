@@ -44,11 +44,7 @@ class SessionSecurityCheck(AuditCheck):
     check_id = "MTS-2-6-5"
     title = "Session Security"
     description = (
-        "Assess web session security on the admin portal. Tests: (1) session cookie flags "
-        "(Secure, HttpOnly, SameSite) via Playwright browser context; (2) CSRF token presence "
-        "on state-changing POST forms; (3) session fixation — pre-login ID must differ from "
-        "post-login ID; (4) session invalidation on logout — session token must be revoked "
-        "server-side; (5) idle session timeout (manual note)."
+        "To ensure that the device is protected against session hijacking attacks."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"

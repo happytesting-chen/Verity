@@ -26,10 +26,7 @@ class SQLInjectionCheck(AuditCheck):
     check_id = "MTS-2-6-3"
     title = "SQL Injection"
     description = (
-        "Test for SQL injection vulnerabilities in the web management interface. "
-        "Tests SQL injection on the login form (error-based, always-true, and time-based blind "
-        "payloads) and on authenticated search/filter pages. Detects SQL error disclosure, auth "
-        "bypass via SQLi, and JS dialog triggers caused by injected payloads."
+        "Where databases are involved, to ensure it is not vulnerable to SQL injection attacks."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"

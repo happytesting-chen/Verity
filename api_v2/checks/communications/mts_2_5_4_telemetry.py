@@ -103,9 +103,8 @@ class TelemetryCheck(AuditCheck):
     check_id = "MTS-2-5-4"
     title = "Telemetry Exfiltration Detection"
     description = (
-        "Verify that the device does not exfiltrate sensitive or undisclosed telemetry "
-        "data without user consent. Analyses captured network traffic (PCAP or connection log) "
-        "to detect connections to known telemetry/analytics domains and unexpected outbound connections."
+        "To ensure that the device does not collect and send device's network statistic or "
+        "telemetry data back to the manufacturer by default."
     )
     section = "2.5"
     section_label = "Communications"
@@ -320,9 +319,8 @@ class DataEncryptionCheck(AuditCheck):
     check_id = "MTS-2-5-4-ENC"
     title = "Personal Data Encrypted in Transit"
     description = (
-        "Check that sensitive personal data transmitted externally is encrypted. "
-        "Inspects connection payloads for IMEI, MAC, serial, email, GPS, SSID, "
-        "password, and auth token patterns. Only meaningful when external connections are observed."
+        "To ensure that the device does not collect and send device's network statistic or "
+        "telemetry data back to the manufacturer by default."
     )
     section = "2.5"
     section_label = "Communications"

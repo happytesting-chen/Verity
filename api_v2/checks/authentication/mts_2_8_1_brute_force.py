@@ -73,10 +73,7 @@ class BruteForceCheck(AuditCheck):
     check_id = "MTS-2-8-1"
     title = "Brute-Force Lockout / Rate Limiting"
     description = (
-        "Verify that the device implements brute-force lockout or rate-limiting on all "
-        "authentication interfaces (web portal, SSH). Makes rapid repeated failed login attempts "
-        "and checks whether the device responds with account lockout, HTTP 429, Retry-After "
-        "headers, CAPTCHA, or progressive delays."
+        "To ensure that the device is not susceptible to a brute-force attack on its login function."
     )
     section = "2.8"
     section_label = "Authentication"

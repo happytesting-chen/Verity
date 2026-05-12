@@ -50,9 +50,7 @@ class DowngradeProtectionCheck(AuditCheck):
     check_id = "MTS-2-4-2"
     title = "Downgrade Protection"
     description = (
-        "Verify that the device prevents installation of older (rolled-back) firmware versions. "
-        "Authenticates to the admin portal and attempts to upload a known-older firmware image — "
-        "the device must reject it. PASS = older firmware rejected; FAIL = older firmware accepted."
+        "Firmware Downgrade: To ensure that the device does not allow an attacker to downgrade the firmware."
     )
     section = "2.4"
     section_label = "Firmware Update"

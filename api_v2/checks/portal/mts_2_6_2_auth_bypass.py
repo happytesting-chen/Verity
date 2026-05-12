@@ -80,9 +80,8 @@ class AuthBypassCheck(AuditCheck):
     check_id = "MTS-2-6-2"
     title = "Authentication Bypass"
     description = (
-        "Test for authentication bypass vulnerabilities on the web management interface. "
-        "Attempts: (1) auth bypass query parameter injection, (2) spoofed IP headers, "
-        "(3) forged cookie values, (4) HTTP method override (POST _method=GET)."
+        "To ensure that the device does not allow unauthenticated users to configure the device "
+        "or to access the configuration portal."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"

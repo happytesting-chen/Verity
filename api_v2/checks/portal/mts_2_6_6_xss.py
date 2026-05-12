@@ -50,12 +50,7 @@ class XSSCheck(AuditCheck):
     check_id = "MTS-2-6-6"
     title = "Cross-Site Scripting (XSS)"
     description = (
-        "Test for reflected and stored XSS vulnerabilities in the web management interface. "
-        "Checks: (1) security response headers (CSP, X-Frame-Options, X-Content-Type-Options); "
-        "(2) DOM sink patterns in JS-rendered page source (innerHTML, eval, etc.); "
-        "(3) reflected XSS in GET parameters — Playwright detects triggered alert() dialogs "
-        "and unencoded payload reflection; (4) stored XSS in configuration fields via form "
-        "submission and subsequent page inspection."
+        "To ensure that the device is protected against cross-site scripting attacks."
     )
     section = "2.6"
     section_label = "Portal / Web Interface"

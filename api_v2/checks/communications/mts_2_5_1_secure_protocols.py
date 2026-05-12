@@ -22,10 +22,8 @@ class SecureProtocolsCheck(AuditCheck):
     check_id = "MTS-2-5-1"
     title = "Secure Communication Protocol Defaults"
     description = (
-        "Verify that default communication settings employ secure protocols. "
-        "Wi-Fi: beacon frames must advertise WPA2/WPA3 with AES-CCMP; WEP and TKIP "
-        "must not be offered. IoT protocols: MQTT must default to TLS (port 8883); "
-        "CoAP must default to DTLS (port 5684)."
+        "Default communication settings should be secured. For example, routers should employ "
+        "WPA2-PSK-AES-CGM on its wireless interface."
     )
     section = "2.5"
     section_label = "Communications"

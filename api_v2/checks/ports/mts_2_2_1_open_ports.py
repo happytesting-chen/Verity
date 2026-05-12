@@ -45,6 +45,8 @@ UNNECESSARY_PORTS: dict[int, str] = {
 EXPECTED_PORTS: dict[int, str] = {
     53: "DNS — router LAN resolver",
     67: "DHCP server",
+    68: "DHCP client",
+    123: "NTP — time synchronisation",
     80: "HTTP — device admin interface",
     443: "HTTPS — device admin interface",
     554: "RTSP — IP camera streaming",
@@ -449,10 +451,8 @@ class OpenPortsCheck(AuditCheck):
     check_id = "MTS-2-2-1"
     title = "No Unnecessary Open Network Ports"
     description = (
-        "Identify every open port on the device and classify it as expected, "
-        "unnecessary, or unexpected. Unnecessary ports (Telnet, FTP, ADB, TR-069, "
-        "UPnP/SSDP, etc.) are flagged as failures. Ports not in either list are "
-        "flagged as unexpected and must be individually justified."
+        "To ensure that the device does not have unnecessary or potentially vulnerable "
+        "open ports and services over its network interfaces."
     )
     section = "2.2"
     section_label = "Ports & Services"
@@ -545,9 +545,8 @@ class ServiceCredentialsCheck(AuditCheck):
     check_id = "MTS-2-2-1-CREDS"
     title = "Default / Known Credentials on Non-Web Services"
     description = (
-        "Test Telnet, FTP, and SSH services discovered during port scanning for "
-        "acceptance of default or well-known credentials. Web credential testing "
-        "is handled separately by the portal checks."
+        "To ensure that the device does not have unnecessary or potentially vulnerable "
+        "open ports and services over its network interfaces."
     )
     section = "2.2"
     section_label = "Ports & Services"

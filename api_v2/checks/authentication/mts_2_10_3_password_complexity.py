@@ -51,9 +51,7 @@ class PasswordComplexityCheck(AuditCheck):
     check_id = "MTS-2-10-3"
     title = "Password Complexity Requirements"
     description = (
-        "Verify that the device enforces password complexity requirements when users set or change "
-        "their password via the web portal. Attempts to submit known-weak passwords through the "
-        "change-password form and checks whether they are rejected."
+        "To ensure that the wireless router employs a strong password policy."
     )
     section = "2.10"
     section_label = "Wireless Routers"

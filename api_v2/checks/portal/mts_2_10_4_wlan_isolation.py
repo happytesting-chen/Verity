@@ -24,11 +24,8 @@ class WLANIsolationCheck(AuditCheck):
     check_id = "MTS-2-10-4"
     title = "WLAN Isolation from Management Interface"
     description = (
-        "Verify that the WLAN is properly isolated from the management interface. "
-        "Management interface (admin portal) must NOT be accessible from the WLAN/guest network. "
-        "LAN and WLAN clients should be isolated from each other if AP isolation is enabled. "
-        "Automated testing probes management ports from the test host perspective (informational). "
-        "Full test requires physical WLAN connection — noted in manual test evidence."
+        "To ensure that the Guest WLAN does not allow access to the configuration portal of the "
+        "device, or to other devices in the main private-WLAN."
     )
     section = "2.10"
     section_label = "Wireless Routers"

@@ -31,10 +31,7 @@ class DebugInterfacesCheck(AuditCheck):
     check_id = "MTS-2-9-3"
     title = "Debug Interfaces Disabled"
     description = (
-        "Verify that debug and diagnostic network interfaces are disabled. "
-        "Checks for ADB (Android Debug Bridge) on TCP/5555 and other ports "
-        "commonly associated with debug or backdoor access. Physical interfaces "
-        "(JTAG, UART) are flagged as requiring manual inspection."
+        "To ensure that the device does not have hardware ports such as JTAG or UART."
     )
     section = "2.9"
     section_label = "Other Attacks (Physical / Hardware)"

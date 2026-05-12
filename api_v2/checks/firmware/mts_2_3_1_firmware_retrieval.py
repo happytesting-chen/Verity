@@ -80,10 +80,9 @@ class FirmwareRetrievalCheck(AuditCheck):
     check_id = "MTS-2-3-1"
     title = "Firmware Retrieval and Credential Scan"
     description = (
-        "Retrieve and extract the firmware image for subsequent static analysis. Runs binwalk "
-        "to unpack the firmware binary, then scans the extracted filesystem for credentials: "
-        "password hashes in /etc/shadow, hardcoded credentials in config files, and embedded "
-        "private key material. Sets firmware_dir output for downstream firmware checks."
+        "To ensure that the device (including the manufacturer's website) shall not allow an "
+        "attacker to retrieve sensitive credentials and contents from its firmware "
+        "(i.e. secure storage)."
     )
     section = "2.3"
     section_label = "Firmware Analysis"

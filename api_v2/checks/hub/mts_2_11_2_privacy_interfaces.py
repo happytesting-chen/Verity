@@ -20,9 +20,9 @@ class PrivacyInterfacesCheck(AuditCheck):
     check_id = "MTS-2-11-2"
     title = "Smart Home Hub: Privacy Interfaces"
     description = (
-        "Verify that the smart home hub exposes privacy controls to users: "
-        "view and delete collected data, honour deletion requests, minimise "
-        "data transmission. Automated testing is not yet implemented."
+        "To ensure that the device do not have privacy issues (e.g., interfaces such as camera, "
+        "microphone, etc. do not suffer from vulnerabilities that would leak to a compromise of "
+        "the user's privacy)."
     )
     section = "2.11"
     section_label = "Hub / Smart Home Gateway"

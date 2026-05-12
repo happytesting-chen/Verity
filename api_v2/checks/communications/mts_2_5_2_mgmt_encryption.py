@@ -55,9 +55,8 @@ class MgmtEncryptionCheck(AuditCheck):
     check_id = "MTS-2-5-2-MGMT"
     title = "Encrypted Management Interfaces"
     description = (
-        "Verify that management interfaces use encrypted or authenticated protocols. "
-        "Telnet (23/2323), plaintext FTP (21), and other cleartext services are flagged. "
-        "HTTP is checked for HTTPS redirect."
+        "To ensure that the device communicates in a secure manner with associated cloud services "
+        "over the internet, configuration portal, and the companion mobile application."
     )
     section = "2.5"
     section_label = "Communications"
@@ -182,9 +181,8 @@ class TLSVersionCheck(AuditCheck):
     check_id = "MTS-2-5-2-TLS"
     title = "TLS Version and Cipher Suite Quality"
     description = (
-        "Negotiate a TLS handshake and inspect the agreed protocol version, cipher suite, "
-        "and certificate expiry. Flags SSLv2, SSLv3, TLS 1.0/1.1, weak/export ciphers, "
-        "and expired certificates."
+        "To ensure that the device communicates in a secure manner with associated cloud services "
+        "over the internet, configuration portal, and the companion mobile application."
     )
     section = "2.5"
     section_label = "Communications"
@@ -337,9 +335,8 @@ class TLSDowngradeCheck(AuditCheck):
     check_id = "MTS-2-5-2-DOWNGRADE"
     title = "TLS Downgrade Attack Resistance"
     description = (
-        "Actively attempt connections constrained to each deprecated TLS version "
-        "(TLS 1.0, TLS 1.1) to verify the server rejects them even when the client "
-        "requests them explicitly."
+        "To ensure that the device communicates in a secure manner with associated cloud services "
+        "over the internet, configuration portal, and the companion mobile application."
     )
     section = "2.5"
     section_label = "Communications"
