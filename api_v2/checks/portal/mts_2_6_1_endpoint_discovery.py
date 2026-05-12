@@ -32,7 +32,7 @@ class EndpointDiscoveryCheck(AuditCheck):
     )
     section = "2.6"
     section_label = "Portal / Web Interface"
-    category = "Portal"
+    category = "Configuration Portal (Web Interface)"
     cls_level = 4
     severity = Severity.MEDIUM
     references = ["CCC SP-151-5 §2.6.1"]

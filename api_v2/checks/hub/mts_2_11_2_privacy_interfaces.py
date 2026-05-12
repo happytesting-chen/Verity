@@ -26,7 +26,7 @@ class PrivacyInterfacesCheck(AuditCheck):
     )
     section = "2.11"
     section_label = "Hub / Smart Home Gateway"
-    category = "Hub"
+    category = "Smart Home Hubs"
     cls_level = 4
     severity = Severity.MEDIUM
     references = ["CCC SP-151-5 §2.11.2"]

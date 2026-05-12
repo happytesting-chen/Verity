@@ -1,5 +1,5 @@
 """
-checks.authentication.mts_2_10_3_password_complexity
+checks.wireless_router.mts_2_10_3_password_complexity
 ==================================================
 MTS-2-10-3  ·  Password Complexity Requirements
 
@@ -55,7 +55,7 @@ class PasswordComplexityCheck(AuditCheck):
     )
     section = "2.10"
     section_label = "Wireless Routers"
-    category = "Authentication"
+    category = "Wireless Routers"
     cls_level = 4
     severity = Severity.HIGH
     references = ["CCC SP-151-5 §2.10.3"]

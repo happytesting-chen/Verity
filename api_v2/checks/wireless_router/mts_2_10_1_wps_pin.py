@@ -1,5 +1,5 @@
 """
-checks.authentication.mts_2_10_1_wps_pin
+checks.wireless_router.mts_2_10_1_wps_pin
 ==================================================
 MTS-2-10-1  ·  WPS PIN Brute-Force Resistance
 
@@ -54,7 +54,7 @@ class WPSPinCheck(AuditCheck):
     )
     section = "2.10"
     section_label = "Wireless Routers"
-    category = "Authentication"
+    category = "Wireless Routers"
     cls_level = 4
     severity = Severity.HIGH
     references = ["CCC SP-151-5 §2.10.1"]

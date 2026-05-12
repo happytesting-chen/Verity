@@ -1,5 +1,5 @@
 """
-checks.portal.mts_2_10_4_wlan_isolation
+checks.wireless_router.mts_2_10_4_wlan_isolation
 ==================================================
 MTS-2-10-4  ·  WLAN Isolation from Management Interface
 
@@ -29,7 +29,7 @@ class WLANIsolationCheck(AuditCheck):
     )
     section = "2.10"
     section_label = "Wireless Routers"
-    category = "Portal"
+    category = "Wireless Routers"
     cls_level = 4
     severity = Severity.HIGH
     references = ["CCC SP-151-5 §2.10.4"]

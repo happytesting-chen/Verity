@@ -1,5 +1,5 @@
 """
-checks.ports.mts_2_10_2_disabled_services
+checks.wireless_router.mts_2_10_2_disabled_services
 ==================================================
 MTS-2-10-2  ·  Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)
 
@@ -38,11 +38,18 @@ class DisabledServicesCheck(AuditCheck):
     check_id = "MTS-2-10-2"
     title = "Unnecessary Network Services Disabled (WPS, HNAP, UPnP, NAT-PMP)"
     description = (
-        "To ensure that the wireless router disables the following services by default."
+        """
+        To ensure that the wireless router disables the following services by default.
+        1. Wi-Fi Protected Setup (WPS)
+        2. Home Network Administration Protocol (HNAP)
+        3. Remote Administration
+        4. Universal Plug and Play (UPNP)
+        5. NAT Port Mapping Protocol (NAT-PMP)
+        """
     )
     section = "2.10"
     section_label = "Wireless Routers"
-    category = "Ports"
+    category = "Wireless Routers"
     cls_level = 4
     severity = Severity.HIGH
     references = ["CCC SP-151-5 §2.10.2"]

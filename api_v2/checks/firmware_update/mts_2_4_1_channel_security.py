@@ -44,7 +44,7 @@ class ChannelSecurityCheck(AuditCheck):
     )
     section = "2.4"
     section_label = "Firmware Update"
-    category = "FirmwareUpdate"
+    category = "Firmware Updates"
     cls_level = 4
     severity = Severity.HIGH
     references = ["CCC SP-151-5 §2.4.1"]
