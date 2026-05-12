@@ -3,13 +3,14 @@ checks.communications.mts_2_5_4_telemetry
 ==================================================
 MTS-2-5-4  ·  Telemetry Exfiltration & Data Encryption in Transit
 
-Input  : CONTEXT — traffic_log (optional), pcap_path (optional),
-                   external_connections (optional)
-Result : PASS | FAIL | MANUAL
+Runs two phases under the same check ID:
+  1. Telemetry detection — identifies unexpected/undisclosed external connections.
+  2. Data encryption — verifies sensitive data in those connections is encrypted.
+     Only runs when Phase 1 detects external connections; otherwise a note is
+     added that data encryption testing is required.
 
-Two check classes:
-  TelemetryCheck      — detect unexpected/undisclosed telemetry exfiltration
-  DataEncryptionCheck — verify sensitive data in external connections is encrypted
+Input  : CONTEXT — traffic_log (optional), pcap_path (optional)
+Result : PASS | FAIL | MANUAL
 """
 
 from __future__ import annotations
@@ -100,6 +101,8 @@ def _is_external(ip_str: str) -> bool:
 
 
 class TelemetryCheck(AuditCheck):
+    """MTS 2.5.4 — Telemetry detection followed by data encryption sweep on external connections."""
+
     check_id = "MTS-2-5-4"
     title = "Telemetry Exfiltration Detection"
     description = (
@@ -153,12 +156,25 @@ class TelemetryCheck(AuditCheck):
             return outcome
 
         connections = list(traffic_log or [])
-
         if pcap_path:
-            pcap_conns = self._parse_pcap(pcap_path, outcome)
-            connections += pcap_conns
+            connections += self._parse_pcap(pcap_path, outcome)
 
-        self._check_telemetry(connections, outcome)
+        # ------------------------------------------------------------------
+        # Phase 1: Telemetry detection
+        # ------------------------------------------------------------------
+        external = self._check_telemetry(connections, outcome)
+
+        # ------------------------------------------------------------------
+        # Phase 2: Data encryption (only when external connections detected)
+        # ------------------------------------------------------------------
+        if external:
+            self._check_data_encryption(external, outcome)
+        else:
+            outcome.add_test_step(
+                "Data encryption check",
+                "No external connections detected — data encryption testing required manually",
+                "REQUIRED — manual data encryption testing needed if external connections exist",
+            )
 
         if outcome.issues:
             outcome.result = CheckResult.FAIL
@@ -172,12 +188,18 @@ class TelemetryCheck(AuditCheck):
             "Provide a privacy policy documenting what data is transmitted and why",
             "Allow users to opt out of telemetry from the admin interface",
             "Only transmit data necessary for device operation",
+            "Encrypt all external connections using TLS 1.2+",
+            "Do not transmit IMEI, MAC, serial, GPS, or credentials in cleartext",
+            "Use HTTPS (not HTTP) for all cloud/backend API calls",
         ]:
             outcome.add_remediation(rem)
 
         return outcome
 
-    def _check_telemetry(self, connections: list[dict], outcome: CheckOutcome) -> None:
+    def _check_telemetry(
+        self, connections: list[dict], outcome: CheckOutcome
+    ) -> list[dict]:
+        """Identify external connections and flag telemetry destinations. Returns the external list."""
         external = [c for c in connections if _is_external(c.get("dst_ip", ""))]
 
         if not external:
@@ -186,7 +208,7 @@ class TelemetryCheck(AuditCheck):
                 "No external connections observed ✓",
                 source=self.check_id,
             )
-            return
+            return external
 
         outcome.add_evidence(
             "external_count",
@@ -228,6 +250,61 @@ class TelemetryCheck(AuditCheck):
                         f"External connection to {label}:{port}/{proto}",
                         source=self.check_id,
                     )
+
+        return external
+
+    def _check_data_encryption(
+        self, connections: list[dict], outcome: CheckOutcome
+    ) -> None:
+        """Verify that external connections carrying sensitive data are encrypted."""
+        for conn in connections:
+            dst = conn.get("hostname") or conn.get("dst_ip", "")
+            port = conn.get("dst_port", 0)
+            encrypted = conn.get("encrypted", None)
+            payload = conn.get("payload", "")
+
+            if port == 80 and _proto_is_http(payload):
+                outcome.add_issue(
+                    f"Cleartext HTTP to external host {dst}:{port} — external communications must use TLS"
+                )
+                outcome.add_test_step(
+                    f"Cleartext HTTP — {dst}:{port}",
+                    payload[:200],
+                    "FAIL — unencrypted external HTTP",
+                )
+
+            if encrypted is False:
+                outcome.add_issue(
+                    f"Unencrypted connection to external host {dst}:{port} — all external communications must use TLS"
+                )
+            elif encrypted:
+                outcome.add_evidence(
+                    "encrypted_conn",
+                    f"Encrypted connection to {dst}:{port} ✓",
+                    source="traffic",
+                )
+
+            if payload:
+                for pattern, label in SENSITIVE_PAYLOAD_PATTERNS:
+                    if pattern.search(payload):
+                        enc_label = "encrypted" if encrypted else "CLEARTEXT"
+                        severity = "WARNING" if encrypted else "CRITICAL"
+                        outcome.add_issue(
+                            f"[{severity}] {label} found in {enc_label} payload to "
+                            f"{dst}:{port} — review data minimisation compliance"
+                        )
+                        outcome.add_test_step(
+                            f"Sensitive data in payload — {dst}:{port}",
+                            f"{label} detected in {'encrypted' if encrypted else 'cleartext'} traffic",
+                            f"{'WARNING' if encrypted else 'FAIL'}",
+                        )
+
+        if not outcome.issues:
+            outcome.add_evidence(
+                "no_sensitive_cleartext",
+                "No sensitive data detected in cleartext external payloads ✓",
+                source=self.check_id,
+            )
 
     def _parse_pcap(self, pcap_path: str, outcome: CheckOutcome) -> list[dict]:
         connections: list[dict] = []
@@ -313,152 +390,3 @@ class TelemetryCheck(AuditCheck):
             )
 
         return connections
-
-
-class DataEncryptionCheck(AuditCheck):
-    check_id = "MTS-2-5-4-ENC"
-    title = "Personal Data Encrypted in Transit"
-    description = (
-        "To ensure that the device does not collect and send device's network statistic or "
-        "telemetry data back to the manufacturer by default."
-    )
-    section = "2.5"
-    section_label = "Communications"
-    category = "Communications"
-    cls_level = 4
-    severity = Severity.HIGH
-    references = ["CCC SP-151-5 §2.5.4"]
-
-    input_specs = [
-        InputSpec(
-            name="external_connections",
-            kind=InputKind.CONTEXT,
-            description="Pre-filtered list of external connection dicts from TelemetryCheck (MTS-2-5-4)",
-            required=False,
-        ),
-        InputSpec(
-            name="traffic_log",
-            kind=InputKind.CONTEXT,
-            description="Full connection log (filtered internally if external_connections not provided)",
-            required=False,
-        ),
-        InputSpec(
-            name="pcap_path",
-            kind=InputKind.FILE_UPLOAD,
-            description="Path to PCAP file (parsed internally if external_connections not provided)",
-            required=True,
-        ),
-    ]
-
-    def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
-        outcome = self.new_outcome(inputs)
-        external_connections = inputs.get("external_connections")
-        traffic_log = inputs.get("traffic_log")
-        pcap_path = inputs.get("pcap_path")
-
-        if external_connections is not None:
-            connections = external_connections
-        elif traffic_log or pcap_path:
-            connections = self._collect_external(traffic_log, pcap_path, outcome)
-        else:
-            outcome.add_evidence(
-                "no_data",
-                "No external connections provided — run TelemetryCheck first, or provide traffic_log / pcap_path.",
-                source=self.check_id,
-            )
-            outcome.result = CheckResult.MANUAL
-            return outcome
-
-        if not connections:
-            outcome.add_evidence(
-                "no_external",
-                "No external connections to inspect ✓",
-                source=self.check_id,
-            )
-            outcome.result = CheckResult.PASS
-            return outcome
-
-        self._check_data_encryption(connections, outcome)
-
-        if outcome.issues:
-            outcome.result = CheckResult.FAIL
-        elif outcome.evidence:
-            outcome.result = CheckResult.PASS
-        else:
-            outcome.result = CheckResult.MANUAL
-
-        for rem in [
-            "Encrypt all external connections using TLS 1.2+",
-            "Do not transmit IMEI, MAC, serial, GPS, or credentials in cleartext",
-            "Use HTTPS (not HTTP) for all cloud/backend API calls",
-            "Minimise personal data transmitted — only send what is strictly necessary",
-        ]:
-            outcome.add_remediation(rem)
-
-        return outcome
-
-    def _check_data_encryption(
-        self, connections: list[dict], outcome: CheckOutcome
-    ) -> None:
-        for conn in connections:
-            dst = conn.get("hostname") or conn.get("dst_ip", "")
-            port = conn.get("dst_port", 0)
-            encrypted = conn.get("encrypted", None)
-            payload = conn.get("payload", "")
-
-            if port == 80 and _proto_is_http(payload):
-                outcome.add_issue(
-                    f"Cleartext HTTP to external host {dst}:{port} — external communications must use TLS"
-                )
-                outcome.add_test_step(
-                    f"Cleartext HTTP — {dst}:{port}",
-                    payload[:200],
-                    "FAIL — unencrypted external HTTP",
-                )
-
-            if encrypted is False:
-                outcome.add_issue(
-                    f"Unencrypted connection to external host {dst}:{port} — all external communications must use TLS"
-                )
-            elif encrypted:
-                outcome.add_evidence(
-                    "encrypted_conn",
-                    f"Encrypted connection to {dst}:{port} ✓",
-                    source="traffic",
-                )
-
-            if payload:
-                for pattern, label in SENSITIVE_PAYLOAD_PATTERNS:
-                    if pattern.search(payload):
-                        enc_label = "encrypted" if encrypted else "CLEARTEXT"
-                        severity = "WARNING" if encrypted else "CRITICAL"
-                        outcome.add_issue(
-                            f"[{severity}] {label} found in {enc_label} payload to "
-                            f"{dst}:{port} — review data minimisation compliance"
-                        )
-                        outcome.add_test_step(
-                            f"Sensitive data in payload — {dst}:{port}",
-                            f"{label} detected in {'encrypted' if encrypted else 'cleartext'} traffic",
-                            f"{'WARNING' if encrypted else 'FAIL'}",
-                        )
-
-        if not outcome.issues:
-            outcome.add_evidence(
-                "no_sensitive_cleartext",
-                "No sensitive data detected in cleartext external payloads ✓",
-                source=self.check_id,
-            )
-
-    def _collect_external(
-        self,
-        traffic_log: list[dict] | None,
-        pcap_path: str | None,
-        outcome: CheckOutcome,
-    ) -> list[dict]:
-        # Reuse TelemetryCheck's PCAP parser
-        tc = TelemetryCheck.__new__(TelemetryCheck)
-        connections: list[dict] = list(traffic_log or [])
-        if pcap_path:
-            pcap_conns = tc._parse_pcap(pcap_path, outcome)
-            connections += pcap_conns
-        return [c for c in connections if _is_external(c.get("dst_ip", ""))]

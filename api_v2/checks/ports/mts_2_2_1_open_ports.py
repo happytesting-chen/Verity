@@ -1,11 +1,16 @@
 """
 checks.ports.mts_2_2_1_open_ports
 ==================================================
-MTS-2-2-1        No Unnecessary Open Network Ports
-MTS-2-2-1-CREDS  Default / Known Credentials on Non-Web Services
+MTS-2-2-1  No Unnecessary Open Network Ports
+
+Runs two phases under the same check ID:
+  1. Port classification — flags unnecessary / unexpected open ports.
+  2. Credential sweep — tests default credentials on Telnet, FTP, and SSH
+     services found by the scan. If none of those services are present,
+     a note is added that credential testing is required manually.
 
 Input  : TOOL_OUTPUT — scan (from NetworkScannerTool, key "scan")
-Result : PASS | FAIL | MANUAL
+Result : PASS | FAIL | PARTIAL
 """
 
 from __future__ import annotations
@@ -441,12 +446,12 @@ def _try_ssh_creds(ip: str, creds: list[tuple[str, str]]) -> tuple[str, str] | N
 
 
 # ---------------------------------------------------------------------------
-# Check 1: Port classification
+# Check: Port classification + default credential sweep
 # ---------------------------------------------------------------------------
 
 
 class OpenPortsCheck(AuditCheck):
-    """MTS 2.2.1 — Classify every open port as expected, unnecessary, or unexpected."""
+    """MTS 2.2.1 — Port classification followed by default credential sweep on Telnet/FTP/SSH."""
 
     check_id = "MTS-2-2-1"
     title = "No Unnecessary Open Network Ports"
@@ -456,9 +461,9 @@ class OpenPortsCheck(AuditCheck):
     )
     section = "2.2"
     section_label = "Ports & Services"
-    category = "Ports"
+    category = "Ports & Services"
     cls_level = 4
-    severity = Severity.HIGH
+    severity = Severity.CRITICAL
     references = ["CCC SP-151-5 §2.2.1"]
 
     input_specs = [
@@ -474,6 +479,9 @@ class OpenPortsCheck(AuditCheck):
         outcome = self.new_outcome(inputs)
         scan: dict[str, Any] = inputs["scan"]
 
+        # ------------------------------------------------------------------
+        # Phase 1: Port classification
+        # ------------------------------------------------------------------
         for host in scan.get("hosts", []):
             ip = host["ip"]
             open_ports = [p["port"] for p in host.get("ports", [])]
@@ -515,59 +523,9 @@ class OpenPortsCheck(AuditCheck):
                         "FAIL — unexpected port",
                     )
 
-        if outcome.issues:
-            outcome.result = CheckResult.FAIL
-        elif outcome.evidence:
-            outcome.result = CheckResult.PASS
-        else:
-            outcome.result = CheckResult.PARTIAL
-
-        for rem in [
-            "Disable Telnet (port 23/2323) — use SSH instead",
-            "Disable FTP (port 21) — use SFTP/SCP",
-            "Disable UPnP (port 1900) if not required",
-            "Remove debug interfaces (ADB port 5555, TR-069 port 7547) from consumer builds",
-            "Justify and document every open port; close any that are not required",
-        ]:
-            outcome.add_remediation(rem)
-
-        return outcome
-
-
-# ---------------------------------------------------------------------------
-# Check 2: Default credentials on non-web services
-# ---------------------------------------------------------------------------
-
-
-class ServiceCredentialsCheck(AuditCheck):
-    """MTS 2.2.1 (credential sub-check) — Default credential testing on Telnet, FTP, and SSH."""
-
-    check_id = "MTS-2-2-1-CREDS"
-    title = "Default / Known Credentials on Non-Web Services"
-    description = (
-        "To ensure that the device does not have unnecessary or potentially vulnerable "
-        "open ports and services over its network interfaces."
-    )
-    section = "2.2"
-    section_label = "Ports & Services"
-    category = "Ports"
-    cls_level = 4
-    severity = Severity.CRITICAL
-    references = ["CCC SP-151-5 §2.2.1"]
-
-    input_specs = [
-        InputSpec(
-            name="scan",
-            kind=InputKind.TOOL_OUTPUT,
-            description="Network port scan results from NetworkScannerTool",
-            required=True,
-        ),
-    ]
-
-    def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
-        outcome = self.new_outcome(inputs)
-        scan: dict[str, Any] = inputs["scan"]
-
+        # ------------------------------------------------------------------
+        # Phase 2: Default credential sweep on Telnet / FTP / SSH
+        # ------------------------------------------------------------------
         any_service_found = False
 
         for host in scan.get("hosts", []):
@@ -694,26 +652,30 @@ class ServiceCredentialsCheck(AuditCheck):
 
         if not any_service_found:
             outcome.add_test_step(
-                "Service credential check",
-                "No Telnet/FTP/SSH ports found in scan",
-                "PARTIAL — no testable non-web service",
+                "Credential sweep",
+                "No Telnet/FTP/SSH ports found in scan — credential testing required manually",
+                "REQUIRED — manual credential testing needed for any discovered management services",
             )
-            outcome.add_evidence(
-                "no_testable_services",
-                "No Telnet/FTP/SSH service found — manual testing required for other management interfaces",
-                source=self.check_id,
-            )
-            outcome.result = CheckResult.PARTIAL
-        elif outcome.issues:
+
+        # ------------------------------------------------------------------
+        # Final result
+        # ------------------------------------------------------------------
+        if outcome.issues:
             outcome.result = CheckResult.FAIL
-        else:
+        elif outcome.evidence:
             outcome.result = CheckResult.PASS
+        else:
+            outcome.result = CheckResult.PARTIAL
 
         for rem in [
+            "Disable Telnet (port 23/2323) — use SSH instead",
+            "Disable FTP (port 21) — use SFTP/SCP",
+            "Disable UPnP (port 1900) if not required",
+            "Remove debug interfaces (ADB port 5555, TR-069 port 7547) from consumer builds",
+            "Justify and document every open port; close any that are not required",
             "Change all factory-default credentials before deployment",
             "Enforce unique per-device credentials generated at manufacturing",
             "Force credential change on first boot",
-            "Disable Telnet and FTP — use SSH with key-based authentication",
         ]:
             outcome.add_remediation(rem)
 

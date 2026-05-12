@@ -3,12 +3,15 @@ checks.firmware_update.mts_2_4_5_firmware_encryption
 ==================================================
 MTS-2-4-5  ·  Firmware Image Encryption / Hardcoded Key Extraction
 
-Input  : FILE_UPLOAD — firmware_path (optional)
-Result : PASS | FAIL | MANUAL
+Runs two phases under the same check ID:
+  1. Encryption check — binwalk3 entropy + signature scan to determine whether
+     the firmware binary is encrypted.
+  2. Key extraction — XOR key detection and PEM/key-material string scan.
+     Only runs when Phase 1 confirms the firmware is encrypted; otherwise a
+     note is added that key extraction was not required.
 
-Two check classes:
-  FirmwareEncryptionCheck  — binwalk3 entropy + signature scan
-  KeyExtractionCheck       — XOR key detection, PEM/key-material string scan
+Input  : FILE_UPLOAD — firmware_bin_file_id
+Result : PASS | FAIL | MANUAL
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ _PLAINTEXT_FS_RE = re.compile(
 
 
 class FirmwareEncryptionCheck(AuditCheck):
+    """MTS 2.4.5 — Firmware encryption check followed by hardcoded key extraction if encrypted."""
+
     check_id = "MTS-2-4-5"
     title = "Firmware Image Encryption"
     description = (
@@ -42,8 +47,14 @@ class FirmwareEncryptionCheck(AuditCheck):
     section_label = "Firmware Update"
     category = "Firmware Updates"
     cls_level = 4
-    severity = Severity.HIGH
+    severity = Severity.CRITICAL
     references = ["CCC SP-151-5 §2.4.5"]
+
+    _KEY_MATERIAL_RE = re.compile(
+        rb"-----BEGIN [A-Z ]+-----|"
+        rb"(?:key|secret|password|passphrase)\s*[=:]\s*\S{4,}",
+        re.IGNORECASE,
+    )
 
     input_specs = [
         InputSpec(
@@ -84,6 +95,46 @@ class FirmwareEncryptionCheck(AuditCheck):
             source=self.check_id,
         )
 
+        # ------------------------------------------------------------------
+        # Phase 1: Encryption detection
+        # ------------------------------------------------------------------
+        is_encrypted = self._check_encryption(firmware_path, outcome)
+
+        # ------------------------------------------------------------------
+        # Phase 2: Key extraction (only when firmware is confirmed encrypted)
+        # ------------------------------------------------------------------
+        if is_encrypted:
+            self._check_key_extraction(firmware_path, outcome)
+        else:
+            outcome.add_test_step(
+                "Key extraction check",
+                "Firmware is not encrypted — hardcoded key extraction not applicable",
+                "SKIPPED — key extraction only applies to encrypted firmware",
+            )
+
+        if outcome.issues:
+            outcome.result = CheckResult.FAIL
+        elif outcome.evidence:
+            outcome.result = CheckResult.PASS
+        else:
+            outcome.result = CheckResult.MANUAL
+
+        for rem in [
+            "Encrypt firmware payloads using AES-128-CBC or AES-256-GCM",
+            "Sign the firmware image and verify signature before decryption",
+            "Do not embed plaintext filesystem images (squashfs, jffs2) in cleartext",
+            "Use a firmware container format that authenticates the encrypted payload",
+            "Ensure bootloader validates integrity (signature + hash) before execution",
+            "Store firmware encryption keys in a hardware secure element or TPM",
+            "Remove any hardcoded keys, certificates, or credentials from the firmware image",
+            "Audit the firmware build process to ensure keys are injected at provisioning time, not baked in",
+        ]:
+            outcome.add_remediation(rem)
+
+        return outcome
+
+    def _check_encryption(self, firmware_path: str, outcome: CheckOutcome) -> bool:
+        """Run binwalk3 entropy + signature scan. Returns True if firmware appears encrypted."""
         entropy_text, entropy_graph_png = self._run_binwalk3_entropy(firmware_path)
         if entropy_text:
             outcome.add_evidence(
@@ -127,131 +178,22 @@ class FirmwareEncryptionCheck(AuditCheck):
         for hit in plaintext_fs_hits:
             outcome.add_issue(f"Plaintext filesystem detected by binwalk3 scan: {hit}")
 
+        is_encrypted = not has_plaintext_regions and not plaintext_fs_hits
         outcome.add_test_step(
             f"binwalk3 analysis — {os.path.basename(firmware_path)}",
             f"Falling entropy edges: {has_plaintext_regions} | Plaintext FS signatures: {len(plaintext_fs_hits)}",
-            "FAIL" if outcome.issues else "PASS",
+            "PASS — firmware appears encrypted" if is_encrypted else "FAIL",
         )
+        return is_encrypted
 
-        if outcome.issues:
-            outcome.result = CheckResult.FAIL
-        elif outcome.evidence:
-            outcome.result = CheckResult.PASS
-        else:
-            outcome.result = CheckResult.MANUAL
-
-        for rem in [
-            "Encrypt firmware payloads using AES-128-CBC or AES-256-GCM",
-            "Sign the firmware image and verify signature before decryption",
-            "Do not embed plaintext filesystem images (squashfs, jffs2) in cleartext",
-            "Use a firmware container format that authenticates the encrypted payload",
-            "Ensure bootloader validates integrity (signature + hash) before execution",
-        ]:
-            outcome.add_remediation(rem)
-
-        return outcome
-
-    @staticmethod
-    def _run_binwalk3_entropy(firmware_path: str) -> tuple[str, str | None]:
-        out_dir = tempfile.mkdtemp(prefix="verity_ent_")
-        cmd = ["binwalk3", "--entropy", firmware_path]
-        try:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=120, cwd=out_dir
-            )
-            text = (result.stdout or result.stderr or "").strip()
-            png_b64: str | None = None
-            expected_png = os.path.basename(firmware_path) + ".png"
-            png_path = os.path.join(out_dir, expected_png)
-            if not os.path.isfile(png_path):
-                png_path = os.path.join(
-                    os.path.dirname(os.path.abspath(firmware_path)), expected_png
-                )
-            if os.path.isfile(png_path):
-                with open(png_path, "rb") as fh:
-                    png_b64 = base64.b64encode(fh.read()).decode()
-            return text, png_b64
-        except FileNotFoundError:
-            return "binwalk3 not found — install with: pip install binwalk3", None
-        except subprocess.TimeoutExpired:
-            return "binwalk3 entropy analysis timed out (120 s)", None
-        except Exception as exc:
-            return f"binwalk3 entropy error: {exc}", None
-
-    @staticmethod
-    def _run_binwalk3_scan(firmware_path: str) -> str:
-        cmd = ["binwalk3", firmware_path]
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            return (result.stdout or result.stderr or "").strip()
-        except FileNotFoundError:
-            return "binwalk3 not found — install with: pip install binwalk3"
-        except subprocess.TimeoutExpired:
-            return "binwalk3 signature scan timed out (120 s)"
-        except Exception as exc:
-            return f"binwalk3 scan error: {exc}"
-
-
-class KeyExtractionCheck(AuditCheck):
-    check_id = "MTS-2-4-5-KEYS"
-    title = "Hardcoded Key Extraction"
-    description = (
-        "Unencrypted Firmware: To ensure that the firmware binary file is encrypted if it is "
-        "available for download on the manufacturer's web portal."
-    )
-    section = "2.4"
-    section_label = "Firmware Update"
-    category = "FirmwareUpdate"
-    cls_level = 4
-    severity = Severity.CRITICAL
-    references = ["CCC SP-151-5 §2.4.5"]
-
-    _KEY_MATERIAL_RE = re.compile(
-        rb"-----BEGIN [A-Z ]+-----|"
-        rb"(?:key|secret|password|passphrase)\s*[=:]\s*\S{4,}",
-        re.IGNORECASE,
-    )
-
-    input_specs = [
-        InputSpec(
-            name="firmware_bin_file_id",
-            kind=InputKind.FILE_UPLOAD,
-            description="Path to the raw firmware binary",
-            required=True,
-        ),
-    ]
-
-    def execute(self, inputs: dict[str, Any]) -> CheckOutcome:
-        outcome = self.new_outcome(inputs)
-        firmware_path: str | None = inputs.get("firmware_bin_file_id")
-
-        if not firmware_path or not os.path.isfile(firmware_path):
-            outcome.add_evidence(
-                "no_file",
-                f"Key extraction not performed — no firmware binary available. Path: {firmware_path or 'not provided'}",
-                source=self.check_id,
-            )
-            outcome.result = CheckResult.MANUAL
-            for rem in [
-                "Run: strings firmware.bin | grep -E '(key|secret|password|AES|RSA|BEGIN)' -i",
-                "Use binwalk3 --extract to extract embedded certificates and keys",
-                "Search extracted filesystem: grep -r 'BEGIN PRIVATE KEY' <firmware_dir>",
-                "Remove any hardcoded keys; use secure key storage (TPM, secure element)",
-            ]:
-                outcome.add_remediation(rem)
-            return outcome
-
+    def _check_key_extraction(self, firmware_path: str, outcome: CheckOutcome) -> None:
+        """Attempt to locate hardcoded decryption keys in the encrypted firmware binary."""
         with open(firmware_path, "rb") as fh:
             data = fh.read()
 
         file_name = os.path.basename(firmware_path)
         outcome.add_test_step(
             f"Loaded firmware for key analysis: {file_name}", f"{len(data):,} bytes"
-        )
-        outcome.add_evidence(
-            "fw_file",
-            f"Analysing {file_name} ({len(data):,} bytes)",
-            source=self.check_id,
         )
 
         dominant_byte, dominant_freq = self._dominant_byte_freq(data)
@@ -339,19 +281,45 @@ class KeyExtractionCheck(AuditCheck):
             )
             outcome.add_test_step("Key material string scan", "No hits", "PASS")
 
-        if outcome.issues:
-            outcome.result = CheckResult.FAIL
-            for rem in [
-                "Replace XOR obfuscation with AES-128-CBC or AES-256-GCM",
-                "Store firmware encryption keys in a hardware secure element or TPM",
-                "Remove any hardcoded keys, certificates, or credentials from the firmware image",
-                "Audit the firmware build process to ensure keys are injected at provisioning time, not baked in",
-            ]:
-                outcome.add_remediation(rem)
-        else:
-            outcome.result = CheckResult.PASS
+    @staticmethod
+    def _run_binwalk3_entropy(firmware_path: str) -> tuple[str, str | None]:
+        out_dir = tempfile.mkdtemp(prefix="verity_ent_")
+        cmd = ["binwalk3", "--entropy", firmware_path]
+        try:
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=120, cwd=out_dir
+            )
+            text = (result.stdout or result.stderr or "").strip()
+            png_b64: str | None = None
+            expected_png = os.path.basename(firmware_path) + ".png"
+            png_path = os.path.join(out_dir, expected_png)
+            if not os.path.isfile(png_path):
+                png_path = os.path.join(
+                    os.path.dirname(os.path.abspath(firmware_path)), expected_png
+                )
+            if os.path.isfile(png_path):
+                with open(png_path, "rb") as fh:
+                    png_b64 = base64.b64encode(fh.read()).decode()
+            return text, png_b64
+        except FileNotFoundError:
+            return "binwalk3 not found — install with: pip install binwalk3", None
+        except subprocess.TimeoutExpired:
+            return "binwalk3 entropy analysis timed out (120 s)", None
+        except Exception as exc:
+            return f"binwalk3 entropy error: {exc}", None
 
-        return outcome
+    @staticmethod
+    def _run_binwalk3_scan(firmware_path: str) -> str:
+        cmd = ["binwalk3", firmware_path]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            return (result.stdout or result.stderr or "").strip()
+        except FileNotFoundError:
+            return "binwalk3 not found — install with: pip install binwalk3"
+        except subprocess.TimeoutExpired:
+            return "binwalk3 signature scan timed out (120 s)"
+        except Exception as exc:
+            return f"binwalk3 scan error: {exc}"
 
     @staticmethod
     def _dominant_byte_freq(data: bytes) -> tuple[int, float]:
